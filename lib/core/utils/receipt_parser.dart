@@ -182,20 +182,28 @@ class ReceiptParser {
 
   /// تفکیک کارت مبدأ/مقصد با بررسی برچسب نزدیک هر شماره کارت
   static ({String? source, String? dest}) _labelCards(String text, List<String> cards) {
-    final positions = <String, int>{};
-    for (final c in cards) {
-      positions[c] = text.indexOf(c);
-    }
     String? source, dest;
     for (final c in cards) {
-      final pos = positions[c] ?? 0;
-      final before = text.substring(pos > 30 ? pos - 30 : 0, pos);
-      final isSource = before.contains('مبدأ') || before.contains('از ') || before.contains('فرستنده') || before.contains('برداشت') || before.contains('پرداخت کننده');
-      final isDest = before.contains('مقصد') || before.contains('به نام') || before.contains('گیرنده') || before.contains('واریز') || before.contains('به کارت');
-      if (isDest && dest == null) {
-        dest = c;
-      } else if (isSource && source == null) {
-        source = c;
+      final pos = _cardPosition(text, c);
+      final before = pos <= 0 ? '' : text.substring(pos > 30 ? pos - 30 : 0, pos);
+      // نزدیک‌ترین برچسب به شماره کارت تعیین‌کننده است
+      const sourceLabels = ['مبدأ', 'از کارت', 'فرستنده', 'برداشت', 'پرداخت کننده'];
+      const destLabels = ['مقصد', 'به کارت', 'به نام', 'گیرنده', 'واریز'];
+      var lastSource = -1;
+      var lastDest = -1;
+      for (final l in sourceLabels) {
+        final i = before.lastIndexOf(l);
+        if (i > lastSource) lastSource = i;
+      }
+      for (final l in destLabels) {
+        final i = before.lastIndexOf(l);
+        if (i > lastDest) lastDest = i;
+      }
+      if (lastSource < 0 && lastDest < 0) continue;
+      if (lastDest >= lastSource) {
+        dest ??= c;
+      } else {
+        source ??= c;
       }
     }
     // بدون برچسب: اولین کارت مبدأ، دومین مقصد
@@ -216,6 +224,14 @@ class ReceiptParser {
       if (dest != null && source == null && type == 'پرداخت') source = cards[0];
     }
     return (source: source, dest: dest);
+  }
+
+  /// موقعیت شماره کارت در متن، با تحمل جداکننده‌ها (فاصله/خط تیره)
+  static int _cardPosition(String text, String card) {
+    if (card.length < 4) return -1;
+    final pattern = RegExp(card.split('').join(r'[\s\-]?'));
+    final m = pattern.firstMatch(text);
+    return m?.start ?? -1;
   }
 
   static List<String> _extractAccounts(String t) {
