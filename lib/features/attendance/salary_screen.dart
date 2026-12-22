@@ -5,6 +5,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import 'salary_periods_screen.dart';
 
 /// حقوق و دستمزد: محاسبه از کارکرد تأییدشده، پرداخت جزئی/کامل، مانده
 class SalaryScreen extends ConsumerStatefulWidget {
@@ -36,7 +37,12 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('حقوق و دستمزد')),
+      appBar: AppBar(title: const Text('حقوق و دستمزد'), actions: [
+        IconButton(tooltip: 'دوره‌های حقوق', icon: const Icon(Icons.date_range), onPressed: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryPeriodsScreen()));
+          setState(() {});
+        }),
+      ]),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _compute(),
         builder: (c, snap) {
@@ -97,6 +103,8 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
     final desc = TextEditingController();
     String? accountId;
     final accounts = await AppDatabase.query('accounts');
+    final periods = await AppDatabase.query('salary_periods', orderBy: 'start_date DESC');
+    String? periodId = periods.isNotEmpty ? periods.first['id'] as String : null;
     if (!context.mounted) return;
     showModalBottomSheet(
       context: context,
@@ -120,6 +128,14 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                 onChanged: (v) => setState(() => accountId = v),
               ),
               const SizedBox(height: 12),
+              if (periods.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  value: periodId,
+                  decoration: const InputDecoration(labelText: 'دوره حقوق'),
+                  items: periods.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['title'] as String))).toList(),
+                  onChanged: (v) => setState(() => periodId = v),
+                ),
+              if (periods.isNotEmpty) const SizedBox(height: 12),
               TextField(controller: tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
               const SizedBox(height: 12),
               TextField(controller: desc, decoration: const InputDecoration(labelText: 'توضیحات')),
@@ -129,7 +145,7 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                 if (v <= 0) { showAppSnack(context, 'مبلغ نامعتبر است', isError: true); return; }
                 final now = DateTime.now().toIso8601String();
                 await AppDatabase.insert('salary_payments', {
-                  'id': uid('pay'), 'employee_id': e['id'], 'amount': v, 'date': now,
+                  'id': uid('pay'), 'employee_id': e['id'], 'period_id': periodId, 'amount': v, 'date': now,
                   'time': PersianUtils.formatTime(DateTime.now()), 'account_id': accountId, 'method': 'واریز',
                   'tracking_number': tracking.text, 'description': desc.text, 'created_at': now,
                 });

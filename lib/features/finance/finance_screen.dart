@@ -4,7 +4,9 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../attendance/salary_screen.dart';
 import 'accounts_screen.dart';
+import 'debts_screen.dart';
 import 'transaction_form_screen.dart';
 import 'transactions_screen.dart';
 
@@ -62,6 +64,8 @@ class FinanceScreen extends ConsumerWidget {
                 _BigTile(icon: Icons.receipt_long, title: 'تراکنش‌ها', color: AppColors.secondary, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionsScreen()))),
                 _BigTile(icon: Icons.paste, title: 'پیست رسید بانکی', color: AppColors.accent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReceiptPasteScreen()))),
                 _BigTile(icon: Icons.swap_horiz, title: 'انتقال بین حساب‌ها', color: AppColors.moduleTools, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransferScreen()))),
+                _BigTile(icon: Icons.balance, title: 'مطالبات و بدهی‌ها', color: AppColors.moduleEmployees, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebtsScreen()))),
+                _BigTile(icon: Icons.payments, title: 'حقوق و دستمزد', color: AppColors.success, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryScreen()))),
               ],
             ),
           ),

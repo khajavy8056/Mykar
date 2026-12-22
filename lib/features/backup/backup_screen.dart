@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'backup_service.dart';
+import 'webdav_service.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -20,6 +25,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   String? _lastSize;
   String? _lastStatus;
   String _destination = 'حافظه گوشی';
+  final _davUrl = TextEditingController();
+  final _davUser = TextEditingController();
+  final _davPass = TextEditingController();
+  final _davDir = TextEditingController(text: 'mykar');
+  String? _davStatus;
+  List<Map<String, dynamic>> _remote = [];
+  bool _davBusy = false;
 
   @override
   void initState() {
@@ -27,7 +39,35 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _davUrl.dispose();
+    _davUser.dispose();
+    _davPass.dispose();
+    _davDir.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDavPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    _davUrl.text = prefs.getString('dav_url') ?? '';
+    _davUser.text = prefs.getString('dav_user') ?? '';
+    _davPass.text = prefs.getString('dav_pass') ?? '';
+    _davDir.text = prefs.getString('dav_dir') ?? 'mykar';
+  }
+
+  WebDavService get _dav => WebDavService(baseUrl: _davUrl.text, username: _davUser.text, password: _davPass.text, remoteDir: _davDir.text);
+
+  Future<void> _saveDavPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('dav_url', _davUrl.text.trim());
+    await prefs.setString('dav_user', _davUser.text.trim());
+    await prefs.setString('dav_pass', _davPass.text);
+    await prefs.setString('dav_dir', _davDir.text.trim());
+  }
+
   Future<void> _load() async {
+    await _loadDavPrefs();
     final list = await BackupService.listBackups();
     final at = await BackupService.getSetting('last_backup_at');
     final size = await BackupService.getSetting('last_backup_size');
@@ -57,11 +97,57 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             RadioListTile<String>(value: 'حافظه گوشی', groupValue: _destination, title: const Text('حافظه گوشی', style: TextStyle(fontSize: 13)), onChanged: (v) => setState(() => _destination = v!), contentPadding: EdgeInsets.zero, dense: true),
             RadioListTile<String>(value: 'Google Drive', groupValue: _destination, title: const Text('Google Drive', style: TextStyle(fontSize: 13)), subtitle: const Text('نیازمند اینترنت و مجوز OAuth', style: TextStyle(fontSize: 10)), onChanged: (v) => setState(() => _destination = v!), contentPadding: EdgeInsets.zero, dense: true),
             RadioListTile<String>(value: 'سرور شخصی', groupValue: _destination, title: const Text('سرور شخصی (WebDAV/SFTP/S3)', style: TextStyle(fontSize: 13)), onChanged: (v) => setState(() => _destination = v!), contentPadding: EdgeInsets.zero, dense: true),
-            if (_destination != 'حافظه گوشی') ...[
+            if (_destination == 'Google Drive') ...[
               const SizedBox(height: 8),
-              Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.1), borderRadius: BorderRadius.circular(10)), child: const Text('اتصال ابری نیازمند تنظیم اعتبارنامه است. فایل پشتیبان ابتدا روی گوشی ساخته می‌شود و سپس می‌توانید آن را با دکمه اشتراک‌گذاری به Google Drive یا سرور منتقل کنید.', style: TextStyle(fontSize: 11))),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                child: const Text('نسخه پشتیبان ابتدا روی گوشی ساخته می‌شود؛ سپس با دکمه «ارسال به Google Drive» فایل به اپ Drive منتقل می‌شود (بدون نیاز به ورود حساب داخل اپ).', style: TextStyle(fontSize: 11)),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                onPressed: () async {
+                  final list = await BackupService.listBackups();
+                  if (list.isEmpty) { if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true); return; }
+                  await Share.shareXFiles([XFile(list.first['path'] as String)], text: 'نسخه پشتیبان Mykar — برای آپلود در Google Drive انتخاب کنید');
+                },
+                icon: const Icon(Icons.cloud_upload_outlined),
+                label: const Text('ارسال آخرین نسخه به Google Drive'),
+              )),
             ],
           ])),
+          const SizedBox(height: 16),
+          if (_destination == 'سرور شخصی')
+            GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [Icon(Icons.dns, color: AppColors.primary, size: 18), SizedBox(width: 6), Text('اتصال WebDAV', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))]),
+              const SizedBox(height: 10),
+              TextField(controller: _davUrl, decoration: const InputDecoration(labelText: 'آدرس سرور', hintText: 'https://example.com/remote.php/dav/files/user')),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: TextField(controller: _davUser, decoration: const InputDecoration(labelText: 'نام کاربری'))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: _davPass, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور'))),
+              ]),
+              const SizedBox(height: 10),
+              TextField(controller: _davDir, decoration: const InputDecoration(labelText: 'مسیر ذخیره‌سازی')),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: OutlinedButton.icon(onPressed: _davBusy ? null : _testDav, icon: const Icon(Icons.wifi_tethering, size: 16), label: const Text('تست اتصال'))),
+                const SizedBox(width: 8),
+                Expanded(child: ElevatedButton.icon(onPressed: _davBusy ? null : _uploadDav, icon: const Icon(Icons.cloud_upload, size: 16), label: const Text('ارسال آخرین نسخه'))),
+              ]),
+              if (_davStatus != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_davStatus!, style: const TextStyle(fontSize: 11))),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _davBusy ? null : _listDav, icon: const Icon(Icons.refresh, size: 16), label: const Text('نمایش نسخه‌های روی سرور'))),
+              ..._remote.map((r) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.cloud, size: 18, color: AppColors.secondary),
+                title: Text(r['name'] as String, style: const TextStyle(fontSize: 11)),
+                subtitle: Text(r['size'] != null && (r['size'] as int) > 0 ? '${((r['size'] as int) / 1024).toStringAsFixed(0)} کیلوبایت' : '', style: const TextStyle(fontSize: 10)),
+                trailing: TextButton(onPressed: () => _downloadDav(r), child: const Text('دانلود', style: TextStyle(fontSize: 11))),
+              )),
+            ])),
           const SizedBox(height: 16),
           SizedBox(height: 52, child: ElevatedButton.icon(
             onPressed: _busy ? null : _createBackup,
@@ -150,6 +236,44 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       setState(() {});
     } else {
       showAppSnack(context, 'خطا در بازیابی: ${r.error}', isError: true);
+    }
+  }
+
+  Future<void> _testDav() async {
+    setState(() { _davBusy = true; _davStatus = 'در حال بررسی...'; });
+    await _saveDavPrefs();
+    final r = await _dav.testConnection();
+    setState(() { _davBusy = false; _davStatus = r.message; });
+  }
+
+  Future<void> _uploadDav() async {
+    setState(() { _davBusy = true; _davStatus = 'در حال ارسال...'; });
+    await _saveDavPrefs();
+    final backups = await BackupService.listBackups();
+    if (backups.isEmpty) {
+      setState(() { _davBusy = false; _davStatus = 'ابتدا یک نسخه پشتیبان بسازید'; });
+      return;
+    }
+    final r = await _dav.upload(File(backups.first['path'] as String));
+    setState(() { _davBusy = false; _davStatus = r.message; });
+  }
+
+  Future<void> _listDav() async {
+    setState(() { _davBusy = true; _davStatus = 'در حال دریافت فهرست...'; });
+    await _saveDavPrefs();
+    final list = await _dav.list();
+    setState(() { _davBusy = false; _remote = list; _davStatus = list.isEmpty ? 'نسخه‌ای روی سرور یافت نشد' : '${list.length} نسخه روی سرور' ; });
+  }
+
+  Future<void> _downloadDav(Map<String, dynamic> r) async {
+    setState(() { _davBusy = true; _davStatus = 'در حال دانلود...'; });
+    final dir = await getApplicationDocumentsDirectory();
+    final target = p.join(dir.path, 'backups', r['name'] as String);
+    final res = await _dav.download(r['href'] as String, target);
+    setState(() { _davBusy = false; _davStatus = res.message; });
+    if (res.ok) {
+      await _load();
+      if (mounted) showAppSnack(context, 'نسخه دانلود شد — از فهرست نسخه‌ها بازیابی کنید');
     }
   }
 
