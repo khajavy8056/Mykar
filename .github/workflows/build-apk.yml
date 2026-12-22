@@ -296,23 +296,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Publish universal APK to GitHub Release
+      - name: Publish APK to GitHub Release
         if: success()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -uo pipefail
-          # نسخه یونیورسال (اگر ساخته شده) وگرنه اولین APK در دسترس
-          APK=$(ls artifacts/*universal*.apk 2>/dev/null | head -1)
-          if [ -z "$APK" ]; then APK=$(ls artifacts/*.apk 2>/dev/null | head -1); fi
-          if [ -z "$APK" ]; then echo "no apk to publish"; exit 0; fi
-          echo "publishing $APK"
-          gh release view apk-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create apk-latest --repo "$GITHUB_REPOSITORY" \
-              --title "آخرین نسخه نصبی مایکار (APK)" \
-              --notes "این نسخه به‌صورت خودکار از آخرین بیلد موفق ساخته می‌شود. فایل APK را دانلود و روی گوشی نصب کنید."
-          cp "$APK" "mykar.apk"
-          gh release upload apk-latest "mykar.apk#mykar.apk" --repo "$GITHUB_REPOSITORY" --clobber
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: آخرین نسخه نصبی مایکار (APK)
+          body: |
+            این نسخه به‌صورت خودکار از آخرین بیلد موفق ساخته می‌شود.
+            فایل `mykar.apk` را دانلود و روی گوشی نصب کنید.
+          files: artifacts/*.apk
+          overwrite_files: true
+          fail_on_unmatched_files: false
 
       - name: Upload build logs
         if: always()
