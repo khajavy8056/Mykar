@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_engine.dart';
-import '../../core/database/app_database.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -16,34 +16,7 @@ class AccountingScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountingScreenState extends ConsumerState<AccountingScreen> {
-  Future<AccountingEngine> _load() async {
-    final results = await Future.wait([
-      AppDatabase.query('accounts'),
-      AppDatabase.query('transactions'),
-      AppDatabase.query('employees'),
-      AppDatabase.query('employee_rates'),
-      AppDatabase.query('attendance'),
-      AppDatabase.query('salary_payments'),
-      AppDatabase.query('projects'),
-      AppDatabase.query('inventory_items'),
-      AppDatabase.query('inventory_movements'),
-      AppDatabase.query('tools'),
-      AppDatabase.query('tool_events'),
-    ]);
-    return AccountingEngine(
-      accounts: results[0],
-      transactions: results[1],
-      employees: results[2],
-      rates: results[3],
-      attendance: results[4],
-      salaryPayments: results[5],
-      projects: results[6],
-      inventoryItems: results[7],
-      inventoryMovements: results[8],
-      tools: results[9],
-      toolEvents: results[10],
-    );
-  }
+  Future<AccountingEngine> _load() => AccountingRepository.load();
 
   @override
   Widget build(BuildContext context) {

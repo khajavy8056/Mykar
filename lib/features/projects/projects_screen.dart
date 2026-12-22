@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../finance/transactions_screen.dart';
 
 class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
@@ -325,33 +327,78 @@ class _SummaryTab extends StatelessWidget {
 class _FinanceTab extends ConsumerWidget {
   final String projectId;
   const _FinanceTab({required this.projectId});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: AppDatabase.query('transactions', where: 'project_id = ?', whereArgs: [projectId], orderBy: 'date DESC'),
+    return FutureBuilder(
+      future: AccountingRepository.load(),
       builder: (c, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        final list = snap.data!;
-        var income = 0, expense = 0;
-        for (final t in list) {
-          if (t['type'] == 'دریافت') income += (t['amount'] as int?) ?? 0;
-          if (t['type'] == 'پرداخت') expense += (t['amount'] as int?) ?? 0;
-        }
+        final engine = snap.data!;
+        final project = engine.projects.where((p) => p['id'] == projectId).toList();
+        if (project.isEmpty) return const EmptyState(icon: Icons.receipt_long, message: 'پروژه یافت نشد');
+        final pnl = engine.projectPnlBase(project.first);
+
         return ListView(padding: const EdgeInsets.all(16), children: [
           Row(children: [
-            Expanded(child: StatCard(title: 'دریافتی', value: PersianUtils.formatMoney(income), icon: Icons.download, color: AppColors.success)),
+            Expanded(child: StatCard(title: 'دریافتی نقدی', value: PersianUtils.formatMoney(pnl.cashIn), icon: Icons.download, color: AppColors.success)),
             const SizedBox(width: 12),
-            Expanded(child: StatCard(title: 'پرداختی', value: PersianUtils.formatMoney(expense), icon: Icons.upload, color: AppColors.danger)),
+            Expanded(child: StatCard(title: 'پرداختی نقدی', value: PersianUtils.formatMoney(pnl.cashOut), icon: Icons.upload, color: AppColors.danger)),
           ]),
           const SizedBox(height: 12),
-          GlassCard(child: Text('سود پروژه: ${PersianUtils.formatMoneyToman(income - expense)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+          GlassCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('صورت سود و زیان پروژه (تعهدی)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              const SizedBox(height: 8),
+              _line('درآمد شناسایی‌شده (${PersianUtils.percentText(pnl.progress.toDouble())} پیشرفت)', pnl.recognizedRevenue, AppColors.success),
+              _line('هزینه مستقیم', pnl.directCost),
+              _line('دستمزد نیرو', pnl.laborCost),
+              _line('مصالح مصرفی', pnl.materialCost),
+              const Divider(height: 14),
+              _line(pnl.profit >= 0 ? 'سود پروژه' : 'زیان پروژه', pnl.profit, pnl.profit >= 0 ? AppColors.success : AppColors.danger, bold: true),
+              _line('مطالبات از کارفرما', pnl.receivable, AppColors.accent),
+              _line('جریان نقدی پروژه', pnl.cashFlow),
+            ]),
+          ),
+          if (pnl.costByCategory.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            GlassCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('ترکیب هزینه‌ها', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                const SizedBox(height: 8),
+                ...pnl.costByCategory.entries.map((e) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Text(e.key, style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+                        Text(PersianUtils.formatMoneyToman(e.value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                      ]),
+                    )),
+              ]),
+            ),
+          ],
           const SizedBox(height: 12),
-          if (list.isEmpty) const EmptyState(icon: Icons.receipt_long, message: 'تراکنش مالی برای این پروژه ثبت نشده است'),
-          ...list.map((t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: ListTile(leading: Icon(t['type'] == 'دریافت' ? Icons.arrow_downward : Icons.arrow_upward, color: t['type'] == 'دریافت' ? AppColors.success : AppColors.danger), title: Text(t['title'] as String), subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} — ${PersianUtils.formatMoneyToman(t['amount'] as int? ?? 0)}')))),
+          GlassCard(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionsScreen())),
+            child: const Row(children: [
+              Icon(Icons.receipt_long, color: AppColors.primary, size: 18),
+              SizedBox(width: 8),
+              Expanded(child: Text('مشاهده همه تراکنش‌ها', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+              Icon(Icons.chevron_left, size: 18),
+            ]),
+          ),
         ]);
       },
     );
   }
+
+  Widget _line(String label, int value, [Color? color, bool bold = false]) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Expanded(child: Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600))),
+          Text(PersianUtils.formatMoneyToman(value),
+              style: TextStyle(fontSize: 11, fontWeight: bold ? FontWeight.bold : FontWeight.w600, color: color)),
+        ]),
+      );
 }
 
 class _StaffTab extends StatelessWidget {

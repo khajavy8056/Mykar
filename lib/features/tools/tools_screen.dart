@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
@@ -91,6 +92,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
             ListTile(leading: const Icon(Icons.warning_amber, color: AppColors.accent), title: const Text('ثبت خرابی'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventFormScreen(eventType: 'خرابی'))); }),
           ])));
           ref.invalidate(toolsProvider);
+          ref.invalidate(accountingProvider);
         },
         icon: const Icon(Icons.add),
         label: const Text('ابزار جدید'),

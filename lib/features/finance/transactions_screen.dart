@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
@@ -196,6 +197,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
       await AppDatabase.logAudit('transfer', null, 'create', '$amount');
       ref.invalidate(transactionsProvider);
       ref.invalidate(totalBalanceProvider);
+      ref.invalidate(accountingProvider);
       if (mounted) { showAppSnack(context, 'انتقال ثبت شد'); Navigator.pop(context); }
     } catch (e) {
       if (mounted) showAppSnack(context, 'خطا: $e', isError: true);

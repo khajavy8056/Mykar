@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
@@ -342,6 +343,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       });
       await AppDatabase.logAudit('transaction', null, 'create', '${widget.type} ${amount}');
       ref.invalidate(transactionsProvider);
+      ref.invalidate(accountingProvider);
       ref.invalidate(incomeExpenseProvider);
       ref.invalidate(totalBalanceProvider);
       ref.invalidate(dashboardStatsProvider);

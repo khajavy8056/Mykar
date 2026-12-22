@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
@@ -155,6 +156,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
       ),
     );
     ref.invalidate(inventoryProvider);
+    ref.invalidate(accountingProvider);
   }
 }
 

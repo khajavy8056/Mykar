@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
@@ -252,44 +253,41 @@ class _BalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<({int earned, int paid})>(
-      future: _calc(),
+    return FutureBuilder(
+      future: AccountingRepository.load(),
       builder: (c, snap) {
-        final earned = snap.data?.earned ?? 0;
-        final paid = snap.data?.paid ?? 0;
-        final balance = earned - paid;
-        return GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('مانده حساب کارمند', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            _cell('دستمزد قطعی', PersianUtils.formatMoney(earned)),
-            _cell('پرداختی', PersianUtils.formatMoney(paid)),
-            _cell('مانده', PersianUtils.formatMoney(balance.abs()), color: balance > 0 ? AppColors.success : (balance < 0 ? AppColors.danger : Colors.grey)),
+        if (!snap.hasData) {
+          return const GlassCard(child: Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())));
+        }
+        final account = snap.data!.employeeAccount(employeeId);
+        final balance = account.balance;
+        return GlassCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('مانده حساب کارمند (بر پایه کارکرد × نرخ معتبر)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            const SizedBox(height: 8),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              _cell('دستمزد تحقق‌یافته', PersianUtils.formatMoney(account.accrued)),
+              _cell('پرداختی', PersianUtils.formatMoney(account.paid)),
+              _cell('مانده', PersianUtils.formatMoney(balance.abs()),
+                  color: balance > 0 ? AppColors.success : (balance < 0 ? AppColors.danger : Colors.grey)),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              balance > 0
+                  ? 'مجموعه به کارمند بدهکار است'
+                  : (balance < 0 ? 'کارمند اضافه‌پرداخت دریافت کرده (طلب مجموعه — درآمد نیست)' : 'حساب تسویه است'),
+              style: TextStyle(fontSize: 12, color: balance > 0 ? AppColors.success : (balance < 0 ? AppColors.danger : Colors.grey.shade600)),
+            ),
           ]),
-          const SizedBox(height: 8),
-          Text(
-            balance > 0 ? 'مجموعه به کارمند بدهکار است' : (balance < 0 ? 'کارمند اضافه‌پرداخت دریافت کرده (مجموعه طلبکار)' : 'حساب تسویه است'),
-            style: TextStyle(fontSize: 12, color: balance > 0 ? AppColors.success : (balance < 0 ? AppColors.danger : Colors.grey.shade600)),
-          ),
-        ]));
+        );
       },
     );
   }
 
-  Future<({int earned, int paid})> _calc() async {
-    final atts = await AppDatabase.query('attendance', where: 'employee_id = ?', whereArgs: [employeeId]);
-    var minutes = 0;
-    for (final a in atts) {
-      minutes += ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
-    }
-    final earned = ((minutes / 60.0) * wageRate).round();
-    final pays = await AppDatabase.query('salary_payments', where: 'employee_id = ?', whereArgs: [employeeId]);
-    var paid = 0;
-    for (final p in pays) paid += (p['amount'] as int?) ?? 0;
-    return (earned: earned, paid: paid);
-  }
-
-  Widget _cell(String t, String v, {Color? color}) => Column(children: [Text(t, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)), Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color))]);
+  Widget _cell(String t, String v, {Color? color}) => Column(children: [
+        Text(t, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+        Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color)),
+      ]);
 }
 
 class _Assignments extends StatelessWidget {

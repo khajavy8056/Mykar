@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'accounting/accounting_repository.dart';
 import 'database/app_database.dart';
 
 String uid(String prefix) => '$prefix-${DateTime.now().microsecondsSinceEpoch}';
@@ -9,30 +10,15 @@ final accountsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async 
 });
 
 final totalBalanceProvider = FutureProvider<int>((ref) async {
-  final accounts = await ref.watch(accountsProvider.future);
-  final txs = await AppDatabase.query('transactions');
-  var total = 0;
-  for (final a in accounts) {
-    total += (a['initial_balance'] as int?) ?? 0;
-  }
-  for (final t in txs) {
-    final amt = (t['amount'] as int?) ?? 0;
-    if (t['type'] == 'دریافت') total += amt;
-    if (t['type'] == 'پرداخت') total -= amt;
-    // انتقال بین حساب‌ها روی مجموع کل اثر ندارد
-  }
-  return total;
+  final engine = await ref.watch(accountingProvider.future);
+  final balances = engine.accountBalances();
+  return balances.values.fold<int>(0, (a, b) => a + b);
 });
 
 final incomeExpenseProvider = FutureProvider<({int income, int expense, int profit})>((ref) async {
-  final txs = await AppDatabase.query('transactions');
-  var income = 0, expense = 0;
-  for (final t in txs) {
-    final amt = (t['amount'] as int?) ?? 0;
-    if (t['type'] == 'دریافت') income += amt;
-    if (t['type'] == 'پرداخت') expense += amt;
-  }
-  return (income: income, expense: expense, profit: income - expense);
+  final engine = await ref.watch(accountingProvider.future);
+  final summary = engine.summary();
+  return (income: summary.revenue, expense: summary.expenses, profit: summary.netProfit);
 });
 
 // ---------- Projects ----------
@@ -85,19 +71,14 @@ final themeModeProvider = StateProvider<String>((ref) => 'system');
 
 // ---------- Dashboard stats ----------
 final dashboardStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final projects = await AppDatabase.query('projects');
-  final employees = await AppDatabase.query('employees');
-  final tools = await AppDatabase.query('tools');
+  final engine = await ref.watch(accountingProvider.future);
+  final summary = engine.summary();
+  final projects = engine.projects;
+  final employees = engine.employees;
+  final tools = engine.tools;
   final tasks = await AppDatabase.query('tasks');
-  final inventory = await AppDatabase.query('inventory_items');
-  final txs = await AppDatabase.query('transactions');
+  final inventory = engine.inventoryItems;
 
-  var income = 0, expense = 0;
-  for (final t in txs) {
-    final amt = (t['amount'] as int?) ?? 0;
-    if (t['type'] == 'دریافت') income += amt;
-    if (t['type'] == 'پرداخت') expense += amt;
-  }
   final activeProjects = projects.where((p) => p['status'] == 'فعال').length;
   final brokenTools = tools.where((t) => t['health_status'] == 'خراب' || t['health_status'] == 'نیازمند تعمیر').length;
   final overdueTasks = tasks.where((t) {
@@ -107,11 +88,12 @@ final dashboardStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async 
     return DateTime.tryParse(due)?.isBefore(DateTime.now()) ?? false;
   }).length;
   final lowStock = inventory.where((i) => ((i['stock'] as int?) ?? 0) <= ((i['min_stock'] as int?) ?? 0)).length;
+  final findings = engine.audit();
 
   return {
-    'income': income,
-    'expense': expense,
-    'profit': income - expense,
+    'income': summary.revenue,
+    'expense': summary.expenses,
+    'profit': summary.netProfit,
     'activeProjects': activeProjects,
     'totalProjects': projects.length,
     'employees': employees.length,
@@ -119,5 +101,9 @@ final dashboardStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async 
     'brokenTools': brokenTools,
     'overdueTasks': overdueTasks,
     'lowStock': lowStock,
+    'receivables': summary.receivables,
+    'payables': summary.employeePayables,
+    'cash': summary.cashAndBank,
+    'issues': findings.where((f) => f.severity != 'info').length,
   };
 });

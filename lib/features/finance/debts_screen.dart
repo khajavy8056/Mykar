@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../core/database/app_database.dart';
+import '../../core/accounting/accounting_engine.dart';
+import '../../core/accounting/accounting_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -14,68 +15,24 @@ class DebtsScreen extends StatefulWidget {
 class _DebtsScreenState extends State<DebtsScreen> {
   int _tab = 0;
 
-  Future<({List<Map<String, dynamic>> receivables, List<Map<String, dynamic>> payables})> _load() async {
-    final projects = await AppDatabase.query('projects');
-    final txs = await AppDatabase.query('transactions');
-    final employees = await AppDatabase.query('employees', where: 'status = ?', whereArgs: ['فعال']);
-
-    // مطالبات از کارفرما: مبلغ قرارداد − دریافت‌شده
-    final receivables = <Map<String, dynamic>>[];
-    for (final p in projects) {
-      final contract = (p['contract_amount'] as int?) ?? 0;
-      var received = 0;
-      for (final t in txs) {
-        if (t['project_id'] == p['id'] && t['type'] == 'دریافت') received += (t['amount'] as int?) ?? 0;
-      }
-      final remaining = contract - received;
-      if (remaining > 0) {
-        receivables.add({
-          'name': p['name'],
-          'client': p['client_name'] ?? '-',
-          'total': contract,
-          'paid': received,
-          'remaining': remaining,
-        });
-      }
-    }
-
-    // بدهی به کارکنان: دستمزد تحقق‌یافته − پرداخت‌ها
-    final payables = <Map<String, dynamic>>[];
-    for (final e in employees) {
-      final atts = await AppDatabase.query('attendance', where: 'employee_id = ?', whereArgs: [e['id']]);
-      var minutes = 0;
-      for (final a in atts) {
-        minutes += ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
-      }
-      final earned = ((minutes / 60.0) * ((e['wage_rate'] as int?) ?? 0)).round();
-      final pays = await AppDatabase.query('salary_payments', where: 'employee_id = ?', whereArgs: [e['id']]);
-      var paid = 0;
-      for (final p in pays) paid += (p['amount'] as int?) ?? 0;
-      final balance = earned - paid;
-      if (balance != 0) {
-        payables.add({
-          'name': '${e['first_name']} ${e['last_name']}',
-          'earned': earned,
-          'paid': paid,
-          'balance': balance,
-        });
-      }
-    }
-    return (receivables: receivables, payables: payables);
-  }
+  Future<AccountingEngine> _load() => AccountingRepository.load();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('مطالبات و بدهی‌ها')),
-      body: FutureBuilder<({List<Map<String, dynamic>> receivables, List<Map<String, dynamic>> payables})>(
+      body: FutureBuilder<AccountingEngine>(
         future: _load(),
         builder: (c, snap) {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final data = snap.data!;
-          final totalReceivable = data.receivables.fold<int>(0, (s, r) => s + (r['remaining'] as int));
-          final totalPayable = data.payables.fold<int>(0, (s, r) => s + ((r['balance'] as int) > 0 ? r['balance'] as int : 0));
-          final totalOverpaid = data.payables.fold<int>(0, (s, r) => s + ((r['balance'] as int) < 0 ? -(r['balance'] as int) : 0));
+          final engine = snap.data!;
+          final pnls = engine.allProjectPnl();
+          final receivables = pnls.where((p) => p.receivable > 0).toList();
+          final accounts = engine.allEmployeeAccounts();
+          final payables = accounts.where((a) => a.balance != 0).toList();
+          final totalReceivable = receivables.fold<int>(0, (s, p) => s + p.receivable);
+          final totalPayable = payables.fold<int>(0, (s, a) => s + (a.balance > 0 ? a.balance : 0));
+          final totalOverpaid = payables.fold<int>(0, (s, a) => s + (a.balance < 0 ? -a.balance : 0));
 
           return Column(children: [
             Padding(
@@ -112,39 +69,39 @@ class _DebtsScreenState extends State<DebtsScreen> {
             const SizedBox(height: 8),
             Expanded(
               child: _tab == 0
-                  ? (data.receivables.isEmpty
+                  ? (receivables.isEmpty
                       ? const EmptyState(icon: Icons.check_circle, message: 'مطالبه دریافت‌نشده‌ای وجود ندارد')
                       : ListView.builder(
                           padding: const EdgeInsets.all(16),
-                          itemCount: data.receivables.length,
+                          itemCount: receivables.length,
                           itemBuilder: (c, i) {
-                            final r = data.receivables[i];
+                            final r = receivables[i];
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: GlassCard(
                                 padding: const EdgeInsets.all(14),
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Row(children: [
-                                    Expanded(child: Text(r['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold))),
-                                    Text(PersianUtils.formatMoneyToman(r['remaining'] as int), style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 12)),
+                                    Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.bold))),
+                                    Text(PersianUtils.formatMoneyToman(r.receivable), style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 12)),
                                   ]),
                                   const SizedBox(height: 4),
-                                  Text('کارفرما: ${r['client']} — قرارداد ${PersianUtils.formatMoney(r['total'] as int)} / دریافت‌شده ${PersianUtils.formatMoney(r['paid'] as int)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                  Text('قرارداد ${PersianUtils.formatMoney(r.contractAmount)} • درآمد شناسایی‌شده ${PersianUtils.formatMoney(r.recognizedRevenue)} • دریافت نقدی ${PersianUtils.formatMoney(r.cashIn)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                                   const SizedBox(height: 6),
-                                  ProgressBar(value: (r['total'] as int) > 0 ? (r['paid'] as int) / (r['total'] as int) * 100 : 0),
+                                  ProgressBar(value: r.contractAmount > 0 ? r.cashIn / r.contractAmount * 100 : 0),
                                 ]),
                               ),
                             );
                           },
                         ))
-                  : (data.payables.isEmpty
+                  : (payables.isEmpty
                       ? const EmptyState(icon: Icons.done_all, message: 'همه حساب‌های کارکنان تسویه است')
                       : ListView.builder(
                           padding: const EdgeInsets.all(16),
-                          itemCount: data.payables.length,
+                          itemCount: payables.length,
                           itemBuilder: (c, i) {
-                            final p = data.payables[i];
-                            final bal = p['balance'] as int;
+                            final p = payables[i];
+                            final bal = p.balance;
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: GlassCard(
@@ -153,8 +110,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                   CircleAvatar(backgroundColor: (bal > 0 ? AppColors.danger : AppColors.accent).withOpacity(0.12), child: Icon(bal > 0 ? Icons.arrow_upward : Icons.arrow_downward, color: bal > 0 ? AppColors.danger : AppColors.accent, size: 18)),
                                   const SizedBox(width: 10),
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Text(p['name'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text('دستمزد ${PersianUtils.formatMoney(p['earned'] as int)} • پرداختی ${PersianUtils.formatMoney(p['paid'] as int)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                    Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    Text('دستمزد ${PersianUtils.formatMoney(p.accrued)} • پرداختی ${PersianUtils.formatMoney(p.paid)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                                     Text(bal > 0 ? 'مجموعه بدهکار است' : 'کارمند اضافه‌پرداخت دارد (طلب مجموعه)', style: TextStyle(fontSize: 10, color: bal > 0 ? AppColors.danger : AppColors.accent)),
                                   ])),
                                   Text(PersianUtils.formatMoney(bal.abs()), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? AppColors.danger : AppColors.accent)),

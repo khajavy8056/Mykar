@@ -5,6 +5,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../accounting/accounting_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final void Function(int tab) onNavigate;
@@ -83,13 +84,48 @@ class DashboardScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    Expanded(child: StatCard(title: 'درآمد این ماه', value: PersianUtils.formatMoney(s['income'] as int), subtitle: 'تومان', icon: Icons.arrow_upward, color: AppColors.success, onTap: () => onNavigate(2))),
+                    Expanded(child: StatCard(title: 'درآمد شناسایی‌شده', value: PersianUtils.formatMoney(s['income'] as int), subtitle: 'تومان', icon: Icons.arrow_upward, color: AppColors.success, onTap: () => onNavigate(2))),
                     const SizedBox(width: 12),
-                    Expanded(child: StatCard(title: 'هزینه این ماه', value: PersianUtils.formatMoney(s['expense'] as int), subtitle: 'تومان', icon: Icons.arrow_downward, color: AppColors.danger, onTap: () => onNavigate(2))),
+                    Expanded(child: StatCard(title: 'هزینه تحقق‌یافته', value: PersianUtils.formatMoney(s['expense'] as int), subtitle: 'تومان', icon: Icons.arrow_downward, color: AppColors.danger, onTap: () => onNavigate(2))),
                   ],
                 ),
               ),
               loading: () => const SizedBox(height: 100, child: Center(child: CircularProgressIndicator())),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 12),
+            stats.when(
+              data: (s) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  Expanded(child: StatCard(title: 'مطالبات', value: PersianUtils.formatMoney(s['receivables'] as int), subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.success)),
+                  const SizedBox(width: 12),
+                  Expanded(child: StatCard(title: 'بدهی کارکنان', value: PersianUtils.formatMoney(s['payables'] as int), subtitle: 'تومان', icon: Icons.groups, color: AppColors.danger)),
+                ]),
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 12),
+            stats.when(
+              data: (s) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: GlassCard(
+                  gradient: AppColors.primaryGradient,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountingScreen())),
+                  child: Row(children: [
+                    const Icon(Icons.calculate, color: Colors.white, size: 24),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('مرکز حسابداری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                      Text('سود واقعی: ${PersianUtils.formatMoneyToman(s['profit'] as int)} • ${PersianUtils.toFaNum(s['issues'] as int)} مورد نیازمند بررسی',
+                          style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                    ])),
+                    const Icon(Icons.chevron_left, color: Colors.white70),
+                  ]),
+                ),
+              ),
+              loading: () => const SizedBox.shrink(),
               error: (_, __) => const SizedBox.shrink(),
             ),
             const SizedBox(height: 16),
@@ -146,7 +182,9 @@ class DashboardScreen extends ConsumerWidget {
                       _AlertTile(icon: Icons.task_alt, color: AppColors.danger, text: '${PersianUtils.toFaNum(s['overdueTasks'])} وظیفه عقب‌افتاده', onTap: () => onNavigate(3)),
                     if ((s['lowStock'] as int) > 0)
                       _AlertTile(icon: Icons.inventory_2, color: AppColors.accent, text: '${PersianUtils.toFaNum(s['lowStock'])} قلم کمبود موجودی', onTap: () => onNavigate(3)),
-                    if ((s['brokenTools'] as int) == 0 && (s['overdueTasks'] as int) == 0 && (s['lowStock'] as int) == 0)
+                    if ((s['issues'] as int) > 0)
+                      _AlertTile(icon: Icons.health_and_safety, color: AppColors.warning, text: '${PersianUtils.toFaNum(s['issues'] as int)} مغایرت/هشدار حسابداری', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountingScreen()))),
+                    if ((s['brokenTools'] as int) == 0 && (s['overdueTasks'] as int) == 0 && (s['lowStock'] as int) == 0 && (s['issues'] as int) == 0)
                       const GlassCard(child: Text('هشداری وجود ندارد — همه‌چیز تحت کنترل است ✅')),
                   ],
                 ),
