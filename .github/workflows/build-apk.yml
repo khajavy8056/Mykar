@@ -65,6 +65,26 @@ jobs:
           set -o pipefail
           flutter test --reporter expanded 2>&1 | tee test.log
 
+      - name: Publish analyzer/test errors as annotations
+        if: always()
+        run: |
+          set +e
+          echo "## تحلیل و تست" >> $GITHUB_STEP_SUMMARY
+          if [ -f analyze.log ]; then
+            echo "### flutter analyze (خطاها و هشدارها)" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            grep -E "error •|warning •|info •" analyze.log | head -120 >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            grep -E "error •" analyze.log | head -10 | while IFS= read -r line; do echo "::error::ANALYZE $line"; done
+          fi
+          if [ -f test.log ]; then
+            echo "### flutter test" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            tail -80 test.log >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            grep -E "Error|FAILED|Expected|Actual" test.log | head -8 | while IFS= read -r line; do echo "::error::TEST $line"; done
+          fi
+
       - name: Upload analysis and test logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -170,6 +190,27 @@ jobs:
           set -o pipefail
           flutter build apk --debug --no-pub 2>&1 | tee build_debug.log || true
         shell: bash
+
+      - name: Publish build errors as annotations
+        if: always()
+        run: |
+          set +e
+          LOG=build_apk.log
+          if [ -f "$LOG" ]; then
+            {
+              echo "### خطاهای بیلد (خلاصه)"
+              echo '```'
+              grep -nE "FAILURE:|e: file|error:|Error:|Exception|Caused by|What went wrong|A problem occurred|Could not resolve|Compilation failed" "$LOG" | head -80
+              echo '```'
+              echo "### ۴۰ خط آخر لاگ"
+              echo '```'
+              tail -40 "$LOG"
+              echo '```'
+            } >> $GITHUB_STEP_SUMMARY
+            grep -E "e: file|error:|FAILURE:|A problem occurred|What went wrong" "$LOG" | head -10 | while IFS= read -r line; do echo "::error::BUILD $line"; done
+          else
+            echo "::error::build_apk.log not found"
+          fi
 
       - name: Collect artifacts & checksums
         if: always()

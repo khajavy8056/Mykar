@@ -77,14 +77,14 @@ class AppTheme {
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.primary,
-            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
+            side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600, fontSize: 13),
           ),
         ),
         chipTheme: ChipThemeData(
           backgroundColor: Colors.white,
-          selectedColor: AppColors.primary.withValues(alpha: 0.12),
+          selectedColor: AppColors.primary.withOpacity(0.12),
           labelStyle: const TextStyle(fontFamily: fontFamily, fontSize: 12),
           side: BorderSide(color: Colors.grey.shade200),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -155,14 +155,14 @@ class AppTheme {
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             foregroundColor: Colors.white,
-            side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+            side: BorderSide(color: Colors.white.withOpacity(0.25)),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600, fontSize: 13),
           ),
         ),
         chipTheme: ChipThemeData(
           backgroundColor: AppColors.cardDark,
-          selectedColor: AppColors.secondary.withValues(alpha: 0.2),
+          selectedColor: AppColors.secondary.withOpacity(0.2),
           labelStyle: const TextStyle(fontFamily: fontFamily, fontSize: 12, color: Colors.white),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),

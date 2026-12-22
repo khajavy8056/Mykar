@@ -197,7 +197,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) { showAppSnack(context, 'نام ابزار الزامی است', isError: true); return; }
     final now = DateTime.now().toIso8601String();
-    final price = int.tryParse(_price.text.replaceAll(r'[^0-9]', '')) ?? 0;
+    final price = int.tryParse(_price.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
     final data = {
       'name': _name.text.trim(), 'code': _code.text.trim(), 'category': _category.text.trim(),
       'brand': _brand.text.trim(), 'model': _model.text.trim(), 'serial_number': _serial.text.trim(),

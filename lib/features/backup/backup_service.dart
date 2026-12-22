@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 
 import '../../core/database/app_database.dart';
 
@@ -72,7 +73,7 @@ class BackupService {
 
       if (encrypt) {
         final pass = (password == null || password.isEmpty) ? 'mykar-default-key' : password;
-        final key = enc.Key.fromUtf8(_padKey(pass));
+        final key = enc.Key(_keyBytes(pass));
         final iv = enc.IV.fromSecureRandom(16);
         final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
         final encrypted = encrypter.encryptBytes(outBytes, iv: iv);
@@ -101,14 +102,14 @@ class BackupService {
     }
   }
 
-  static String _padKey(String password) {
-    // AES-256 به ۳۲ بایت کلید نیاز دارد
-    var k = password;
-    while (utf8.encode(k).length < 32) {
-      k += password;
+  /// کلید ۳۲ بایتی AES-256 از عبارت بازیابی
+  static Uint8List _keyBytes(String password) {
+    var seed = password.isEmpty ? 'mykar-default-key' : password;
+    final buf = StringBuffer();
+    while (utf8.encode(buf.toString()).length < 32) {
+      buf.write(seed);
     }
-    final bytes = utf8.encode(k).sublist(0, 32);
-    return String.fromCharCodes(bytes);
+    return Uint8List.fromList(utf8.encode(buf.toString()).sublist(0, 32));
   }
 
   /// لیست پشتیبان‌های موجود
@@ -133,7 +134,7 @@ class BackupService {
       if (path.endsWith('.mkb')) {
         if (bytes.length < 17) return (ok: false, message: 'فایل خراب است', meta: null);
         final pass = (password == null || password.isEmpty) ? 'mykar-default-key' : password;
-        final key = enc.Key.fromUtf8(_padKey(pass));
+        final key = enc.Key(_keyBytes(pass));
         final iv = enc.IV(bytes.sublist(0, 16));
         final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
         try {
@@ -167,7 +168,7 @@ class BackupService {
       var bytes = await File(path).readAsBytes();
       if (path.endsWith('.mkb')) {
         final pass = (password == null || password.isEmpty) ? 'mykar-default-key' : password;
-        final key = enc.Key.fromUtf8(_padKey(pass));
+        final key = enc.Key(_keyBytes(pass));
         final iv = enc.IV(bytes.sublist(0, 16));
         final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.cbc));
         bytes = Uint8List.fromList(encrypter.decryptBytes(enc.Encrypted(bytes.sublist(16)), iv: iv));

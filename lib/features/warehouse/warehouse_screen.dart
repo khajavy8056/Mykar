@@ -135,7 +135,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
               await AppDatabase.update('inventory_items', {'stock': newStock, 'project_stock': newProject, 'updated_at': now}, where: 'id = ?', whereArgs: [item['id']]);
               await AppDatabase.insert('inventory_movements', {
                 'id': uid('mov'), 'item_id': item['id'], 'movement_type': type, 'quantity': q,
-                'project_id': projectId, 'date': now, 'cost': int.tryParse(cost.text), 'description': desc.text, 'created_at': now,
+                'project_id': projectId, 'date': now, 'cost': int.tryParse(cost.text.replaceAll(RegExp(r'\D'), '')), 'description': desc.text, 'created_at': now,
               });
               // خرید کالا = سند هزینه (یک‌بار). تحویل به پروژه هزینه جدید ایجاد نمی‌کند.
               final costVal = int.tryParse(cost.text.replaceAll(RegExp(r'\D'), '')) ?? 0;

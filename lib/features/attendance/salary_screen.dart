@@ -91,7 +91,7 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
     );
   }
 
-  void _showPaymentSheet(BuildContext context, Map<String, dynamic> e) async {
+  Future<void> _showPaymentSheet(BuildContext context, Map<String, dynamic> e) async {
     final amount = TextEditingController(text: (e['balance'] as int) > 0 ? '${e['balance']}' : '');
     final tracking = TextEditingController();
     final desc = TextEditingController();
