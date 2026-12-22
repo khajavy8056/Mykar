@@ -350,13 +350,13 @@ class _FinanceTab extends ConsumerWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('صورت سود و زیان پروژه (تعهدی)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 8),
-              _line('درآمد شناسایی‌شده (${PersianUtils.percentText(pnl.progress.toDouble())} پیشرفت)', pnl.recognizedRevenue, AppColors.success),
+              _line('درآمد شناسایی‌شده (${PersianUtils.percentText(pnl.progress.toDouble())} پیشرفت)', pnl.recognizedRevenue, color: AppColors.success),
               _line('هزینه مستقیم', pnl.directCost),
               _line('دستمزد نیرو', pnl.laborCost),
               _line('مصالح مصرفی', pnl.materialCost),
               const Divider(height: 14),
-              _line(pnl.profit >= 0 ? 'سود پروژه' : 'زیان پروژه', pnl.profit, pnl.profit >= 0 ? AppColors.success : AppColors.danger, bold: true),
-              _line('مطالبات از کارفرما', pnl.receivable, AppColors.accent),
+              _line(pnl.profit >= 0 ? 'سود پروژه' : 'زیان پروژه', pnl.profit, color: pnl.profit >= 0 ? AppColors.success : AppColors.danger, bold: true),
+              _line('مطالبات از کارفرما', pnl.receivable, color: AppColors.accent),
               _line('جریان نقدی پروژه', pnl.cashFlow),
             ]),
           ),
@@ -391,7 +391,7 @@ class _FinanceTab extends ConsumerWidget {
     );
   }
 
-  Widget _line(String label, int value, [Color? color, bool bold = false]) => Padding(
+  Widget _line(String label, int value, {Color? color, bool bold = false}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Expanded(child: Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600))),

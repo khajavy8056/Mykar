@@ -27,9 +27,17 @@ class _LockScreenState extends State<LockScreen> {
   }
 
   Future<void> _init() async {
-    final prefs = await SharedPreferences.getInstance();
-    final enabled = prefs.getBool('pin_enabled') ?? false;
-    final pin = prefs.getString('app_pin');
+    bool enabled = false;
+    String? pin;
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 8));
+      enabled = prefs.getBool('pin_enabled') ?? false;
+      pin = prefs.getString('app_pin');
+    } catch (_) {
+      // اگر تنظیمات خوانده نشد، قفل نباید مانع ورود شود
+      enabled = false;
+      pin = null;
+    }
     if (!mounted) return;
     if (enabled && pin != null && pin.isNotEmpty) {
       setState(() { _locked = true; _savedPin = pin; _checking = false; });
@@ -42,7 +50,8 @@ class _LockScreenState extends State<LockScreen> {
   Future<void> _tryBiometric() async {
     try {
       final auth = LocalAuthentication();
-      final available = await auth.canCheckBiometrics || await auth.isDeviceSupported();
+      final available = (await auth.canCheckBiometrics.timeout(const Duration(seconds: 4))) ||
+          (await auth.isDeviceSupported().timeout(const Duration(seconds: 4)));
       if (!available) return;
       final ok = await auth.authenticate(localizedReason: 'ورود به برنامه', options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true));
       if (ok && mounted) setState(() => _locked = false);

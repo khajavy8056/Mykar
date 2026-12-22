@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -10,21 +11,89 @@ class AppDatabase {
   static const int dbVersion = 2;
   static Database? _db;
 
+  /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
+  static String? lastError;
+
+  /// اگر فایل دیتابیس خراب بود و کنار گذاشته شد، اینجا نگه داشته می‌شود
+  static String? quarantinedPath;
+
   static Future<Database> get database async {
     if (_db != null) return _db!;
-    final dir = await getApplicationDocumentsDirectory();
-    final path = p.join(dir.path, dbName);
-    _db = await openDatabase(
+    final path = await databasePath;
+    try {
+      _db = await _open(path);
+      return _db!;
+    } catch (e) {
+      // اگر فایل خراب/قفل بود: یک نسخه از فایل کنار گذاشته و از نو ساخته می‌شود
+      // تا برنامه هرگز روی صفحه راه‌اندازی گیر نکند و داده قبلی هم از بین نرود.
+      lastError = e.toString();
+      try {
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        final quarantine = '$path.corrupt-$stamp';
+        await databaseFactory.deleteDatabase(quarantine);
+        // کپی فایل فعلی برای بازیابی دستی
+        final bytes = await File(path).readAsBytes();
+        await File(quarantine).writeAsBytes(bytes, flush: true);
+        quarantinedPath = quarantine;
+        for (final suffix in ['', '-wal', '-shm']) {
+          final f = File('$path$suffix');
+          if (await f.exists()) await f.delete();
+        }
+        _db = await _open(path);
+        return _db!;
+      } catch (e2) {
+        lastError = '$e | $e2';
+        rethrow;
+      }
+    }
+  }
+
+  static Future<Database> _open(String path) async {
+    return openDatabase(
       path,
       version: dbVersion,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-        await db.execute('PRAGMA journal_mode = WAL');
+        // فقط تنظیمات سبک؛ PRAGMA های دارای خروجی (مثل journal_mode)
+        // در onConfigure مجاز نیستند و باعث توقف راه‌اندازی می‌شوند.
+        try {
+          await db.execute('PRAGMA foreign_keys = ON');
+        } catch (_) {}
       },
-    );
-    return _db!;
+      onOpen: (db) async {
+        // WAL در پس‌زمینه و با تحمل خطا فعال می‌شود؛ شکست آن مانع اجرای برنامه نیست
+        try {
+          await db.rawQuery('PRAGMA journal_mode = WAL');
+        } catch (_) {}
+      },
+    ).timeout(const Duration(seconds: 25), onTimeout: () => throw TimeoutException('باز کردن دیتابیس بیش از حد طول کشید'));
+  }
+
+  /// بستن و پاک کردن کامل دیتابیس (فقط با تأیید صریح کاربر؛ آخرین راه‌حل)
+  static Future<void> resetLocalDatabase() async {
+    try {
+      await _db?.close();
+    } catch (_) {}
+    _db = null;
+    final path = await databasePath;
+    for (final suffix in ['', '-wal', '-shm']) {
+      final f = File('$path$suffix');
+      if (await f.exists()) await f.delete();
+    }
+  }
+
+  /// نوشتن خطاهای راه‌اندازی در فایل تا در صورت نیاز قابل بررسی باشد
+  static Future<void> logStartupError(Object error, [StackTrace? stack]) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final f = File(p.join(dir.path, 'mykar-errors.log'));
+      await f.writeAsString(
+        '${DateTime.now().toIso8601String()}\n$error\n${stack ?? ''}\n---\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (_) {}
   }
 
   static Future<String> get databasePath async {
