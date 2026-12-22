@@ -25,7 +25,6 @@ class PersianUtils {
   }
 
   static String formatDateTime(DateTime date) {
-    final jalali = Jalali.fromDateTime(date);
     final time = TimeOfDay.fromDateTime(date);
     return '${formatDate(date)} — ${toFa('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}')}';
   }
