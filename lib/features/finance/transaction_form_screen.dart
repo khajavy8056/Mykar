@@ -195,10 +195,17 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   /// اعمال نتیجه ورود رسید (متن/تصویر) در فیلدهای فرم
   void _applyImport(ReceiptImportResult res) {
     final r = res.parsed;
+    if (r == null) {
+      setState(() {
+        if (res.imagePath != null) _receiptPath = res.imagePath;
+        if ((res.rawText ?? '').trim().isNotEmpty) _receiptRaw = res.rawText;
+      });
+      if (mounted) showAppSnack(context, 'تصویر رسید ذخیره شد؛ مبلغ و تاریخ را دستی وارد کنید');
+      return;
+    }
     setState(() {
       if (res.imagePath != null) _receiptPath = res.imagePath;
-      if (res.rawText != null && res.rawText!.trim().isNotEmpty) _receiptRaw = res.rawText;
-      if (r == null) return;
+      if ((res.rawText ?? '').trim().isNotEmpty) _receiptRaw = res.rawText;
       _parsed = r;
       if (r.amount != null) _amount.text = r.amount!.toString();
       if (r.trackingNumber != null) _tracking.text = r.trackingNumber!;

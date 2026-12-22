@@ -347,7 +347,6 @@ class ToolEventFormScreen extends ConsumerStatefulWidget {
 class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
   String? _toolId;
   final _qty = TextEditingController(text: '1');
-  final _from = TextEditingController();
   String? _toProjectId;
   String _toLocation = 'انبار مرکزی';
   final _cost = TextEditingController();

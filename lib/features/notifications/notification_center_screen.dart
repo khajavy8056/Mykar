@@ -202,7 +202,7 @@ class _NotificationCard extends ConsumerWidget {
             TextButton(
               onPressed: () async {
                 await NotificationEngine.snooze(n.id, const Duration(hours: 4));
-                await showAppSnack(context, 'یادآوری ۴ ساعت دیگر تکرار می‌شود');
+                showAppSnack(context, 'یادآوری ۴ ساعت دیگر تکرار می‌شود');
                 onChanged();
               },
               child: const Text('بعداً (۴س)', style: TextStyle(fontSize: 11)),

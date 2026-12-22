@@ -302,7 +302,7 @@ class ReceiptParser {
 
   static String? _extractName(String t, List<String> labels) {
     for (final l in labels) {
-      final m = RegExp('${RegExp.escape(l)}[^:：\n]*[:：]?\s*([^\n]{2,40})').firstMatch(t);
+      final m = RegExp('${RegExp.escape(l)}[^:：\n]*?[:：]?\s*([^\n]{2,40})').firstMatch(t);
       if (m != null) {
         final v = m.group(1)!.trim();
         if (v.isNotEmpty && v.length < 40) return v;

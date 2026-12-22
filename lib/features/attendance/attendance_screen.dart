@@ -82,7 +82,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               // ---------- ۲) رکوردهای باز ----------
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 const Text('حاضرین — منتظر ثبت خروج', style: TextStyle(fontWeight: FontWeight.bold)),
-                if (open.isNotEmpty) StatusBadge(text: '${PersianUtils.toFaNum(open.length)} نفر', color: AppColors.warning),
+                if (open.isNotEmpty) StatusBadge(status: '${PersianUtils.toFaNum(open.length)} نفر باز', color: AppColors.warning),
               ]),
               const SizedBox(height: 8),
               if (open.isEmpty)
