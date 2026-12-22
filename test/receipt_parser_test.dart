@@ -50,6 +50,19 @@ void main() {
       expect(r.isEmpty, isTrue);
     });
 
+    test('تفکیک کارت مبدأ و مقصد با برچسب', () {
+      const text = '''
+        انتقال کارت به کارت
+        از کارت مبدأ: 6104-3375-1111-2222
+        به کارت مقصد: 6037-9977-3333-4444
+        مبلغ: 3,000,000 تومان
+      ''';
+      final r = ReceiptParser.parse(text);
+      expect(r.sourceCard, '6104337511112222');
+      expect(r.destCard, '6037997733334444');
+      expect(r.transactionType, 'انتقال');
+    });
+
     test('تشخیص نوع تراکنش دریافت/انتقال', () {
       expect(ReceiptParser.parse('واریز مبلغ 1,000,000 تومان').transactionType, 'دریافت');
       expect(ReceiptParser.parse('انتقال بین حساب‌ها مبلغ 2,000,000 تومان').transactionType, 'انتقال');

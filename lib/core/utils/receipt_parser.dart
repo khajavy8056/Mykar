@@ -60,11 +60,12 @@ class ReceiptParser {
     r.transactionType = _extractType(normalized);
     if (r.transactionType != null) r.confidence += 0.1;
 
-    // کارت‌ها (۱۶ رقمی یا با فاصله)
+    // کارت‌ها (۱۶ رقمی) — تفکیک مبدأ/مقصد بر اساس برچسب یا جهت تراکنش
     final cards = _extractCards(normalized);
     if (cards.isNotEmpty) {
-      r.sourceCard = cards.first;
-      if (cards.length > 1) r.destCard = cards[1];
+      final labelled = _labelCards(normalized, cards);
+      r.sourceCard = labelled.source;
+      r.destCard = labelled.dest;
       r.confidence += 0.1;
     }
 
@@ -177,6 +178,44 @@ class ReceiptParser {
     }
     // ۶ رقم پایانی کارت در برخی رسیدها
     return cards;
+  }
+
+  /// تفکیک کارت مبدأ/مقصد با بررسی برچسب نزدیک هر شماره کارت
+  static ({String? source, String? dest}) _labelCards(String text, List<String> cards) {
+    final positions = <String, int>{};
+    for (final c in cards) {
+      positions[c] = text.indexOf(c);
+    }
+    String? source, dest;
+    for (final c in cards) {
+      final pos = positions[c] ?? 0;
+      final before = text.substring(pos > 30 ? pos - 30 : 0, pos);
+      final isSource = before.contains('مبدأ') || before.contains('از ') || before.contains('فرستنده') || before.contains('برداشت') || before.contains('پرداخت کننده');
+      final isDest = before.contains('مقصد') || before.contains('به نام') || before.contains('گیرنده') || before.contains('واریز') || before.contains('به کارت');
+      if (isDest && dest == null) {
+        dest = c;
+      } else if (isSource && source == null) {
+        source = c;
+      }
+    }
+    // بدون برچسب: اولین کارت مبدأ، دومین مقصد
+    if (cards.length >= 2) {
+      source ??= cards[0];
+      dest ??= cards[1];
+      if (source == dest) dest = cards.firstWhere((c) => c != source, orElse: () => cards.last);
+    } else if (cards.length == 1) {
+      final type = _extractType(text);
+      if (dest == null && source == null) {
+        if (type == 'دریافت') {
+          dest = cards[0];
+        } else {
+          source = cards[0];
+        }
+      }
+      if (source != null && dest == null && type == 'دریافت') dest = cards[0];
+      if (dest != null && source == null && type == 'پرداخت') source = cards[0];
+    }
+    return (source: source, dest: dest);
   }
 
   static List<String> _extractAccounts(String t) {

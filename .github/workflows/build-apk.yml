@@ -19,7 +19,7 @@ permissions:
 env:
   FLUTTER_VERSION: '3.24.5'
   JAVA_VERSION: '17'
-  GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false --stacktrace'
+  GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false'
 
 jobs:
   analyze-and-test:
