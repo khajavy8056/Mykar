@@ -1,0 +1,143 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/database/app_database.dart';
+import '../../core/providers.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/persian_utils.dart';
+import '../../core/widgets/common_widgets.dart';
+import '../backup/backup_screen.dart';
+import '../help/help_screen.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String _theme = 'system';
+  bool _pinEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() { _theme = prefs.getString('theme_mode') ?? 'system'; _pinEnabled = prefs.getBool('pin_enabled') ?? false; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تنظیمات')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('ظاهر برنامه', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [ButtonSegment(value: 'light', label: Text('روشن'), icon: Icon(Icons.light_mode)), ButtonSegment(value: 'dark', label: Text('تاریک'), icon: Icon(Icons.dark_mode)), ButtonSegment(value: 'system', label: Text('سیستم'), icon: Icon(Icons.settings_suggest))],
+            selected: {_theme},
+            onSelectionChanged: (s) async {
+              final mode = s.first;
+              setState(() => _theme = mode);
+              ref.read(themeModeProvider.notifier).state = mode;
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('theme_mode', mode);
+            },
+          ),
+        ])),
+        const SizedBox(height: 12),
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('امنیت', style: TextStyle(fontWeight: FontWeight.bold)),
+          SwitchListTile(
+            value: _pinEnabled,
+            onChanged: (v) async {
+              setState(() => _pinEnabled = v);
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('pin_enabled', v);
+              if (v && mounted) _setPin();
+            },
+            title: const Text('قفل برنامه با PIN', style: TextStyle(fontSize: 13)),
+            subtitle: const Text('برای حفاظت از اطلاعات مالی', style: TextStyle(fontSize: 11)),
+            contentPadding: EdgeInsets.zero,
+            activeColor: AppColors.secondary,
+          ),
+        ])),
+        const SizedBox(height: 12),
+        _tile(Icons.backup, 'پشتیبان‌گیری و بازیابی', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen()))),
+        _tile(Icons.menu_book, 'راهنمای برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen()))),
+        _tile(Icons.history, 'تاریخچه تغییرات', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuditLogScreen()))),
+        _tile(Icons.info_outline, 'درباره برنامه', () => showAboutDialog(context: context, applicationName: 'Mykar', applicationVersion: '1.0.0', children: const [Text('مدیریت هوشمند پروژه‌های تاسیساتی\nکاملاً آفلاین — داده‌ها روی دستگاه شما ذخیره می‌شوند.')])),
+        const SizedBox(height: 16),
+        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('اطلاعات سیستم', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          FutureBuilder<String>(
+            future: AppDatabase.databasePath,
+            builder: (c, s) => Text('مسیر دیتابیس: ${s.data ?? '...'}', style: const TextStyle(fontSize: 10)),
+          ),
+          Text('نسخه دیتابیس: ${PersianUtils.toFaNum(AppDatabase.dbVersion)}', style: const TextStyle(fontSize: 11)),
+        ])),
+        const SizedBox(height: 30),
+      ]),
+    );
+  }
+
+  Widget _tile(IconData icon, String title, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), onTap: onTap, child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon, color: AppColors.primary), title: Text(title, style: const TextStyle(fontSize: 14)), trailing: const Icon(Icons.chevron_left, size: 18))),
+  );
+
+  Future<void> _setPin() async {
+    final ctrl = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('تعیین PIN'),
+        content: TextField(controller: ctrl, keyboardType: TextInputType.number, obscureText: true, maxLength: 6, decoration: const InputDecoration(labelText: 'PIN چهار تا شش رقمی')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('انصراف')),
+          ElevatedButton(onPressed: () async {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString('app_pin', ctrl.text);
+            if (c.mounted) Navigator.pop(c);
+          }, child: const Text('ذخیره')),
+        ],
+      ),
+    );
+  }
+}
+
+class AuditLogScreen extends StatelessWidget {
+  const AuditLogScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تاریخچه تغییرات')),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: AppDatabase.query('audit_log', orderBy: 'created_at DESC', limit: 300),
+        builder: (c, snap) {
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (snap.data!.isEmpty) return const EmptyState(icon: Icons.history, message: 'تغییری ثبت نشده است');
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: snap.data!.length,
+            itemBuilder: (c, i) {
+              final l = snap.data![i];
+              return ListTile(
+                dense: true,
+                leading: const Icon(Icons.history, size: 16, color: AppColors.secondary),
+                title: Text('${l['entity']} — ${l['action']}', style: const TextStyle(fontSize: 12)),
+                subtitle: Text('${PersianUtils.formatDateTime(DateTime.tryParse(l['created_at'] as String) ?? DateTime.now())}${l['details'] != null ? "\n${l['details']}" : ""}', style: const TextStyle(fontSize: 10)),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}

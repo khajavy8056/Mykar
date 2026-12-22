@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/app_database.dart';
+import '../../core/providers.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/persian_utils.dart';
+import '../../core/widgets/common_widgets.dart';
+import 'transaction_form_screen.dart';
+
+class TransactionsScreen extends ConsumerStatefulWidget {
+  const TransactionsScreen({super.key});
+  @override
+  ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
+  String _query = '';
+  String? _typeFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final txs = ref.watch(transactionsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('تراکنش‌ها')),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: TextField(decoration: const InputDecoration(hintText: 'جستجو در تراکنش‌ها...', prefixIcon: Icon(Icons.search)), onChanged: (v) => setState(() => _query = v)),
+        ),
+        SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+          _chip('همه', _typeFilter == null, () => setState(() => _typeFilter = null)),
+          _chip('دریافت', _typeFilter == 'دریافت', () => setState(() => _typeFilter = 'دریافت')),
+          _chip('پرداخت', _typeFilter == 'پرداخت', () => setState(() => _typeFilter = 'پرداخت')),
+          _chip('انتقال', _typeFilter == 'انتقال', () => setState(() => _typeFilter = 'انتقال')),
+        ])),
+        Expanded(child: txs.when(
+          data: (list) {
+            final filtered = list.where((t) {
+              final matchQ = _query.isEmpty || (t['title'] as String).contains(_query) || ((t['description'] as String?) ?? '').contains(_query) || ((t['tracking_number'] as String?) ?? '').contains(_query);
+              return matchQ && (_typeFilter == null || t['type'] == _typeFilter);
+            }).toList();
+            if (filtered.isEmpty) return const EmptyState(icon: Icons.receipt_long, message: 'تراکنشی یافت نشد');
+            return ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: filtered.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (c, i) {
+                final t = filtered[i];
+                final isIn = t['type'] == 'دریافت';
+                final isTransfer = t['type'] == 'انتقال';
+                final color = isTransfer ? AppColors.primary : (isIn ? AppColors.success : AppColors.danger);
+                return ListTile(
+                  onTap: () => _showDetail(context, t),
+                  leading: CircleAvatar(backgroundColor: color.withOpacity(0.12), child: Icon(isTransfer ? Icons.swap_horiz : (isIn ? Icons.arrow_downward : Icons.arrow_upward), color: color)),
+                  title: Text(t['title'] as String),
+                  subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} • ${t['category'] ?? t['type']}${(t['tracking_number'] as String?)?.isNotEmpty == true ? " • ${PersianUtils.toFa(t['tracking_number'] as String)}" : ""}', style: const TextStyle(fontSize: 11)),
+                  trailing: Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+                );
+              },
+            );
+          },
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('خطا: $e')),
+        )),
+      ]),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => showModalBottomSheet(context: context, showDragHandle: true, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.download, color: AppColors.success), title: const Text('ثبت دریافتی'), onTap: () { Navigator.pop(c); _open(context, 'دریافت'); }),
+          ListTile(leading: const Icon(Icons.upload, color: AppColors.danger), title: const Text('ثبت هزینه'), onTap: () { Navigator.pop(c); _open(context, 'پرداخت'); }),
+        ]))),
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool sel, VoidCallback onTap) => Padding(padding: const EdgeInsets.only(left: 8), child: ChoiceChip(label: Text(label), selected: sel, onSelected: (_) => onTap()));
+
+  Future<void> _open(BuildContext context, String type) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => TransactionFormScreen(type: type)));
+    ref.invalidate(transactionsProvider);
+  }
+
+  void _showDetail(BuildContext context, Map<String, dynamic> t) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(t['title'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        _row('نوع', t['type'] as String),
+        _row('مبلغ', PersianUtils.formatMoneyToman(t['amount'] as int? ?? 0)),
+        _row('تاریخ', PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())),
+        _row('دسته', (t['category'] ?? '-').toString()),
+        _row('روش', (t['method'] ?? '-').toString()),
+        if ((t['tracking_number'] as String?)?.isNotEmpty == true) _row('پیگیری', PersianUtils.toFa(t['tracking_number'] as String)),
+        if ((t['description'] as String?)?.isNotEmpty == true) _row('توضیحات', t['description'] as String),
+        const SizedBox(height: 16),
+        SizedBox(width: double.infinity, height: 46, child: OutlinedButton.icon(
+          onPressed: () async {
+            final ok = await showConfirmDialog(context, 'حذف تراکنش', 'آیا از حذف این تراکنش مطمئن هستید؟ این عملیات در تاریخچه ثبت می‌شود.');
+            if (ok) {
+              await AppDatabase.delete('transactions', where: 'id = ?', whereArgs: [t['id']]);
+              await AppDatabase.logAudit('transaction', t['id'] as String, 'delete', t['title'] as String?);
+              ref.invalidate(transactionsProvider);
+              ref.invalidate(totalBalanceProvider);
+              if (context.mounted) Navigator.pop(c);
+            }
+          },
+          style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('حذف تراکنش'),
+        )),
+      ]))),
+    );
+  }
+
+  Widget _row(String l, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(l, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)), Flexible(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), textAlign: TextAlign.left))]));
+}
+
+/// انتقال بین حساب‌ها — نه درآمد، نه هزینه
+class TransferScreen extends ConsumerStatefulWidget {
+  const TransferScreen({super.key});
+  @override
+  ConsumerState<TransferScreen> createState() => _TransferScreenState();
+}
+
+class _TransferScreenState extends ConsumerState<TransferScreen> {
+  final _amount = TextEditingController();
+  final _tracking = TextEditingController();
+  final _desc = TextEditingController();
+  String? _from;
+  String? _to;
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final accounts = ref.watch(accountsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('انتقال بین حساب‌ها')),
+      body: accounts.when(
+        data: (list) => ListView(padding: const EdgeInsets.all(16), children: [
+          GlassCard(
+            gradient: AppColors.primaryGradient,
+            child: const Row(children: [
+              Icon(Icons.info_outline, color: Colors.white),
+              SizedBox(width: 10),
+              Expanded(child: Text('انتقال بین حساب‌های خودتان درآمد یا هزینه محسوب نمی‌شود و فقط موجودی دو حساب را تغییر می‌دهد.', style: TextStyle(color: Colors.white, fontSize: 12))),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            value: _from,
+            decoration: const InputDecoration(labelText: 'از حساب (مبدأ) *'),
+            items: list.map((a) => DropdownMenuItem(value: a['id'] as String, child: Text('${a['bank_name']} — ${a['title']}'))).toList(),
+            onChanged: (v) => setState(() => _from = v),
+          ),
+          const SizedBox(height: 12),
+          Center(child: Icon(Icons.arrow_downward, color: AppColors.primary.withOpacity(0.5))),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: _to,
+            decoration: const InputDecoration(labelText: 'به حساب (مقصد) *'),
+            items: list.where((a) => a['id'] != _from).map((a) => DropdownMenuItem(value: a['id'] as String, child: Text('${a['bank_name']} — ${a['title']}'))).toList(),
+            onChanged: (v) => setState(() => _to = v),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _amount, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ (تومان) *', helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)), onChanged: (_) => setState(() {})),
+          const SizedBox(height: 12),
+          TextField(controller: _tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
+          const SizedBox(height: 12),
+          TextField(controller: _desc, decoration: const InputDecoration(labelText: 'توضیحات')),
+          const SizedBox(height: 20),
+          SizedBox(height: 50, child: ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('ثبت انتقال'))),
+        ]),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('خطا: $e')),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    final amount = int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    if (_from == null || _to == null) { showAppSnack(context, 'حساب مبدأ و مقصد را انتخاب کنید', isError: true); return; }
+    if (_from == _to) { showAppSnack(context, 'حساب مبدأ و مقصد نباید یکی باشند', isError: true); return; }
+    if (amount <= 0) { showAppSnack(context, 'مبلغ نامعتبر است', isError: true); return; }
+    setState(() => _saving = true);
+    try {
+      final now = DateTime.now().toIso8601String();
+      await AppDatabase.insert('transactions', {
+        'id': uid('tx'), 'type': 'انتقال', 'title': 'انتقال بین حساب‌ها', 'amount': amount,
+        'date': now, 'time': PersianUtils.formatTime(DateTime.now()), 'account_id': _from, 'to_account_id': _to,
+        'method': 'انتقال داخلی', 'tracking_number': _tracking.text.trim(), 'description': _desc.text.trim(),
+        'created_at': now, 'updated_at': now,
+      });
+      await AppDatabase.logAudit('transfer', null, 'create', '$amount');
+      ref.invalidate(transactionsProvider);
+      ref.invalidate(totalBalanceProvider);
+      if (mounted) { showAppSnack(context, 'انتقال ثبت شد'); Navigator.pop(context); }
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+}

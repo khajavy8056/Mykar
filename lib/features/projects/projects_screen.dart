@@ -1,0 +1,401 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/app_database.dart';
+import '../../core/providers.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/persian_utils.dart';
+import '../../core/widgets/common_widgets.dart';
+
+class ProjectsScreen extends ConsumerStatefulWidget {
+  const ProjectsScreen({super.key});
+  @override
+  ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  String _query = '';
+  String? _statusFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final projects = ref.watch(projectsProvider);
+    return Scaffold(
+      body: Column(
+        children: [
+          const GradientHeader(title: 'پروژه‌ها', subtitle: 'مدیریت کامل پرونده هر پروژه'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              decoration: InputDecoration(hintText: 'جستجو در پروژه‌ها...', prefixIcon: const Icon(Icons.search)),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                _FilterChip(label: 'همه', selected: _statusFilter == null, onTap: () => setState(() => _statusFilter = null)),
+                ...['فعال', 'در حال برنامه‌ریزی', 'متوقف', 'تکمیل‌شده'].map((s) => _FilterChip(label: s, selected: _statusFilter == s, onTap: () => setState(() => _statusFilter = s))),
+              ],
+            ),
+          ),
+          Expanded(
+            child: projects.when(
+              data: (list) {
+                var filtered = list.where((p) {
+                  final q = _query.trim();
+                  final matchQ = q.isEmpty || (p['name'] as String).contains(q) || ((p['client_name'] as String?) ?? '').contains(q) || ((p['code'] as String?) ?? '').contains(q);
+                  final matchS = _statusFilter == null || p['status'] == _statusFilter;
+                  return matchQ && matchS;
+                }).toList();
+                if (filtered.isEmpty) {
+                  return EmptyState(icon: Icons.apartment, message: 'پروژه‌ای یافت نشد', actionLabel: 'پروژه جدید', onAction: () => _openForm(context));
+                }
+                return RefreshIndicator(
+                  onRefresh: () async => ref.invalidate(projectsProvider),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: filtered.length,
+                    itemBuilder: (c, i) {
+                      final p = filtered[i];
+                      final progress = (p['progress'] as int?) ?? 0;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: GlassCard(
+                          onTap: () => _openDetail(context, p),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(child: Text(p['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                                  StatusBadge(status: p['status'] as String),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text('پیشرفت: ${PersianUtils.percentText(progress.toDouble())} — ${PersianUtils.formatMoneyToman(p['contract_amount'] as int? ?? 0)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                              const SizedBox(height: 8),
+                              ProgressBar(value: progress.toDouble()),
+                              if ((p['client_name'] as String?)?.isNotEmpty ?? false) ...[
+                                const SizedBox(height: 6),
+                                Text('کارفرما: ${p['client_name']}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('خطا: $e')),
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _openForm(context), icon: const Icon(Icons.add), label: const Text('پروژه جدید')),
+    );
+  }
+
+  void _openDetail(BuildContext context, Map<String, dynamic> p) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectDetailScreen(projectId: p['id'] as String)));
+  }
+
+  void _openForm(BuildContext context) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProjectFormScreen()));
+    ref.invalidate(projectsProvider);
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _FilterChip({required this.label, required this.selected, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap()),
+    );
+  }
+}
+
+class ProjectFormScreen extends StatefulWidget {
+  final Map<String, dynamic>? existing;
+  const ProjectFormScreen({super.key, this.existing});
+  @override
+  State<ProjectFormScreen> createState() => _ProjectFormScreenState();
+}
+
+class _ProjectFormScreenState extends State<ProjectFormScreen> {
+  final _name = TextEditingController();
+  final _code = TextEditingController();
+  final _client = TextEditingController();
+  final _phone = TextEditingController();
+  final _city = TextEditingController();
+  final _province = TextEditingController();
+  final _address = TextEditingController();
+  final _contract = TextEditingController();
+  final _advance = TextEditingController();
+  final _desc = TextEditingController();
+  String _status = 'در حال برنامه‌ریزی';
+  int _progress = 0;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    if (e != null) {
+      _name.text = e['name'] ?? '';
+      _code.text = e['code'] ?? '';
+      _client.text = e['client_name'] ?? '';
+      _phone.text = e['client_phone'] ?? '';
+      _city.text = e['city'] ?? '';
+      _province.text = e['province'] ?? '';
+      _address.text = e['address'] ?? '';
+      _contract.text = (e['contract_amount'] ?? 0).toString();
+      _advance.text = (e['advance_amount'] ?? 0).toString();
+      _desc.text = e['description'] ?? '';
+      _status = e['status'] ?? _status;
+      _progress = e['progress'] ?? 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.existing == null ? 'پروژه جدید' : 'ویرایش پروژه')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(controller: _name, decoration: const InputDecoration(labelText: 'نام پروژه *')),
+          const SizedBox(height: 12),
+          Row(children: [Expanded(child: TextField(controller: _code, decoration: const InputDecoration(labelText: 'کد اختصاصی'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _client, decoration: const InputDecoration(labelText: 'نام کارفرما')))]),
+          const SizedBox(height: 12),
+          Row(children: [Expanded(child: TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره تماس'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _city, decoration: const InputDecoration(labelText: 'شهر')))]),
+          const SizedBox(height: 12),
+          TextField(controller: _province, decoration: const InputDecoration(labelText: 'استان')),
+          const SizedBox(height: 12),
+          TextField(controller: _address, decoration: const InputDecoration(labelText: 'آدرس')),
+          const SizedBox(height: 12),
+          Row(children: [Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ قرارداد (تومان)'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'پیش‌پرداخت (تومان)')))]),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: _status,
+            decoration: const InputDecoration(labelText: 'وضعیت'),
+            items: ['در حال برنامه‌ریزی', 'آماده شروع', 'فعال', 'متوقف', 'تکمیل‌شده', 'لغوشده'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+            onChanged: (v) => setState(() => _status = v ?? _status),
+          ),
+          const SizedBox(height: 12),
+          Text('پیشرفت: ${PersianUtils.percentText(_progress.toDouble())}'),
+          Slider(value: _progress.toDouble(), min: 0, max: 100, divisions: 20, label: PersianUtils.percentText(_progress.toDouble()), onChanged: (v) => setState(() => _progress = v.round())),
+          TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات')),
+          const SizedBox(height: 20),
+          SizedBox(height: 50, child: ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('ذخیره پروژه'))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_name.text.trim().isEmpty) {
+      showAppSnack(context, 'نام پروژه الزامی است', isError: true);
+      return;
+    }
+    setState(() => _saving = true);
+    final now = DateTime.now().toIso8601String();
+    final data = {
+      'name': _name.text.trim(),
+      'code': _code.text.trim(),
+      'client_name': _client.text.trim(),
+      'client_phone': _phone.text.trim(),
+      'province': _province.text.trim(),
+      'city': _city.text.trim(),
+      'address': _address.text.trim(),
+      'contract_amount': int.tryParse(_contract.text.replaceAll(',', '')) ?? 0,
+      'advance_amount': int.tryParse(_advance.text.replaceAll(',', '')) ?? 0,
+      'description': _desc.text.trim(),
+      'status': _status,
+      'progress': _progress,
+      'updated_at': now,
+    };
+    try {
+      if (widget.existing == null) {
+        await AppDatabase.insert('projects', {...data, 'id': uid('prj'), 'created_at': now});
+        await AppDatabase.logAudit('project', null, 'create', _name.text.trim());
+      } else {
+        await AppDatabase.update('projects', data, where: 'id = ?', whereArgs: [widget.existing!['id']]);
+      }
+      if (mounted) {
+        showAppSnack(context, 'پروژه ذخیره شد');
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'خطا در ذخیره: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+}
+
+class ProjectDetailScreen extends ConsumerWidget {
+  final String projectId;
+  const ProjectDetailScreen({super.key, required this.projectId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(projectDetailProvider(projectId));
+    return Scaffold(
+      appBar: AppBar(title: const Text('جزئیات پروژه'), actions: [
+        IconButton(icon: const Icon(Icons.edit), onPressed: () async {
+          final p = await ref.read(projectDetailProvider(projectId).future);
+          if (p != null && context.mounted) {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => ProjectFormScreen(existing: p)));
+            ref.invalidate(projectDetailProvider(projectId));
+            ref.invalidate(projectsProvider);
+          }
+        }),
+      ]),
+      body: detail.when(
+        data: (p) {
+          if (p == null) return const Center(child: Text('پروژه یافت نشد'));
+          return DefaultTabController(
+            length: 4,
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: const BoxDecoration(gradient: AppColors.headerGradient),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text('کد: ${p['code'] ?? '-'}', style: const TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 8),
+                    StatusBadge(status: p['status'] as String),
+                  ]),
+                ),
+                const TabBar(tabs: [Tab(text: 'خلاصه'), Tab(text: 'مالی'), Tab(text: 'نیروها'), Tab(text: 'وظایف')]),
+                Expanded(
+                  child: TabBarView(children: [
+                    _SummaryTab(project: p),
+                    _FinanceTab(projectId: projectId),
+                    _StaffTab(projectId: projectId),
+                    _TasksTab(projectId: projectId),
+                  ]),
+                ),
+              ],
+            ),
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('خطا: $e')),
+      ),
+    );
+  }
+}
+
+class _SummaryTab extends StatelessWidget {
+  final Map<String, dynamic> project;
+  const _SummaryTab({required this.project});
+  @override
+  Widget build(BuildContext context) {
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('قرارداد: ${PersianUtils.formatMoneyToman(project['contract_amount'] as int? ?? 0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Text('پیش‌پرداخت: ${PersianUtils.formatMoneyToman(project['advance_amount'] as int? ?? 0)}'),
+        const SizedBox(height: 6),
+        Text('کارفرما: ${project['client_name'] ?? '-'} — ${project['client_phone'] ?? ''}'),
+        const SizedBox(height: 6),
+        Text('محل: ${project['province'] ?? ''} ${project['city'] ?? ''} ${project['address'] ?? ''}'),
+        const SizedBox(height: 10),
+        ProgressBar(value: ((project['progress'] as int?) ?? 0).toDouble()),
+        Text('پیشرفت پروژه: ${PersianUtils.percentText(((project['progress'] as int?) ?? 0).toDouble())}', style: const TextStyle(fontSize: 12)),
+        if ((project['description'] as String?)?.isNotEmpty ?? false) ...[const SizedBox(height: 8), Text(project['description'] as String)],
+      ])),
+    ]);
+  }
+}
+
+class _FinanceTab extends ConsumerWidget {
+  final String projectId;
+  const _FinanceTab({required this.projectId});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: AppDatabase.query('transactions', where: 'project_id = ?', whereArgs: [projectId], orderBy: 'date DESC'),
+      builder: (c, snap) {
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        final list = snap.data!;
+        var income = 0, expense = 0;
+        for (final t in list) {
+          if (t['type'] == 'دریافت') income += (t['amount'] as int?) ?? 0;
+          if (t['type'] == 'پرداخت') expense += (t['amount'] as int?) ?? 0;
+        }
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          Row(children: [
+            Expanded(child: StatCard(title: 'دریافتی', value: PersianUtils.formatMoney(income), icon: Icons.download, color: AppColors.success)),
+            const SizedBox(width: 12),
+            Expanded(child: StatCard(title: 'پرداختی', value: PersianUtils.formatMoney(expense), icon: Icons.upload, color: AppColors.danger)),
+          ]),
+          const SizedBox(height: 12),
+          GlassCard(child: Text('سود پروژه: ${PersianUtils.formatMoneyToman(income - expense)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+          const SizedBox(height: 12),
+          if (list.isEmpty) const EmptyState(icon: Icons.receipt_long, message: 'تراکنش مالی برای این پروژه ثبت نشده است'),
+          ...list.map((t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: ListTile(leading: Icon(t['type'] == 'دریافت' ? Icons.arrow_downward : Icons.arrow_upward, color: t['type'] == 'دریافت' ? AppColors.success : AppColors.danger), title: Text(t['title'] as String), subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} — ${PersianUtils.formatMoneyToman(t['amount'] as int? ?? 0)}')))),
+        ]);
+      },
+    );
+  }
+}
+
+class _StaffTab extends StatelessWidget {
+  final String projectId;
+  const _StaffTab({required this.projectId});
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: AppDatabase.query('project_assignments', where: 'project_id = ?', whereArgs: [projectId]),
+      builder: (c, snap) {
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        final list = snap.data!;
+        if (list.isEmpty) return const EmptyState(icon: Icons.groups, message: 'نیرویی به این پروژه تخصیص داده نشده است');
+        return ListView.builder(padding: const EdgeInsets.all(16), itemCount: list.length, itemBuilder: (c, i) {
+          final a = list[i];
+          return FutureBuilder<List<Map<String, dynamic>>>(
+            future: AppDatabase.query('employees', where: 'id = ?', whereArgs: [a['employee_id']]),
+            builder: (c2, s2) {
+              final emp = s2.data?.isNotEmpty == true ? s2.data!.first : null;
+              return ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text(emp != null ? '${emp['first_name']} ${emp['last_name']}' : 'کارمند'), subtitle: Text('سمت: ${a['role'] ?? '-'}'));
+            },
+          );
+        });
+      },
+    );
+  }
+}
+
+class _TasksTab extends StatelessWidget {
+  final String projectId;
+  const _TasksTab({required this.projectId});
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: AppDatabase.query('tasks', where: 'project_id = ?', whereArgs: [projectId], orderBy: 'created_at DESC'),
+      builder: (c, snap) {
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        final list = snap.data!;
+        if (list.isEmpty) return const EmptyState(icon: Icons.task, message: 'وظیفه‌ای ثبت نشده است');
+        return ListView.builder(padding: const EdgeInsets.all(16), itemCount: list.length, itemBuilder: (c, i) {
+          final t = list[i];
+          return ListTile(leading: Icon(t['status'] == 'تکمیل‌شده' ? Icons.check_circle : Icons.radio_button_unchecked, color: t['status'] == 'تکمیل‌شده' ? AppColors.success : Colors.grey), title: Text(t['title'] as String), subtitle: Text('وضعیت: ${t['status']} — مهلت: ${t['due_date'] ?? '-'}'));
+        });
+      },
+    );
+  }
+}

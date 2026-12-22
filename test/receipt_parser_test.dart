@@ -1,0 +1,84 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mykar/core/utils/receipt_parser.dart';
+
+void main() {
+  group('ParsedReceipt - تحلیل رسید بانکی', () {
+    test('استخراج مبلغ، پیگیری و تاریخ از رسید فارسی', () {
+      const text = '''
+        بانک نمونه
+        واریز به حساب
+        مبلغ: 15,000,000 تومان
+        تاریخ: 1405/09/28
+        ساعت: 14:32
+        شماره پیگیری: 87654321
+        کارت مقصد: 6037-9977-1234-5678
+      ''';
+      final r = ReceiptParser.parse(text);
+      expect(r.amount, 15000000);
+      expect(r.trackingNumber, '87654321');
+      expect(r.date, '1405/09/28');
+      expect(r.time, '14:32');
+      expect(r.destCard, isNotNull);
+      expect(r.destCard!.endsWith('5678'), isTrue);
+      expect(r.confidence, greaterThan(0));
+    });
+
+    test('تبدیل ارقام فارسی به لاتین در استخراج', () {
+      const text = 'مبلغ: ۲,۵۰۰,۰۰۰ تومان\nشماره پیگیری: ۱۲۳۴۵۶۷۸\nتاریخ: ۱۴۰۵/۱۰/۰۵';
+      final r = ReceiptParser.parse(text);
+      expect(r.amount, 2500000);
+      expect(r.trackingNumber, '12345678');
+      expect(r.date, '1405/10/05');
+    });
+
+    test('تبدیل ریال به تومان', () {
+      const text = 'برداشت\nمبلغ: 500000000 ریال\nشناسه تراکنش: 99887766';
+      final r = ReceiptParser.parse(text);
+      expect(r.amount, 50000000); // ۵۰۰ میلیون ریال = ۵۰ میلیون تومان
+      expect(r.transactionType, 'پرداخت');
+    });
+
+    test('متن بدون اطلاعات — بدون حدس‌زدن', () {
+      const text = 'سلام، این یک متن عادی است.';
+      final r = ReceiptParser.parse(text);
+      expect(r.amount, isNull);
+      expect(r.warnings, isNotEmpty);
+    });
+
+    test('متن خالی', () {
+      final r = ReceiptParser.parse('   ');
+      expect(r.isEmpty, isTrue);
+    });
+
+    test('تشخیص نوع تراکنش دریافت/انتقال', () {
+      expect(ReceiptParser.parse('واریز مبلغ 1,000,000 تومان').transactionType, 'دریافت');
+      expect(ReceiptParser.parse('انتقال بین حساب‌ها مبلغ 2,000,000 تومان').transactionType, 'انتقال');
+    });
+  });
+
+  group('AccountMatcher - تطبیق حساب با ۴ رقم پایانی', () {
+    final accounts = [
+      {'id': 'a1', 'card_number': '6037997712345678', 'account_number': '1234567890'},
+      {'id': 'a2', 'card_number': '6104337512349999', 'account_number': '9876543210'},
+    ];
+
+    test('تطبیق بر اساس چهار رقم پایانی کارت', () {
+      expect(AccountMatcher.matchByCard('6037997712345678', accounts), 'a1');
+      expect(AccountMatcher.matchByCard('1111222233339999', accounts), 'a2');
+    });
+
+    test('عدم تطبیق کارت ناشناس', () {
+      expect(AccountMatcher.matchByCard('1111222233334444', accounts), isNull);
+    });
+
+    test('تطبیق بر اساس شماره حساب', () {
+      expect(AccountMatcher.matchByAccount('9876543210', accounts), 'a2');
+      expect(AccountMatcher.matchByAccount('0000000000', accounts), isNull);
+    });
+
+    test('ورودی خالی', () {
+      expect(AccountMatcher.matchByCard(null, accounts), isNull);
+      expect(AccountMatcher.matchByAccount('', accounts), isNull);
+    });
+  });
+}

@@ -1,0 +1,408 @@
+import 'dart:async';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+/// دیتابیس محلی SQLite — آفلاین، بدون سرور
+/// نسخه‌بندی و مایگریشن امن
+class AppDatabase {
+  static const String dbName = 'mykar.db';
+  static const int dbVersion = 1;
+  static Database? _db;
+
+  static Future<Database> get database async {
+    if (_db != null) return _db!;
+    final dir = await getApplicationDocumentsDirectory();
+    final path = p.join(dir.path, dbName);
+    _db = await openDatabase(
+      path,
+      version: dbVersion,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute('PRAGMA journal_mode = WAL');
+      },
+    );
+    return _db!;
+  }
+
+  static Future<String> get databasePath async {
+    final dir = await getApplicationDocumentsDirectory();
+    return p.join(dir.path, dbName);
+  }
+
+  static Future<void> _onCreate(Database db, int version) async {
+    final batch = db.batch();
+
+    // حساب‌های بانکی و صندوق
+    batch.execute('''
+      CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        bank_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        account_number TEXT,
+        card_number TEXT,
+        sheba TEXT,
+        owner_name TEXT,
+        last4 TEXT,
+        initial_balance INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // پروژه‌ها
+    batch.execute('''
+      CREATE TABLE projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        code TEXT,
+        client_name TEXT,
+        client_phone TEXT,
+        province TEXT,
+        city TEXT,
+        address TEXT,
+        activity_type TEXT,
+        start_date TEXT,
+        expected_end_date TEXT,
+        actual_end_date TEXT,
+        contract_amount INTEGER NOT NULL DEFAULT 0,
+        advance_amount INTEGER NOT NULL DEFAULT 0,
+        description TEXT,
+        status TEXT NOT NULL DEFAULT 'در حال برنامه‌ریزی',
+        progress INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // کارکنان
+    batch.execute('''
+      CREATE TABLE employees (
+        id TEXT PRIMARY KEY,
+        first_name TEXT NOT NULL,
+        last_name TEXT NOT NULL,
+        mobile TEXT,
+        national_code TEXT,
+        specialty TEXT,
+        position TEXT,
+        hire_date TEXT,
+        wage_type TEXT NOT NULL DEFAULT 'روزانه',
+        wage_rate INTEGER NOT NULL DEFAULT 0,
+        bank_info TEXT,
+        description TEXT,
+        photo_path TEXT,
+        status TEXT NOT NULL DEFAULT 'فعال',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // نرخ‌های دستمزد (تاریخچه)
+    batch.execute('''
+      CREATE TABLE employee_rates (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        amount INTEGER NOT NULL,
+        wage_type TEXT NOT NULL,
+        valid_from TEXT NOT NULL,
+        valid_to TEXT,
+        project_id TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // تخصیص نیرو به پروژه
+    batch.execute('''
+      CREATE TABLE project_assignments (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        role TEXT,
+        start_date TEXT,
+        end_date TEXT,
+        custom_rate INTEGER,
+        description TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // حضور و غیاب — چند بازه در روز
+    batch.execute('''
+      CREATE TABLE attendance (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        project_id TEXT REFERENCES projects(id),
+        date TEXT NOT NULL,
+        check_in TEXT,
+        check_out TEXT,
+        break_minutes INTEGER NOT NULL DEFAULT 0,
+        work_minutes INTEGER NOT NULL DEFAULT 0,
+        overtime_minutes INTEGER NOT NULL DEFAULT 0,
+        type TEXT NOT NULL DEFAULT 'حضور',
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // تراکنش‌های مالی — درآمد / هزینه / انتقال
+    batch.execute('''
+      CREATE TABLE transactions (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        time TEXT,
+        account_id TEXT REFERENCES accounts(id),
+        to_account_id TEXT REFERENCES accounts(id),
+        project_id TEXT REFERENCES projects(id),
+        person_name TEXT,
+        category TEXT,
+        method TEXT NOT NULL DEFAULT 'واریز',
+        tracking_number TEXT,
+        reference_number TEXT,
+        description TEXT,
+        receipt_text TEXT,
+        receipt_path TEXT,
+        is_duplicate_check INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // ابزارها
+    batch.execute('''
+      CREATE TABLE tools (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        code TEXT,
+        category TEXT,
+        brand TEXT,
+        model TEXT,
+        serial_number TEXT,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        purchase_price INTEGER NOT NULL DEFAULT 0,
+        purchase_date TEXT,
+        health_status TEXT NOT NULL DEFAULT 'سالم',
+        location TEXT NOT NULL DEFAULT 'انبار',
+        location_type TEXT NOT NULL DEFAULT 'انبار',
+        image_path TEXT,
+        description TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // رویدادهای ابزار — انتقال، خرابی، تعمیر، مفقودی
+    batch.execute('''
+      CREATE TABLE tool_events (
+        id TEXT PRIMARY KEY,
+        tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        from_location TEXT,
+        to_location TEXT,
+        from_type TEXT,
+        to_type TEXT,
+        date TEXT NOT NULL,
+        cost INTEGER,
+        description TEXT,
+        photo_path TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // اقلام انبار
+    batch.execute('''
+      CREATE TABLE inventory_items (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        code TEXT,
+        category TEXT,
+        unit TEXT NOT NULL DEFAULT 'عدد',
+        stock INTEGER NOT NULL DEFAULT 0,
+        project_stock INTEGER NOT NULL DEFAULT 0,
+        purchase_price INTEGER NOT NULL DEFAULT 0,
+        min_stock INTEGER NOT NULL DEFAULT 0,
+        location TEXT,
+        description TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // گردش انبار
+    batch.execute('''
+      CREATE TABLE inventory_movements (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+        movement_type TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        project_id TEXT REFERENCES projects(id),
+        date TEXT NOT NULL,
+        cost INTEGER,
+        description TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // وظایف
+    batch.execute('''
+      CREATE TABLE tasks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT,
+        project_id TEXT REFERENCES projects(id),
+        due_date TEXT,
+        priority TEXT NOT NULL DEFAULT 'متوسط',
+        status TEXT NOT NULL DEFAULT 'انجام‌نشده',
+        checklist TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // اسناد
+    batch.execute('''
+      CREATE TABLE documents (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL,
+        file_path TEXT,
+        project_id TEXT REFERENCES projects(id),
+        employee_id TEXT REFERENCES employees(id),
+        transaction_id TEXT REFERENCES transactions(id),
+        tool_id TEXT REFERENCES tools(id),
+        description TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // دوره‌های حقوق
+    batch.execute('''
+      CREATE TABLE salary_periods (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // پرداخت حقوق
+    batch.execute('''
+      CREATE TABLE salary_payments (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        period_id TEXT REFERENCES salary_periods(id),
+        amount INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        time TEXT,
+        account_id TEXT REFERENCES accounts(id),
+        method TEXT NOT NULL DEFAULT 'واریز',
+        tracking_number TEXT,
+        description TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // تنظیمات
+    batch.execute('''
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+      )
+    ''');
+
+    // تاریخچه تغییرات مهم
+    batch.execute('''
+      CREATE TABLE audit_log (
+        id TEXT PRIMARY KEY,
+        entity TEXT NOT NULL,
+        entity_id TEXT,
+        action TEXT NOT NULL,
+        details TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // ایندکس‌ها
+    batch.execute('CREATE INDEX idx_tx_date ON transactions(date)');
+    batch.execute('CREATE INDEX idx_tx_type ON transactions(type)');
+    batch.execute('CREATE INDEX idx_tx_project ON transactions(project_id)');
+    batch.execute('CREATE INDEX idx_att_emp_date ON attendance(employee_id, date)');
+    batch.execute('CREATE INDEX idx_tool_loc ON tools(location)');
+    batch.execute('CREATE INDEX idx_inv_code ON inventory_items(code)');
+
+    await batch.commit(noResult: true);
+
+    // داده اولیه: حساب صندوق نقدی
+    final now = DateTime.now().toIso8601String();
+    await db.insert('accounts', {
+      'id': 'acc-cash',
+      'bank_name': 'صندوق',
+      'title': 'صندوق نقدی',
+      'account_number': '',
+      'card_number': '',
+      'sheba': '',
+      'owner_name': '',
+      'last4': '',
+      'initial_balance': 0,
+      'created_at': now,
+      'updated_at': now,
+    });
+    await db.insert('settings', {'key': 'app_name', 'value': 'مدیریت پروژه‌ها'});
+    await db.insert('settings', {'key': 'theme_mode', 'value': 'system'});
+  }
+
+  static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    // مایگریشن‌های آینده اینجا اضافه می‌شود
+  }
+
+  static Future<void> close() async {
+    await _db?.close();
+    _db = null;
+  }
+
+  // ---- Helpers ----
+  static Future<List<Map<String, dynamic>>> query(String table, {String? where, List<dynamic>? whereArgs, String? orderBy, int? limit}) async {
+    final db = await database;
+    return db.query(table, where: where, whereArgs: whereArgs, orderBy: orderBy, limit: limit);
+  }
+
+  static Future<int> insert(String table, Map<String, dynamic> values) async {
+    final db = await database;
+    return db.insert(table, values);
+  }
+
+  static Future<int> update(String table, Map<String, dynamic> values, {required String where, required List<dynamic> whereArgs}) async {
+    final db = await database;
+    return db.update(table, values, where: where, whereArgs: whereArgs);
+  }
+
+  static Future<int> delete(String table, {required String where, required List<dynamic> whereArgs}) async {
+    final db = await database;
+    return db.delete(table, where: where, whereArgs: whereArgs);
+  }
+
+  static Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
+    final db = await database;
+    return db.transaction(action);
+  }
+
+  static Future<void> logAudit(String entity, String? entityId, String action, String? details) async {
+    try {
+      await insert('audit_log', {
+        'id': 'aud-${DateTime.now().microsecondsSinceEpoch}',
+        'entity': entity,
+        'entity_id': entityId,
+        'action': action,
+        'details': details,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    } catch (_) {}
+  }
+}
