@@ -215,7 +215,8 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
         if (_createExpense && price > 0) {
           await AppDatabase.insert('transactions', {
             'id': uid('tx'), 'type': 'پرداخت', 'title': 'خرید ابزار: ${_name.text.trim()}', 'amount': price,
-            'date': now, 'category': 'خرید ابزار', 'method': 'واریز', 'description': 'ثبت خودکار از خرید ابزار',
+            'date': now, 'category': 'خرید ابزار', 'method': 'واریز', 'source': 'tool_purchase',
+            'description': 'ثبت خودکار از خرید ابزار',
             'created_at': now, 'updated_at': now,
           });
         }

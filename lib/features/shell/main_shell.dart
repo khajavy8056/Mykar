@@ -52,16 +52,25 @@ class _MainShellState extends State<MainShell> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          padding: EdgeInsets.symmetric(horizontal: selected ? 14 : 8, vertical: 5),
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          padding: EdgeInsets.symmetric(horizontal: selected ? 16 : 8, vertical: selected ? 6 : 5),
                           decoration: BoxDecoration(
-                            color: selected ? AppColors.primary.withOpacity(0.1) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(14),
+                            gradient: selected ? AppColors.primaryGradient : null,
+                            color: selected ? null : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: selected
+                                ? [BoxShadow(color: AppColors.primary.withOpacity(0.35), blurRadius: 12, offset: const Offset(0, 4))]
+                                : null,
                           ),
-                          child: Icon(e.value.$1, color: color, size: 22),
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 260),
+                            scale: selected ? 1.06 : 1.0,
+                            child: Icon(e.value.$1, color: selected ? Colors.white : color, size: 21),
+                          ),
                         ),
                         const SizedBox(height: 2),
-                        Text(e.value.$2, style: TextStyle(fontSize: 10, color: color, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+                        Text(e.value.$2, style: TextStyle(fontSize: 10, color: selected ? AppColors.primary : color, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
                       ],
                     ),
                   ),

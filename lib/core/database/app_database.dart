@@ -7,7 +7,7 @@ import 'package:sqflite/sqflite.dart';
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
   static Database? _db;
 
   static Future<Database> get database async {
@@ -167,6 +167,8 @@ class AppDatabase {
         description TEXT,
         receipt_text TEXT,
         receipt_path TEXT,
+        employee_id TEXT,
+        source TEXT,
         is_duplicate_check INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -359,7 +361,20 @@ class AppDatabase {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // مایگریشن‌های آینده اینجا اضافه می‌شود
+    if (oldVersion < 2) {
+      // ستون‌های اتصال تراکنش به کارمند و منبع سند (برای حسابداری دقیق)
+      await _addColumnIfMissing(db, 'transactions', 'employee_id', 'TEXT');
+      await _addColumnIfMissing(db, 'transactions', 'source', 'TEXT');
+    }
+  }
+
+  /// افزودن ستون در صورت نبود — مایگریشن ایمن و تکرارپذیر
+  static Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = info.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+    }
   }
 
   static Future<void> close() async {

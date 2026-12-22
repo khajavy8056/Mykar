@@ -7,6 +7,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../attendance/salary_screen.dart';
 import 'accounts_screen.dart';
 import 'debts_screen.dart';
+import '../accounting/accounting_screen.dart';
 import 'transaction_form_screen.dart';
 import 'transactions_screen.dart';
 
@@ -46,6 +47,23 @@ class FinanceScreen extends ConsumerWidget {
                   loading: () => const SizedBox.shrink(),
                   error: (_, __) => const SizedBox.shrink(),
                 ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: GlassCard(
+              gradient: AppColors.headerGradient,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountingScreen())),
+              child: const Row(children: [
+                Icon(Icons.calculate, color: Colors.white, size: 26),
+                SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('مرکز حسابداری حرفه‌ای', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                  Text('تراز آزمایشی، دفتر حساب، کارت حساب کارمند، سود و زیان پروژه و بررسی سلامت داده‌ها', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                ])),
+                Icon(Icons.chevron_left, color: Colors.white70),
               ]),
             ),
           ),

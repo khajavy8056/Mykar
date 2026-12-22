@@ -143,6 +143,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
                 await AppDatabase.insert('transactions', {
                   'id': uid('tx'), 'type': 'پرداخت', 'title': 'خرید ${item['name']}', 'amount': costVal,
                   'date': now, 'category': 'خرید قطعات', 'project_id': projectId, 'method': 'واریز',
+                  'source': 'inventory_purchase',
                   'description': 'خرید کالای انبار', 'created_at': now, 'updated_at': now,
                 });
               }

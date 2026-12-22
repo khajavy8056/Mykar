@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../accounting/accounting_screen.dart';
 import '../backup/backup_screen.dart';
 import '../documents/documents_screen.dart';
 import '../help/help_screen.dart';
@@ -14,6 +15,7 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <(IconData, String, String, Color, Widget)>[
+      (Icons.calculate, 'حسابداری و تراز', 'دفتر حساب، کارت حساب کارمند، سود و زیان پروژه، سلامت داده', AppColors.secondary, const AccountingScreen()),
       (Icons.bar_chart, 'گزارش‌ها', 'مالی، پرسنلی، ابزار و انبار با خروجی PDF/Excel', AppColors.moduleReports, const ReportsScreen()),
       (Icons.search, 'جستجوی سراسری', 'در تمام پروژه‌ها، افراد، ابزار و تراکنش‌ها', AppColors.primaryLight, const GlobalSearchScreen()),
       (Icons.folder, 'اسناد و فایل‌ها', 'قرارداد، فاکتور، رسید و تصاویر', AppColors.secondary, const DocumentsScreen()),

@@ -153,6 +153,7 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                 await AppDatabase.insert('transactions', {
                   'id': uid('tx'), 'type': 'پرداخت', 'title': 'پرداخت حقوق ${e['first_name']} ${e['last_name']}',
                   'amount': v, 'date': now, 'time': PersianUtils.formatTime(DateTime.now()), 'account_id': accountId,
+                  'employee_id': e['id'], 'source': 'salary',
                   'category': 'حقوق و دستمزد', 'method': 'واریز', 'tracking_number': tracking.text,
                   'description': 'پرداخت حقوق از مانده تأییدشده', 'created_at': now, 'updated_at': now,
                 });

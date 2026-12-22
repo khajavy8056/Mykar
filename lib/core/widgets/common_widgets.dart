@@ -2,34 +2,93 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../utils/persian_utils.dart';
 
-/// کارت شیشه‌ای / نرم سه‌بعدی
-class GlassCard extends StatelessWidget {
+/// کارت شیشه‌ای / نرم سه‌بعدی با میکرواینترکشن فشرده‌شدن هنگام لمس
+class GlassCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final Gradient? gradient;
   final double radius;
 
-  const GlassCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.gradient, this.radius = 20});
+  const GlassCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.onTap,
+    this.gradient,
+    this.radius = 20,
+  });
+
+  @override
+  State<GlassCard> createState() => _GlassCardState();
+}
+
+class _GlassCardState extends State<GlassCard> {
+  bool _pressed = false;
+
+  void _setPressed(bool v) {
+    if (widget.onTap == null) return;
+    if (_pressed != v) setState(() => _pressed = v);
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final depth = _pressed ? 0.4 : 1.0;
     final decoration = BoxDecoration(
-      gradient: gradient,
-      color: gradient == null ? (isDark ? AppColors.cardDark : AppColors.cardLight) : null,
-      borderRadius: BorderRadius.circular(radius),
+      gradient: widget.gradient,
+      color: widget.gradient == null ? (isDark ? AppColors.cardDark : AppColors.cardLight) : null,
+      borderRadius: BorderRadius.circular(widget.radius),
       boxShadow: [
-        BoxShadow(color: Colors.black.withOpacity(isDark ? 0.3 : 0.06), blurRadius: 16, offset: const Offset(0, 6)),
-        BoxShadow(color: Colors.white.withOpacity(isDark ? 0.02 : 0.6), blurRadius: 2, offset: const Offset(0, -1)),
+        // سایه لایه‌ای برای حس سه‌بعدی
+        BoxShadow(
+          color: Colors.black.withOpacity((isDark ? 0.34 : 0.07) * depth),
+          blurRadius: 18 * depth,
+          offset: Offset(0, 7 * depth),
+        ),
+        BoxShadow(
+          color: Colors.black.withOpacity((isDark ? 0.18 : 0.04) * depth),
+          blurRadius: 4,
+          offset: Offset(0, 2 * depth),
+        ),
+        BoxShadow(
+          color: Colors.white.withOpacity(isDark ? 0.035 : 0.65),
+          blurRadius: 2,
+          offset: const Offset(0, -1),
+        ),
       ],
-      border: Border.all(color: isDark ? Colors.white.withOpacity(0.06) : Colors.grey.shade100),
+      border: Border.all(
+        color: isDark ? Colors.white.withOpacity(0.07) : Colors.white.withOpacity(0.9),
+        width: 1,
+      ),
     );
-    final content = Padding(padding: padding, child: child);
-    if (onTap == null) return Container(decoration: decoration, child: content);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(radius), child: Container(decoration: decoration, child: content)),
+
+    final content = Padding(padding: widget.padding, child: widget.child);
+    if (widget.onTap == null) return Container(decoration: decoration, child: content);
+
+    return Listener(
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.975 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          decoration: decoration,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(widget.radius),
+              splashColor: AppColors.primary.withOpacity(0.06),
+              highlightColor: Colors.transparent,
+              child: content,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
