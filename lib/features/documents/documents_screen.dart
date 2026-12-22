@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -62,8 +63,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          await _pickAndSave(context);
-          ref.invalidate(documentsProvider);
+          await showModalBottomSheet(context: context, showDragHandle: true, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(leading: const Icon(Icons.attach_file, color: AppColors.primary), title: const Text('انتخاب فایل'), onTap: () { Navigator.pop(c); _pickAndSave(context, fromCamera: false); }),
+            ListTile(leading: const Icon(Icons.photo_camera, color: AppColors.secondary), title: const Text('گرفتن عکس'), onTap: () { Navigator.pop(c); _pickAndSave(context, fromCamera: true); }),
+          ]))).then((_) => ref.invalidate(documentsProvider));
         },
         icon: const Icon(Icons.attach_file),
         label: const Text('افزودن سند'),
@@ -78,24 +81,76 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     return Icons.insert_drive_file;
   }
 
-  Future<void> _pickAndSave(BuildContext context) async {
+  Future<void> _pickAndSave(BuildContext context, {bool fromCamera = false}) async {
     try {
-      final result = await FilePicker.platform.pickFiles(allowMultiple: false);
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      final srcPath = file.path;
+      String? srcPath;
+      String fileName = '';
+      if (fromCamera) {
+        final picked = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 88);
+        if (picked == null) return;
+        srcPath = picked.path;
+        fileName = picked.name.isEmpty ? 'photo_${DateTime.now().millisecondsSinceEpoch}.jpg' : picked.name;
+      } else {
+        final result = await FilePicker.platform.pickFiles(allowMultiple: false);
+        if (result == null || result.files.isEmpty) return;
+        srcPath = result.files.first.path;
+        fileName = result.files.first.name;
+      }
       if (srcPath == null) return;
       final dir = await getApplicationDocumentsDirectory();
       final docsDir = Directory(p.join(dir.path, 'documents'));
       if (!await docsDir.exists()) await docsDir.create(recursive: true);
-      final dest = p.join(docsDir.path, '${DateTime.now().microsecondsSinceEpoch}_${file.name}');
+      final dest = p.join(docsDir.path, '${DateTime.now().microsecondsSinceEpoch}_$fileName');
       await File(srcPath).copy(dest);
-      final now = DateTime.now().toIso8601String();
-      final ext = p.extension(file.name).toLowerCase();
-      final type = ext.contains('pdf') ? 'PDF' : (['.jpg', '.jpeg', '.png', '.webp'].contains(ext) ? 'تصویر' : 'فایل');
+
+      final ext = p.extension(fileName).toLowerCase();
+      var type = ext.contains('pdf') ? 'PDF' : (['.jpg', '.jpeg', '.png', '.webp'].contains(ext) ? 'تصویر' : 'فایل');
+
+      // متادیتا: عنوان، نوع سند و اتصال به پروژه
+      final projects = await AppDatabase.query('projects');
+      if (!mounted) return;
+      final titleCtrl = TextEditingController(text: fileName);
+      String? projectId;
+      var selectedType = type;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (c) => StatefulBuilder(builder: (c, setSt) => AlertDialog(
+          title: const Text('اطلاعات سند'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'عنوان')),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: selectedType,
+              decoration: const InputDecoration(labelText: 'نوع سند'),
+              items: ['قرارداد', 'فاکتور', 'رسید بانکی', 'تصویر', 'PDF', 'سند خرید', 'مدرک کارمند', 'فایل']
+                  .map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontSize: 12)))).toList(),
+              onChanged: (v) => setSt(() => selectedType = v ?? selectedType),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: projectId,
+              decoration: const InputDecoration(labelText: 'پروژه مرتبط (اختیاری)'),
+              items: [const DropdownMenuItem(value: null, child: Text('بدون پروژه')), ...projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String, style: const TextStyle(fontSize: 12))))],
+              onChanged: (v) => setSt(() => projectId = v),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
+            ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('ذخیره')),
+          ],
+        )),
+      );
+      if (confirmed != true) {
+        try { await File(dest).delete(); } catch (_) {}
+        return;
+      }
+      type = selectedType;
       await AppDatabase.insert('documents', {
-        'id': uid('doc'), 'title': file.name, 'type': type, 'file_path': dest, 'created_at': now,
+        'id': uid('doc'), 'title': titleCtrl.text.trim().isEmpty ? fileName : titleCtrl.text.trim(),
+        'type': type, 'file_path': dest, 'project_id': projectId,
+        'created_at': DateTime.now().toIso8601String(),
       });
+      await AppDatabase.logAudit('document', null, 'create', fileName);
       if (mounted) showAppSnack(context, 'سند ذخیره شد');
     } catch (e) {
       if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
