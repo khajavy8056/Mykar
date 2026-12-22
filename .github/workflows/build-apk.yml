@@ -12,6 +12,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+  actions: read
+
 env:
   FLUTTER_VERSION: '3.24.5'
   JAVA_VERSION: '17'
@@ -191,26 +195,50 @@ jobs:
           flutter build apk --debug --no-pub 2>&1 | tee build_debug.log || true
         shell: bash
 
-      - name: Publish build errors as annotations
+      - name: Publish build errors (annotations + summary + commit comment)
         if: always()
         run: |
           set +e
           LOG=build_apk.log
+          EXCERPT=/tmp/excerpt.txt
+          : > "$EXCERPT"
           if [ -f "$LOG" ]; then
+            # حذف کدهای رنگ ANSI برای خوانایی
+            sed -r 's/\x1B\[[0-9;]*[mK]//g' "$LOG" > /tmp/clean.log
+            grep -nE "FAILURE:|e: file|error:|Error:|Exception|Caused by|What went wrong|A problem occurred|Could not resolve|Compilation failed|Execution failed for task" /tmp/clean.log | head -60 > "$EXCERPT"
             {
               echo "### خطاهای بیلد (خلاصه)"
               echo '```'
-              grep -nE "FAILURE:|e: file|error:|Error:|Exception|Caused by|What went wrong|A problem occurred|Could not resolve|Compilation failed" "$LOG" | head -80
+              cat "$EXCERPT"
               echo '```'
-              echo "### ۴۰ خط آخر لاگ"
+              echo "### ۶۰ خط آخر لاگ"
               echo '```'
-              tail -40 "$LOG"
+              tail -60 /tmp/clean.log
               echo '```'
             } >> $GITHUB_STEP_SUMMARY
-            grep -E "e: file|error:|FAILURE:|A problem occurred|What went wrong" "$LOG" | head -10 | while IFS= read -r line; do echo "::error::BUILD $line"; done
+            # annotation با escape صحیح
+            head -10 "$EXCERPT" | while IFS= read -r line; do
+              msg=$(printf '%s' "$line" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | tr '\n' ' ')
+              echo "::error title=Build error::$msg"
+            done
+            # ثبت در کامنت کامیت برای دسترسی از API
+            {
+              echo "### گزارش خطای بیلد — run ${{ github.run_number }}"
+              echo '```'
+              cat "$EXCERPT"
+              echo '```'
+              echo "#### آخرین ۴۰ خط لاگ"
+              echo '```'
+              tail -40 /tmp/clean.log
+              echo '```'
+            } > /tmp/comment.md
+            gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+              -f body="$(cat /tmp/comment.md)" >/dev/null 2>&1 || echo "::warning::ارسال کامنت کامیت ناموفق بود"
           else
             echo "::error::build_apk.log not found"
           fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Collect artifacts & checksums
         if: always()

@@ -130,10 +130,10 @@ class ReceiptParser {
 
   static String? _extractDate(String t) {
     // شمسی: 1405/09/28 یا 1405-09-28
-    var m = RegExp(r'(1[34]\d{2})[/\-](0?[1-9]|1[0-2])[/\-](0?[1-9]|[12]\d|3[01])').firstMatch(t);
+    var m = RegExp(r'(1[34]\d{2})[/\-](1[0-2]|0?[1-9])[/\-](3[01]|[12]\d|0?[1-9])').firstMatch(t);
     if (m != null) return '${m.group(1)}/${m.group(2)!.padLeft(2, '0')}/${m.group(3)!.padLeft(2, '0')}';
     // میلادی: 2025/09/28
-    m = RegExp(r'(20\d{2})[/\-](0?[1-9]|1[0-2])[/\-](0?[1-9]|[12]\d|3[01])').firstMatch(t);
+    m = RegExp(r'(20\d{2})[/\-](1[0-2]|0?[1-9])[/\-](3[01]|[12]\d|0?[1-9])').firstMatch(t);
     if (m != null) return '${m.group(1)}/${m.group(2)}/${m.group(3)}';
     return null;
   }
