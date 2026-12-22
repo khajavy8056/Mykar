@@ -89,7 +89,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
             ListTile(leading: const Icon(Icons.add, color: AppColors.moduleTools), title: const Text('ثبت ابزار جدید'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolFormScreen())); }),
             ListTile(leading: const Icon(Icons.swap_horiz, color: AppColors.primary), title: const Text('انتقال ابزار'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventFormScreen(eventType: 'انتقال'))); }),
             ListTile(leading: const Icon(Icons.warning_amber, color: AppColors.accent), title: const Text('ثبت خرابی'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventFormScreen(eventType: 'خرابی'))); }),
-          ]))),
+          ])));
           ref.invalidate(toolsProvider);
         },
         icon: const Icon(Icons.add),
@@ -125,7 +125,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
   final _price = TextEditingController();
   final _desc = TextEditingController();
   String _health = 'سالم';
-  String _location = 'انبار';
+  final _location = TextEditingController(text: 'انبار');
   bool _createExpense = false;
 
   @override
@@ -143,7 +143,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       _price.text = (e['purchase_price'] ?? 0).toString();
       _desc.text = e['description'] ?? '';
       _health = e['health_status'] ?? _health;
-      _location = e['location'] ?? _location;
+      _location.text = (e['location'] as String?) ?? 'انبار';
     } else if (widget.presetPurchasePrice != null) {
       _price.text = widget.presetPurchasePrice.toString();
     }
@@ -202,7 +202,9 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       'name': _name.text.trim(), 'code': _code.text.trim(), 'category': _category.text.trim(),
       'brand': _brand.text.trim(), 'model': _model.text.trim(), 'serial_number': _serial.text.trim(),
       'quantity': int.tryParse(_qty.text) ?? 1, 'purchase_price': price,
-      'health_status': _health, 'location': _location.trim(), 'location_type': _location.contains('انبار') ? 'انبار' : 'پروژه',
+      'health_status': _health,
+      'location': _location.text.trim(),
+      'location_type': _location.text.contains('انبار') ? 'انبار' : 'پروژه',
       'description': _desc.text.trim(), 'updated_at': now,
     };
     try {

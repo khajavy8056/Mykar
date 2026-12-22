@@ -73,8 +73,8 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
     );
   }
 
-  void _showItemMenu(BuildContext context, Map<String, dynamic> i) {
-    showModalBottomSheet(
+  Future<void> _showItemMenu(BuildContext context, Map<String, dynamic> i) async {
+    await showModalBottomSheet(
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [

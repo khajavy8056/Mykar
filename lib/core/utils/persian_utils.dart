@@ -39,7 +39,7 @@ class PersianUtils {
 
   static DateTime parseJalali(String input) {
     // ورودی مثل ۱۴۰۵/۰۹/۲۸ یا 1405/09/28
-    final en = input.replaceAll(RegExp(r'[۰-۹]'), (m) => _faDigits.indexOf(m.group(0)!).toString());
+    final en = input.replaceAllMapped(RegExp(r'[۰-۹]'), (m) => _faDigits.indexOf(m.group(0)!).toString());
     final parts = en.split(RegExp(r'[/\-]'));
     if (parts.length != 3) throw FormatException('فرمت تاریخ نامعتبر است: $input');
     final y = int.parse(parts[0].trim());
