@@ -297,7 +297,7 @@ jobs:
           retention-days: 30
 
       - name: Publish universal APK to GitHub Release
-        if: success() && github.event_name != 'pull_request'
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
