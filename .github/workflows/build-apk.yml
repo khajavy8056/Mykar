@@ -86,7 +86,10 @@ jobs:
             echo '```' >> $GITHUB_STEP_SUMMARY
             tail -80 test.log >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
-            grep -E "Error|FAILED|Expected|Actual" test.log | head -8 | while IFS= read -r line; do echo "::error::TEST $line"; done
+            grep -E "\[E\]|Expected:|Actual:|Error:|TestFailure" test.log | head -10 | while IFS= read -r line; do
+              msg=$(printf '%s' "$line" | sed -e 's/%/%25/g' | tr '\n' ' ')
+              echo "::error title=Test failure::$msg"
+            done
           fi
 
       - name: Publish analyzer findings (commit comment, only when issues)

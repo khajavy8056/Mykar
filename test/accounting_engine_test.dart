@@ -257,7 +257,7 @@ void main() {
         accounts: [acc('a1', initial: 5000000)],
         employees: [emp('e1', 'رضا', 200000)],
         rates: [rate('r1', 'e1', 200000, '2026-01-01T00:00:00.000')],
-        attendance: [att('t1', 'e1', 240)], // ۲ ساعت → ۴۰۰٬۰۰۰
+        attendance: [att('t1', 'e1', 120)], // ۲ ساعت → ۴۰۰٬۰۰۰
         salaryPayments: [
           {'id': 's1', 'employee_id': 'e1', 'amount': 700000, 'date': '2026-06-02T10:00:00.000', 'account_id': 'a1', 'method': 'واریز'},
         ],
@@ -383,7 +383,7 @@ void main() {
       final e = engine(
         employees: [emp('e1', 'علی', 100000)],
         rates: [rate('r1', 'e1', 100000, '2026-01-01T00:00:00.000')],
-        attendance: [att('t1', 'e1', 600)],
+        attendance: [att('t1', 'e1', 1020)], // ۱۷ ساعت
       );
       expect(e.audit().any((f) => f.code == 'LONG_DAY'), isTrue);
     });
