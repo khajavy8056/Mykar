@@ -6,6 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
+import '../notifications/notification_center_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final void Function(int tab) onNavigate;
@@ -44,6 +45,11 @@ class DashboardScreen extends ConsumerWidget {
                             Text('سلام، مدیر عزیز 👋', style: TextStyle(color: Colors.white70, fontSize: 13)),
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'اعلان‌ها',
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationCenterScreen())),
+                        icon: const Icon(Icons.notifications_outlined, color: Colors.white),
                       ),
                       IconButton(onPressed: () => onNavigate(4), icon: const Icon(Icons.settings, color: Colors.white)),
                       CircleAvatar(backgroundColor: Colors.white.withOpacity(0.2), child: const Icon(Icons.person, color: Colors.white)),

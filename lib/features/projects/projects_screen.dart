@@ -401,27 +401,71 @@ class _FinanceTab extends ConsumerWidget {
       );
 }
 
+/// نیروی انسانی پروژه — بر پایه سوابق واقعی حضور و غیاب
+/// (بخش تخصیص دستی حذف شد؛ حضور در هر پروژه، خودش سابقه فعالیت است)
 class _StaffTab extends StatelessWidget {
   final String projectId;
   const _StaffTab({required this.projectId});
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: AppDatabase.query('project_assignments', where: 'project_id = ?', whereArgs: [projectId]),
+    return FutureBuilder(
+      future: AccountingRepository.load(),
       builder: (c, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        final list = snap.data!;
-        if (list.isEmpty) return const EmptyState(icon: Icons.groups, message: 'نیرویی به این پروژه تخصیص داده نشده است');
-        return ListView.builder(padding: const EdgeInsets.all(16), itemCount: list.length, itemBuilder: (c, i) {
-          final a = list[i];
-          return FutureBuilder<List<Map<String, dynamic>>>(
-            future: AppDatabase.query('employees', where: 'id = ?', whereArgs: [a['employee_id']]),
-            builder: (c2, s2) {
-              final emp = s2.data?.isNotEmpty == true ? s2.data!.first : null;
-              return ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text(emp != null ? '${emp['first_name']} ${emp['last_name']}' : 'کارمند'), subtitle: Text('سمت: ${a['role'] ?? '-'}'));
-            },
+        final engine = snap.data!;
+        final rows = <String, Map<String, int>>{};
+        for (final a in engine.attendance) {
+          if ((a['project_id'] as String?) != projectId) continue;
+          final empId = a['employee_id'] as String;
+          final minutes = ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
+          final entry = rows.putIfAbsent(empId, () => {'minutes': 0, 'cost': 0, 'days': 0});
+          entry['minutes'] = entry['minutes']! + minutes;
+          entry['cost'] = entry['cost']! + engine.attendanceEarning(a);
+          entry['days'] = entry['days']! + 1;
+        }
+        if (rows.isEmpty) {
+          return const EmptyState(
+            icon: Icons.groups,
+            message: 'هنوز کارکردی برای این پروژه ثبت نشده است — از صفحه حضور و غیاب، ورود کارمند را با انتخاب این پروژه ثبت کنید',
           );
-        });
+        }
+        final totalCost = rows.values.fold<int>(0, (s, r) => s + (r['cost'] ?? 0));
+        final items = rows.entries.toList()..sort((a, b) => (b.value['cost'] ?? 0).compareTo(a.value['cost'] ?? 0));
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          GlassCard(
+            gradient: AppColors.primaryGradient,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('هزینه نیروی انسانی این پروژه', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              Text(PersianUtils.formatMoneyToman(totalCost), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text('محاسبه از ${PersianUtils.toFaNum(items.length)} نیرو بر پایه کارکرد واقعی و نرخ معتبر هر روز',
+                  style: const TextStyle(color: Colors.white70, fontSize: 10)),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          ...items.map((e) {
+            final emp = engine.employees.firstWhere((x) => x['id'] == e.key, orElse: () => {});
+            final name = emp.isEmpty ? 'کارمند' : '${emp['first_name']} ${emp['last_name']}';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GlassCard(
+                padding: const EdgeInsets.all(12),
+                child: Row(children: [
+                  CircleAvatar(backgroundColor: AppColors.secondary.withOpacity(0.12), child: const Icon(Icons.person, size: 18, color: AppColors.secondary)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    Text('${PersianUtils.toFaNum(e.value['days']!)} روز • ${PersianUtils.durationText(Duration(minutes: e.value['minutes']!))} • ${emp['wage_type'] ?? ''}',
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                  ])),
+                  Text(PersianUtils.formatMoney(e.value['cost']!),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                ]),
+              ),
+            );
+          }),
+        ]);
       },
     );
   }

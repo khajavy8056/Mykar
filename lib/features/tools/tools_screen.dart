@@ -205,15 +205,27 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       'brand': _brand.text.trim(), 'model': _model.text.trim(), 'serial_number': _serial.text.trim(),
       'quantity': int.tryParse(_qty.text) ?? 1, 'purchase_price': price,
       'health_status': _health,
-      'location': _location.text.trim(),
-      'location_type': _location.text.contains('انبار') ? 'انبار' : 'پروژه',
+      // هر ابزار جدید ابتدا در انبار مرکزی ثبت می‌شود؛ انتقال بعدی زنجیره را می‌سازد
+      'location': widget.existing == null ? 'انبار مرکزی' : (_location.text.trim().isEmpty ? 'انبار مرکزی' : _location.text.trim()),
+      'location_type': widget.existing == null ? 'انبار' : (_location.text.contains('انبار') ? 'انبار' : 'پروژه'),
+      'current_project_id': widget.existing == null ? null : widget.existing!['current_project_id'],
       'description': _desc.text.trim(), 'updated_at': now,
     };
     try {
       if (widget.existing == null) {
         final id = uid('tool');
         await AppDatabase.insert('tools', {...data, 'id': id, 'created_at': now});
-        await AppDatabase.insert('tool_events', {'id': uid('tev'), 'tool_id': id, 'event_type': 'ثبت اولیه', 'date': now, 'description': 'ابزار ثبت شد', 'created_at': now});
+        await AppDatabase.insert('tool_events', {
+          'id': uid('tev'),
+          'tool_id': id,
+          'event_type': 'ثبت اولیه',
+          'to_location': 'انبار مرکزی',
+          'to_type': 'انبار',
+          'date': now,
+          'cost': price,
+          'description': 'ثبت اولیه در انبار مرکزی',
+          'created_at': now,
+        });
         if (_createExpense && price > 0) {
           await AppDatabase.insert('transactions', {
             'id': uid('tx'), 'type': 'پرداخت', 'title': 'خرید ابزار: ${_name.text.trim()}', 'amount': price,
@@ -275,7 +287,13 @@ class ToolDetailScreen extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(child: QuickAction(label: 'خرید جایگزین', icon: Icons.shopping_cart, color: AppColors.secondary, onTap: () => _ev(context, 'خرید جایگزین', t))),
               const SizedBox(width: 10),
-              Expanded(child: QuickAction(label: 'اسقاط', icon: Icons.delete_forever, color: Colors.grey, onTap: () => _ev(context, 'اسقاط', t))),
+              Expanded(child: QuickAction(label: 'ضایعات', icon: Icons.delete_forever, color: AppColors.danger, onTap: () => _ev(context, 'ضایعات', t))),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: QuickAction(label: 'بازگشت به انبار', icon: Icons.warehouse, color: AppColors.success, onTap: () => _ev(context, 'بازگشت به انبار', t))),
+              const SizedBox(width: 10),
+              Expanded(child: QuickAction(label: 'تاریخچه کل', icon: Icons.history, color: AppColors.secondary, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventsScreen())))),
             ]),
             const SizedBox(height: 16),
             GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -330,7 +348,8 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
   String? _toolId;
   final _qty = TextEditingController(text: '1');
   final _from = TextEditingController();
-  final _to = TextEditingController();
+  String? _toProjectId;
+  String _toLocation = 'انبار مرکزی';
   final _cost = TextEditingController();
   final _desc = TextEditingController();
   bool _saving = false;
@@ -364,12 +383,71 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
           error: (_, __) => const SizedBox.shrink(),
         ),
         const SizedBox(height: 12),
-        if (widget.eventType == 'انتقال') ...[
-          TextField(controller: _from, decoration: const InputDecoration(labelText: 'مبدأ')),
-          const SizedBox(height: 12),
-          TextField(controller: _to, decoration: const InputDecoration(labelText: 'مقصد (پروژه / انبار / شخص) *')),
-          const SizedBox(height: 12),
-        ],
+        if (widget.eventType == 'انتقال' || widget.eventType == 'بازگشت به انبار' || widget.eventType == 'ضایعات')
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: AppDatabase.query('projects', where: "status != 'لغو‌شده'", orderBy: 'name'),
+            builder: (c, snap) {
+              final projects = snap.data ?? const [];
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                GlassCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('مبدأ', style: TextStyle(fontSize: 11)),
+                    FutureBuilder<List<Map<String, dynamic>>>(
+                      future: _toolId == null
+                          ? Future.value(const [])
+                          : AppDatabase.query('tools', where: 'id = ?', whereArgs: [_toolId]),
+                      builder: (c2, s2) {
+                        final t = (s2.data?.isNotEmpty ?? false) ? s2.data!.first : null;
+                        return Text(
+                          t == null ? '—' : '${t['location'] ?? 'انبار مرکزی'}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        );
+                      },
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                if (widget.eventType == 'انتقال') ...[
+                  DropdownButtonFormField<String?>(
+                    value: _toProjectId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'مقصد *',
+                      prefixIcon: Icon(Icons.moving),
+                      helperText: 'زنجیره انتقال: انبار مرکزی ← پروژه ← پروژه دیگر ← بازگشت به انبار',
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(value: null, child: Text('انبار مرکزی')),
+                      ...projects.map((p) => DropdownMenuItem<String?>(value: p['id'] as String, child: Text(p['name'] as String))),
+                    ],
+                    onChanged: (v) => setState(() {
+                      _toProjectId = v;
+                      _toLocation = v == null ? 'انبار مرکزی' : projects.firstWhere((p) => p['id'] == v)['name'] as String;
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (widget.eventType == 'بازگشت به انبار')
+                  const GlassCard(
+                    child: Row(children: [
+                      Icon(Icons.warehouse, size: 18, color: AppColors.success),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('این ابزار سالم است و به انبار مرکزی برمی‌گردد تا در پروژه‌های دیگر استفاده شود.', style: TextStyle(fontSize: 11))),
+                    ]),
+                  ),
+                if (widget.eventType == 'ضایعات')
+                  const GlassCard(
+                    child: Row(children: [
+                      Icon(Icons.delete_forever, size: 18, color: AppColors.danger),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('این قلم غیرقابل استفاده است و به‌عنوان ضایعات ثبت می‌شود (از موجودی سالم جدا می‌شود).', style: TextStyle(fontSize: 11))),
+                    ]),
+                  ),
+                const SizedBox(height: 12),
+              ]);
+            },
+          ),
         if (widget.eventType != 'انتقال')
           TextField(controller: _cost, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: widget.eventType == 'خرید جایگزین' ? 'مبلغ خرید (تومان)' : 'هزینه تعمیر/خسارت (تومان)')),
         const SizedBox(height: 12),
@@ -391,17 +469,42 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
     try {
       final now = DateTime.now().toIso8601String();
       final cost = int.tryParse(_cost.text.replaceAll(RegExp(r'\D'), ''));
+      final current = (await AppDatabase.query('tools', where: 'id = ?', whereArgs: [_toolId])).first;
+      final currentLocation = (current['location'] as String?) ?? 'انبار مرکزی';
+      final targetLocation = widget.eventType == 'انتقال'
+          ? _toLocation
+          : (widget.eventType == 'بازگشت به انبار' ? 'انبار مرکزی' : currentLocation);
       await AppDatabase.insert('tool_events', {
-        'id': uid('tev'), 'tool_id': _toolId, 'event_type': widget.eventType,
-        'quantity': int.tryParse(_qty.text) ?? 1, 'from_location': _from.text, 'to_location': _to.text,
-        'date': now, 'cost': cost, 'description': _desc.text, 'created_at': now,
+        'id': uid('tev'),
+        'tool_id': _toolId,
+        'event_type': widget.eventType,
+        'quantity': int.tryParse(_qty.text) ?? 1,
+        'from_location': currentLocation,
+        'from_type': (current['location_type'] as String?) ?? 'انبار',
+        'to_location': targetLocation,
+        'to_type': widget.eventType == 'انتقال' ? (_toProjectId == null ? 'انبار' : 'پروژه') : (widget.eventType == 'بازگشت به انبار' ? 'انبار' : (current['location_type'] as String?) ?? 'انبار'),
+        'date': now,
+        'cost': cost,
+        'description': _desc.text,
+        'created_at': now,
       });
       // به‌روزرسانی وضعیت ابزار
       final updates = <String, dynamic>{'updated_at': now};
       switch (widget.eventType) {
         case 'انتقال':
-          updates['location'] = _to.text;
-          updates['location_type'] = _to.text.contains('انبار') ? 'انبار' : 'پروژه';
+          updates['location'] = targetLocation;
+          updates['location_type'] = _toProjectId == null ? 'انبار' : 'پروژه';
+          updates['current_project_id'] = _toProjectId;
+          break;
+        case 'بازگشت به انبار':
+          updates['location'] = 'انبار مرکزی';
+          updates['location_type'] = 'انبار';
+          updates['current_project_id'] = null;
+          break;
+        case 'ضایعات':
+          updates['health_status'] = 'ضایعات';
+          updates['location_type'] = 'ضایعات';
+          updates['current_project_id'] = null;
           break;
         case 'خرابی':
           updates['health_status'] = 'خراب';

@@ -6,6 +6,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../attendance/salary_screen.dart';
 import 'accounts_screen.dart';
+import 'cheques_screen.dart';
 import 'debts_screen.dart';
 import '../accounting/accounting_screen.dart';
 import 'transaction_form_screen.dart';
@@ -84,6 +85,7 @@ class FinanceScreen extends ConsumerWidget {
                 _BigTile(icon: Icons.swap_horiz, title: 'انتقال بین حساب‌ها', color: AppColors.moduleTools, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransferScreen()))),
                 _BigTile(icon: Icons.balance, title: 'مطالبات و بدهی‌ها', color: AppColors.moduleEmployees, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebtsScreen()))),
                 _BigTile(icon: Icons.payments, title: 'حقوق و دستمزد', color: AppColors.success, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryScreen()))),
+                _BigTile(icon: Icons.account_balance_wallet, title: 'چک‌ها', color: AppColors.warning, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChequesScreen()))),
               ],
             ),
           ),

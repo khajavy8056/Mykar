@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/receipt_parser.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/receipt_import.dart';
 
 /// فرم دو مرحله‌ای ثبت دریافت/پرداخت + پیست رسید بانکی
 class TransactionFormScreen extends ConsumerStatefulWidget {
@@ -35,6 +36,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   String _method = 'واریز';
   ParsedReceipt? _parsed;
   String? _receiptRaw;
+  String? _receiptPath;
+  String? _typeHint;
   bool _saving = false;
   bool _duplicateWarning = false;
 
@@ -92,7 +95,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             title: const Text('اطلاعات اصلی'),
             isActive: _step >= 0,
             content: Column(children: [
-              _ReceiptPasteCard(onPaste: _pasteFromClipboard, onManualParse: _openManualParse),
+              ReceiptImportBar(onImported: _applyImport),
               const SizedBox(height: 12),
               TextField(
                 controller: _amount,
@@ -189,87 +192,34 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     );
   }
 
-  Future<void> _pasteFromClipboard() async {
-    try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final text = data?.text ?? '';
-      if (text.trim().isEmpty) {
-        if (mounted) showAppSnack(context, 'کلیپ‌بورد خالی است', isError: true);
-        return;
-      }
-      _applyParsed(text);
-    } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در خواندن کلیپ‌بورد: $e', isError: true);
-    }
-  }
-
-  void _openManualParse() {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('متن رسید را وارد کنید'),
-        content: TextField(controller: ctrl, maxLines: 6, decoration: const InputDecoration(hintText: 'متن رسید بانکی را اینجا بچسبانید...')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('انصراف')),
-          ElevatedButton(onPressed: () { final t = ctrl.text; Navigator.pop(c); _applyParsed(t); }, child: const Text('تحلیل')),
-        ],
-      ),
-    );
-  }
-
-  void _applyParsed(String text) {
-    final r = ReceiptParser.parse(text);
+  /// اعمال نتیجه ورود رسید (متن/تصویر) در فیلدهای فرم
+  void _applyImport(ReceiptImportResult res) {
+    final r = res.parsed;
     setState(() {
+      if (res.imagePath != null) _receiptPath = res.imagePath;
+      if (res.rawText != null && res.rawText!.trim().isNotEmpty) _receiptRaw = res.rawText;
+      if (r == null) return;
       _parsed = r;
-      _receiptRaw = text;
-      if (r.amount != null) _amount.text = r.amount.toString();
+      if (r.amount != null) _amount.text = r.amount!.toString();
       if (r.trackingNumber != null) _tracking.text = r.trackingNumber!;
       if (r.date != null) _date.text = r.date!;
-      if (r.description != null) _desc.text = r.description!;
-      if (_isIncome && r.sourceName != null) _person.text = r.sourceName!;
-      if (!_isIncome && r.destName != null) _person.text = r.destName!;
+      if ((r.description ?? '').isNotEmpty) _desc.text = r.description!;
+      if (_isIncome) {
+        final name = r.sourceName ?? r.destName;
+        if (name != null) _person.text = name;
+      } else {
+        final name = r.destName ?? r.sourceName;
+        if (name != null) _person.text = name;
+      }
+      if (r.transactionType == 'دریافت' && !_isIncome) {
+        // نوع رسید با فرم هم‌خوان نیست
+        _typeHint = 'توجه: این رسید «دریافت» است اما فرم پرداخت باز است';
+      }
     });
-    // تشخیص خودکار حساب
     _autoMatchAccount(r);
-    if (mounted) {
-      showModalBottomSheet(
-        context: context,
-        showDragHandle: true,
-        builder: (c) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('نتیجه تحلیل رسید', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 12),
-              _parsedRow('مبلغ', r.amount != null ? PersianUtils.formatMoneyToman(r.amount!) : 'شناسایی نشد'),
-              _parsedRow('تاریخ', r.date ?? 'شناسایی نشد'),
-              _parsedRow('ساعت', r.time ?? '-'),
-              _parsedRow('پیگیری', r.trackingNumber != null ? PersianUtils.toFa(r.trackingNumber!) : 'شناسایی نشد'),
-              _parsedRow('بانک', r.bankName ?? '-'),
-              _parsedRow('نوع', r.transactionType ?? '-'),
-              if (r.sourceCard != null) _parsedRow('کارت مبدأ', '•••• ${r.sourceCard!.substring(r.sourceCard!.length - 4)}'),
-              if (r.destCard != null) _parsedRow('کارت مقصد', '•••• ${r.destCard!.substring(r.destCard!.length - 4)}'),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(value: r.confidence.clamp(0, 1), minHeight: 6, backgroundColor: Colors.grey.shade200),
-              Text('اطمینان تحلیل: ${PersianUtils.percentText(r.confidence * 100)}', style: const TextStyle(fontSize: 11)),
-              if (r.warnings.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                ...r.warnings.map((w) => Text('• $w', style: const TextStyle(fontSize: 11, color: AppColors.warning))),
-              ],
-              const SizedBox(height: 12),
-              SizedBox(width: double.infinity, height: 46, child: ElevatedButton(onPressed: () => Navigator.pop(c), child: const Text('تأیید و ادامه ویرایش'))),
-            ]),
-          ),
-        ),
-      );
-    }
+    if ((_typeHint ?? '').isNotEmpty && mounted) showAppSnack(context, _typeHint!);
+    if (r.warnings.isNotEmpty && mounted) showAppSnack(context, r.warnings.first);
   }
-
-  Widget _parsedRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))]),
-      );
 
   Future<void> _autoMatchAccount(ParsedReceipt r) async {
     final accounts = await AppDatabase.query('accounts');
@@ -336,7 +286,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         'reference_number': _parsed?.referenceNumber,
         'description': _desc.text.trim(),
         'receipt_text': _receiptRaw,
-        'receipt_path': null,
+        'receipt_path': _receiptPath,
         'is_duplicate_check': _duplicateWarning ? 1 : 0,
         'created_at': now,
         'updated_at': now,
@@ -359,51 +309,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   }
 }
 
-class _ReceiptPasteCard extends StatelessWidget {
-  final VoidCallback onPaste;
-  final VoidCallback onManualParse;
-  const _ReceiptPasteCard({required this.onPaste, required this.onManualParse});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [AppColors.primary.withOpacity(0.9), AppColors.secondary.withOpacity(0.85)], begin: Alignment.topRight, end: Alignment.bottomLeft),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 16, offset: const Offset(0, 6))],
-      ),
-      child: Column(children: [
-        Row(children: [
-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.content_paste, color: Colors.white)),
-          const SizedBox(width: 12),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('پیست متن رسید بانکی', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-            Text('متن رسید را کپی کنید و اینجا بچسبانید', style: TextStyle(color: Colors.white70, fontSize: 11)),
-          ])),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: SizedBox(
-              height: 44,
-              child: ElevatedButton.icon(
-                onPressed: onPaste,
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.primary),
-                icon: const Icon(Icons.content_paste_go, size: 18),
-                label: const Text('Paste'),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(onPressed: onManualParse, style: IconButton.styleFrom(backgroundColor: Colors.white.withOpacity(0.2)), icon: const Icon(Icons.keyboard, color: Colors.white)),
-        ]),
-      ]),
-    );
-  }
-}
-
-/// صفحه اختصاصی پیست رسید
 class ReceiptPasteScreen extends StatelessWidget {
   const ReceiptPasteScreen({super.key});
 

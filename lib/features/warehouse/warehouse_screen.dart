@@ -82,6 +82,8 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
         ListTile(leading: const Icon(Icons.add_box, color: AppColors.success), title: const Text('خرید و ورود به انبار'), onTap: () { Navigator.pop(c); _movement(context, i, 'خرید'); }),
         ListTile(leading: const Icon(Icons.local_shipping, color: AppColors.primary), title: const Text('تحویل به پروژه'), onTap: () { Navigator.pop(c); _movement(context, i, 'تحویل به پروژه'); }),
         ListTile(leading: const Icon(Icons.remove_circle, color: AppColors.danger), title: const Text('مصرف در پروژه'), onTap: () { Navigator.pop(c); _movement(context, i, 'مصرف'); }),
+        ListTile(leading: const Icon(Icons.keyboard_return, color: AppColors.success), title: const Text('برگشت سالم از پروژه'), subtitle: const Text('اقلام استفاده‌نشده و سالم به انبار برمی‌گردند', style: TextStyle(fontSize: 10)), onTap: () { Navigator.pop(c); _movement(context, i, 'برگشت از پروژه'); }),
+        ListTile(leading: const Icon(Icons.delete_forever, color: AppColors.danger), title: const Text('ثبت ضایعات'), subtitle: const Text('اقلام خراب؛ جدا از موجودی سالم محاسبه می‌شود', style: TextStyle(fontSize: 10)), onTap: () { Navigator.pop(c); _movement(context, i, 'ضایعات'); }),
         ListTile(leading: const Icon(Icons.assignment_return, color: AppColors.accent), title: const Text('برگشت / ضایعات'), onTap: () { Navigator.pop(c); _movement(context, i, 'ضایعات'); }),
         ListTile(leading: const Icon(Icons.edit, color: Colors.grey), title: const Text('ویرایش کالا'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryItemFormScreen(existing: i))); }),
         ListTile(leading: const Icon(Icons.history, color: AppColors.secondary), title: const Text('گردش کالا'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryMovementsScreen(itemId: i['id'] as String))); }),
@@ -111,12 +113,23 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
             const SizedBox(height: 12),
             if (type == 'خرید')
               TextField(controller: cost, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)')),
-            if (type != 'خرید')
+            if (type != 'خرید' && type != 'برگشت از پروژه')
               DropdownButtonFormField<String>(
                 value: projectId,
                 decoration: const InputDecoration(labelText: 'پروژه'),
                 items: projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
                 onChanged: (v) => setState(() => projectId = v),
+              ),
+            if (type == 'برگشت از پروژه')
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: AppDatabase.query('projects', where: "status != 'لغو‌شده'", orderBy: 'name'),
+                builder: (c2, snap) => DropdownButtonFormField<String>(
+                  value: projectId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'از کدام پروژه برمی‌گردد؟ *'),
+                  items: (snap.data ?? const []).map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+                  onChanged: (v) => setState(() => projectId = v),
+                ),
               ),
             const SizedBox(height: 12),
             TextField(controller: desc, decoration: const InputDecoration(labelText: 'توضیحات')),
@@ -133,6 +146,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
               if (type == 'تحویل به پروژه') { newStock -= q; newProject += q; }
               if (type == 'مصرف') newProject -= q;
               if (type == 'ضایعات') newStock -= q;
+              if (type == 'برگشت از پروژه') { newProject -= q; newStock += q; }
               await AppDatabase.update('inventory_items', {'stock': newStock, 'project_stock': newProject, 'updated_at': now}, where: 'id = ?', whereArgs: [item['id']]);
               await AppDatabase.insert('inventory_movements', {
                 'id': uid('mov'), 'item_id': item['id'], 'movement_type': type, 'quantity': q,

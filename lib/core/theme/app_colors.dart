@@ -14,6 +14,16 @@ class AppColors {
   static const Color info = Color(0xFF2563EB);
 
   // پس‌زمینه‌ها
+  /// متن ثانویه — روشن/تاریک ایمن (به‌جای Colors.grey ثابت)
+  static Color textSecondary(Brightness b) => b == Brightness.dark ? const Color(0xFFA9B8C9) : const Color(0xFF566577);
+
+  /// متن کم‌رنگ — راهنما و زیرنویس
+  static Color textMuted(Brightness b) => b == Brightness.dark ? const Color(0xFF7F92A6) : const Color(0xFF77869A);
+
+  /// متن روی سطوح گرادیانی (هدر/کارت رنگی)
+  static const Color onGradient = Colors.white;
+  static const Color onGradientMuted = Color(0xB3FFFFFF);
+
   static const Color bgLight = Color(0xFFF6F8FB);
   static const Color bgDark = Color(0xFF0F1E33);
   static const Color cardLight = Color(0xFFFFFFFF);

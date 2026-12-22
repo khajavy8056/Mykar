@@ -4,7 +4,9 @@ import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
 import '../backup/backup_screen.dart';
 import '../documents/documents_screen.dart';
+import '../finance/cheques_screen.dart';
 import '../help/help_screen.dart';
+import '../notifications/notification_center_screen.dart';
 import '../reports/reports_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/settings_screen.dart';
@@ -16,6 +18,8 @@ class MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <(IconData, String, String, Color, Widget)>[
       (Icons.calculate, 'حسابداری و تراز', 'دفتر حساب، کارت حساب کارمند، سود و زیان پروژه، سلامت داده', AppColors.secondary, const AccountingScreen()),
+      (Icons.notifications_active, 'اعلان‌ها و یادآوری‌ها', 'هشدار سررسید چک، حضور باز، کمبود انبار، تأخیر پروژه', AppColors.warning, const NotificationCenterScreen()),
+      (Icons.account_balance_wallet, 'چک‌های دریافتی و صادره', 'سررسید، وصول، برگشت و کمبود موجودی', AppColors.info, const ChequesScreen()),
       (Icons.bar_chart, 'گزارش‌ها', 'مالی، پرسنلی، ابزار و انبار با خروجی PDF/Excel', AppColors.moduleReports, const ReportsScreen()),
       (Icons.search, 'جستجوی سراسری', 'در تمام پروژه‌ها، افراد، ابزار و تراکنش‌ها', AppColors.primaryLight, const GlobalSearchScreen()),
       (Icons.folder, 'اسناد و فایل‌ها', 'قرارداد، فاکتور، رسید و تصاویر', AppColors.secondary, const DocumentsScreen()),

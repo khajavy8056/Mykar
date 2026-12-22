@@ -34,9 +34,14 @@ class BackupService {
   static Future<BackupResult> createBackup({String? password, bool encrypt = true}) async {
     try {
       final dbPath = await AppDatabase.databasePath;
-      // اطمینان از نوشته شدن WAL
-      final db = await AppDatabase.database;
-      await db.execute('PRAGMA wal_checkpoint(FULL)');
+      // اطمینان از نوشته شدن WAL — این PRAGMA خروجی دارد و باید با rawQuery اجرا شود
+      // (اجرای آن با execute باعث خطای پشتیبان‌گیری می‌شد)
+      try {
+        final db = await AppDatabase.database;
+        await db.rawQuery('PRAGMA wal_checkpoint(FULL)');
+      } catch (_) {
+        // در صورت پشتیبانی نشدن WAL، ادامه می‌دهیم
+      }
 
       final archive = Archive();
       final dbFile = File(dbPath);
@@ -201,7 +206,18 @@ class BackupService {
         }
       }
 
-      await AppDatabase.database; // بازگشایی
+      final reopened = await AppDatabase.database; // بازگشایی
+      // بررسی سلامت فایل بازیابی‌شده
+      String integrity = 'ok';
+      try {
+        final rows = await reopened.rawQuery('PRAGMA integrity_check');
+        integrity = rows.isEmpty ? 'unknown' : '${rows.first.values.first}';
+      } catch (_) {
+        integrity = 'unknown';
+      }
+      if (integrity != 'ok' && integrity != 'unknown' && integrity.isNotEmpty && !integrity.contains('ok')) {
+        return BackupResult(success: false, error: 'فایل بازیابی‌شده سالم نیست: $integrity');
+      }
       final counts = await verifyCounts();
       await _setSetting('last_restore_at', DateTime.now().toIso8601String());
       await AppDatabase.logAudit('backup', null, 'restore', p.basename(path));

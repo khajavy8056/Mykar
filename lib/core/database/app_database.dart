@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 2;
+  static const int dbVersion = 3;
   static Database? _db;
 
   /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
@@ -138,6 +138,7 @@ class AppDatabase {
         actual_end_date TEXT,
         contract_amount INTEGER NOT NULL DEFAULT 0,
         advance_amount INTEGER NOT NULL DEFAULT 0,
+        budget_amount INTEGER NOT NULL DEFAULT 0,
         description TEXT,
         status TEXT NOT NULL DEFAULT 'در حال برنامه‌ریزی',
         progress INTEGER NOT NULL DEFAULT 0,
@@ -157,8 +158,10 @@ class AppDatabase {
         specialty TEXT,
         position TEXT,
         hire_date TEXT,
-        wage_type TEXT NOT NULL DEFAULT 'روزانه',
+        wage_type TEXT NOT NULL DEFAULT 'روزمزد',
         wage_rate INTEGER NOT NULL DEFAULT 0,
+        overtime_rate INTEGER NOT NULL DEFAULT 0,
+        daily_hours INTEGER NOT NULL DEFAULT 8,
         bank_info TEXT,
         description TEXT,
         photo_path TEXT,
@@ -210,6 +213,7 @@ class AppDatabase {
         work_minutes INTEGER NOT NULL DEFAULT 0,
         overtime_minutes INTEGER NOT NULL DEFAULT 0,
         type TEXT NOT NULL DEFAULT 'حضور',
+        status TEXT NOT NULL DEFAULT 'بسته',
         note TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -260,6 +264,8 @@ class AppDatabase {
         health_status TEXT NOT NULL DEFAULT 'سالم',
         location TEXT NOT NULL DEFAULT 'انبار',
         location_type TEXT NOT NULL DEFAULT 'انبار',
+        current_project_id TEXT,
+        return_due_date TEXT,
         image_path TEXT,
         description TEXT,
         created_at TEXT NOT NULL,
@@ -380,6 +386,50 @@ class AppDatabase {
       )
     ''');
 
+    // چک‌ها — دریافتی و صادره
+    batch.execute('''
+      CREATE TABLE cheques (
+        id TEXT PRIMARY KEY,
+        direction TEXT NOT NULL,
+        cheque_number TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        issue_date TEXT,
+        due_date TEXT NOT NULL,
+        bank_name TEXT,
+        issuer_name TEXT,
+        receiver_name TEXT,
+        account_id TEXT REFERENCES accounts(id),
+        project_id TEXT REFERENCES projects(id),
+        status TEXT NOT NULL DEFAULT 'در جریان',
+        description TEXT,
+        settled_date TEXT,
+        transaction_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    // اعلان‌ها — موتور مرکزی رویدادها
+    batch.execute('''
+      CREATE TABLE notifications (
+        id TEXT PRIMARY KEY,
+        rule_key TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL,
+        category TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT,
+        entity_type TEXT,
+        entity_id TEXT,
+        route TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        snoozed_until TEXT,
+        resolved_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
     // تنظیمات
     batch.execute('''
       CREATE TABLE settings (
@@ -407,6 +457,9 @@ class AppDatabase {
     batch.execute('CREATE INDEX idx_att_emp_date ON attendance(employee_id, date)');
     batch.execute('CREATE INDEX idx_tool_loc ON tools(location)');
     batch.execute('CREATE INDEX idx_inv_code ON inventory_items(code)');
+    batch.execute('CREATE INDEX idx_cheque_due ON cheques(due_date)');
+    batch.execute('CREATE INDEX idx_notif_dedupe ON notifications(dedupe_key)');
+    batch.execute('CREATE INDEX idx_notif_read ON notifications(is_read)');
 
     await batch.commit(noResult: true);
 
@@ -434,6 +487,58 @@ class AppDatabase {
       // ستون‌های اتصال تراکنش به کارمند و منبع سند (برای حسابداری دقیق)
       await _addColumnIfMissing(db, 'transactions', 'employee_id', 'TEXT');
       await _addColumnIfMissing(db, 'transactions', 'source', 'TEXT');
+    }
+    if (oldVersion < 3) {
+      // حضور و غیاب دو مرحله‌ای (ورود مستقل، خروج بعدی)
+      await _addColumnIfMissing(db, 'attendance', 'status', "TEXT NOT NULL DEFAULT 'بسته'");
+      // دستمزد روزمزد + نرخ اضافه‌کاری
+      await _addColumnIfMissing(db, 'employees', 'overtime_rate', 'INTEGER NOT NULL DEFAULT 0');
+      await _addColumnIfMissing(db, 'employees', 'daily_hours', 'INTEGER NOT NULL DEFAULT 8');
+      // بودجه پروژه برای هشدار عبور از بودجه
+      await _addColumnIfMissing(db, 'projects', 'budget_amount', 'INTEGER NOT NULL DEFAULT 0');
+      // محل فعلی ابزار به‌صورت شناسه پروژه (زنجیره انتقال)
+      await _addColumnIfMissing(db, 'tools', 'current_project_id', 'TEXT');
+      await _addColumnIfMissing(db, 'tools', 'return_due_date', 'TEXT');
+      // چک‌ها و اعلان‌ها
+      await db.execute('''CREATE TABLE IF NOT EXISTS cheques (
+        id TEXT PRIMARY KEY,
+        direction TEXT NOT NULL,
+        cheque_number TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        issue_date TEXT,
+        due_date TEXT NOT NULL,
+        bank_name TEXT,
+        issuer_name TEXT,
+        receiver_name TEXT,
+        account_id TEXT,
+        project_id TEXT,
+        status TEXT NOT NULL DEFAULT 'در جریان',
+        description TEXT,
+        settled_date TEXT,
+        transaction_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )''');
+      await db.execute('''CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY,
+        rule_key TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL,
+        category TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT,
+        entity_type TEXT,
+        entity_id TEXT,
+        route TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        snoozed_until TEXT,
+        resolved_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_cheque_due ON cheques(due_date)');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_notif_dedupe ON notifications(dedupe_key)');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_notif_read ON notifications(is_read)');
     }
   }
 

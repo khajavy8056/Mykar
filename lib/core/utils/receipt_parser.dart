@@ -21,6 +21,24 @@ class ParsedReceipt {
   double confidence = 0;
   List<String> warnings = [];
   bool get isEmpty => amount == null && trackingNumber == null && date == null;
+
+  /// فهرست فیلدهای شناسایی‌شده برای نمایش با علامت تأیید
+  Map<String, bool> get fieldStatus => {
+        'مبلغ': amount != null,
+        'تاریخ': date != null,
+        'ساعت': time != null,
+        'شماره پیگیری': trackingNumber != null,
+        'شماره مرجع': referenceNumber != null,
+        'شناسه تراکنش': transactionId != null,
+        'نوع تراکنش': transactionType != null,
+        'بانک': bankName != null,
+        'واریزکننده': sourceName != null,
+        'دریافت‌کننده': destName != null,
+        'کارت/حساب مبدأ': sourceCard != null || sourceAccount != null,
+        'کارت/حساب مقصد': destCard != null || destAccount != null,
+      };
+
+  int get matchedFields => fieldStatus.values.where((v) => v).length;
 }
 
 class ReceiptParser {
@@ -53,8 +71,15 @@ class ReceiptParser {
     r.trackingNumber = _extractTracking(normalized);
     if (r.trackingNumber != null) r.confidence += 0.2;
 
-    r.referenceNumber = _extractByLabel(normalized, ['شماره مرجع', 'مرجع', 'reference', 'Ref']);
-    r.transactionId = _extractByLabel(normalized, ['شناسه تراکنش', 'شناسه', 'transaction']);
+    // بانک‌ها عناوین متفاوتی برای همین مفاهیم استفاده می‌کنند
+    r.referenceNumber = _extractDigitsByLabels(normalized, const [
+      'شماره مرجع', 'کد مرجع', 'مرجع', 'شماره سند', 'کد رهگیری', 'شماره رسید', 'شماره سند حسابداری',
+      'reference', 'ref no', 'ref id', 'rrn',
+    ]);
+    r.transactionId = _extractDigitsByLabels(normalized, const [
+      'شناسه تراکنش', 'شناسه انتقال', 'کد تراکنش', 'شماره تراکنش', 'شناسه پرداخت', 'شناسه واریز',
+      'transaction id', 'trace', 'track id', 'stan',
+    ]);
 
     // نوع تراکنش
     r.transactionType = _extractType(normalized);
@@ -80,8 +105,14 @@ class ReceiptParser {
     r.bankName = _extractBank(normalized);
 
     // نام‌ها (بعد از «به نام» / «از» / «به»)
-    r.destName = _extractName(normalized, ['به نام', 'گیرنده', 'مقصد', 'به:']);
-    r.sourceName = _extractName(normalized, ['از طرف', 'پرداخت کننده', 'مبدأ', 'از:']);
+    r.destName = _extractName(normalized, const [
+      'به نام', 'نام گیرنده', 'دریافت‌کننده', 'دریافت کننده', 'گیرنده', 'ذینفع', 'مقصد', 'به حساب',
+      'به کارت', 'واریز به', 'credited to', 'beneficiary',
+    ]);
+    r.sourceName = _extractName(normalized, const [
+      'از طرف', 'نام واریزکننده', 'واریزکننده', 'واریز کننده', 'پرداخت کننده', 'پرداخت‌کننده', 'فرستنده',
+      'صادرکننده', 'مبدأ', 'از حساب', 'از کارت', 'debited from', 'sender',
+    ]);
 
     // توضیحات
     r.description = _extractByLabel(normalized, ['توضیحات', 'شرح', 'بابت', 'description']);
@@ -111,7 +142,7 @@ class ReceiptParser {
   static int? _extractAmount(String t) {
     // الگوهای مبلغ: «مبلغ: 150,000,000» / «150000000 تومان» / «150.000.000 ریال»
     final patterns = [
-      RegExp(r'مبلغ[^0-9]*([0-9][0-9,.\s]{3,})'),
+      RegExp(r'(?:مبلغ|مبلغ انتقال|مبلغ واریز|مبلغ تراکنش|جمع|Total)[^0-9]*([0-9][0-9,.\s]{3,})'),
       RegExp(r'([0-9][0-9,.\s]{4,})\s*(تومان|ریال)'),
       RegExp(r'واریز[^0-9]*([0-9][0-9,.\s]{4,})'),
       RegExp(r'برداشت[^0-9]*([0-9][0-9,.\s]{4,})'),
@@ -146,11 +177,29 @@ class ReceiptParser {
   }
 
   static String? _extractTracking(String t) {
-    final m = RegExp(r'(?:شماره پیگیری|پیگیری|tracking|Trace)[^0-9]*([0-9]{6,20})', caseSensitive: false).firstMatch(t);
-    if (m != null) return m.group(1);
+    final m = RegExp(
+      r'(?:شماره پیگیری|کد پیگیری|پیگیری|شماره سند|کد رهگیری|tracking|trace)',
+      caseSensitive: false,
+    ).firstMatch(t);
+    if (m != null) {
+      final after = t.substring(m.end);
+      final num = RegExp(r'[0-9]{4,25}').firstMatch(after);
+      if (num != null) return num.group(0);
+    }
+    final m1 = RegExp(r'(?:شماره پیگیری|پیگیری|tracking|Trace)[^0-9]*([0-9]{6,20})', caseSensitive: false).firstMatch(t);
+    if (m1 != null) return m1.group(1);
     // شماره ۱۰+ رقمی مستقل
     final m2 = RegExp(r'\b([0-9]{10,20})\b').firstMatch(t);
     return m2?.group(1);
+  }
+
+  /// استخراج مقدار عددی بعد از یکی از برچسب‌ها (برای پیگیری/مرجع/شناسه)
+  static String? _extractDigitsByLabels(String t, List<String> labels) {
+    for (final l in labels) {
+      final m = RegExp('${RegExp.escape(l)}[^0-9]{0,12}([0-9]{4,25})', caseSensitive: false).firstMatch(t);
+      if (m != null) return m.group(1);
+    }
+    return null;
   }
 
   static String? _extractByLabel(String t, List<String> labels) {

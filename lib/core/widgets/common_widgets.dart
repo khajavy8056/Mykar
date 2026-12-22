@@ -124,10 +124,11 @@ class StatCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+          Text(title, style: TextStyle(fontSize: 12, color: AppColors.textSecondary(Theme.of(context).brightness))),
           const SizedBox(height: 4),
           Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+          if (subtitle != null)
+            Text(subtitle!, style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
         ],
       ),
     );

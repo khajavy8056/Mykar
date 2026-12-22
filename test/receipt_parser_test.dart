@@ -94,4 +94,43 @@ void main() {
       expect(AccountMatcher.matchByAccount('', accounts), isNull);
     });
   });
+
+  group('تنوع عناوین بانکی (رسیدهای مختلف)', () {
+    test('شماره مرجع با عنوان «کد رهگیری»', () {
+      final r = ReceiptParser.parse('مبلغ 1,500,000 تومان\nکد رهگیری 123456789\nبانک ملت');
+      expect(r.referenceNumber, '123456789');
+    });
+
+    test('شناسه انتقال با عنوان «شماره تراکنش»', () {
+      final r = ReceiptParser.parse('مبلغ 2,000,000 ریال\nشماره تراکنش 9876543210');
+      expect(r.transactionId, '9876543210');
+    });
+
+    test('نام واریزکننده و دریافت‌کننده هر دو', () {
+      final r = ReceiptParser.parse('نام واریزکننده: علی رضایی\nنام گیرنده: شرکت آبان\nمبلغ 500,000 تومان');
+      expect(r.sourceName, contains('علی'));
+      expect(r.destName, contains('آبان'));
+    });
+
+    test('رسید با فقط نام گیرنده', () {
+      final r = ReceiptParser.parse('به نام شرکت پارس\nمبلغ 800,000 تومان\nشماره پیگیری 445566778');
+      expect(r.destName, contains('پارس'));
+      expect(r.sourceName, isNull);
+    });
+
+    test('وضعیت فیلدها برای نمایش با علامت تأیید', () {
+      final r = ReceiptParser.parse('مبلغ 1,200,000 تومان\nتاریخ 1405/09/28\nشماره پیگیری 99887766');
+      final status = r.fieldStatus;
+      expect(status['مبلغ'], isTrue);
+      expect(status['تاریخ'], isTrue);
+      expect(status['شماره پیگیری'], isTrue);
+      expect(status['بانک'], isFalse);
+      expect(r.matchedFields, greaterThanOrEqualTo(3));
+    });
+
+    test('رسید بدون مبلغ نباید مبلغ حدس بزند', () {
+      final r = ReceiptParser.parse('رسید ناموفق — شماره پیگیری 123456');
+      expect(r.amount, isNull);
+    });
+  });
 }

@@ -299,12 +299,71 @@ class AccountingEngine {
 
   int _attendanceMinutes(Map<String, dynamic> a) => _int(a['work_minutes']) + _int(a['overtime_minutes']);
 
-  /// دستمزد تحقق‌یافته یک رکورد کارکرد
-  int attendanceEarning(Map<String, dynamic> a) {
-    final empId = _str(a['employee_id']);
-    final rate = rateAt(empId, _date(a['date']));
-    return ((_attendanceMinutes(a) / 60.0) * rate).round();
+  /// نوع قرارداد کارمند: «ساعتی» یا «روزمزد»
+  String wageTypeOf(String employeeId) {
+    final t = _str(_employeesById[employeeId]?['wage_type']);
+    if (t.contains('ساعت')) return 'ساعتی';
+    return 'روزمزد';
   }
+
+  /// نرخ اضافه‌کاری ساعتی؛ اگر تعیین نشده باشد ۱.۴ برابر نرخ ساعتی عادی
+  int overtimeRateOf(String employeeId, DateTime date, int dailyRate) {
+    final v = _int(_employeesById[employeeId]?['overtime_rate']);
+    if (v > 0) return v;
+    return (dailyRate / 8.0 * 1.4).round();
+  }
+
+  /// ساعات استاندارد روزانه (پیش‌فرض ۸)
+  int dailyHoursOf(String employeeId) {
+    final v = _int(_employeesById[employeeId]?['daily_hours']);
+    return v > 0 ? v : 8;
+  }
+
+  /// تفکیک دستمزد یک رکورد کارکرد به ساعات عادی/اضافه و مبلغ
+  /// - نیروی ساعتی: نرخ ساعتی × همه ساعات (+ نرخ اضافه‌کاری برای ساعات اضافه‌کاری ثبت‌شده)
+  /// - نیروی روزمزد: ۸ ساعت = یک روز کامل؛ کمتر = متناسب؛ بیشتر = یک روز + اضافه‌کاری ساعات مازاد
+  Map<String, int> earningBreakdown(Map<String, dynamic> a) {
+    final empId = _str(a['employee_id']);
+    final date = _date(a['date']);
+    final rate = rateAt(empId, date);
+    final regularMinutes = _int(a['work_minutes']);
+    final overtimeMinutes = _int(a['overtime_minutes']);
+    final totalMinutes = regularMinutes + overtimeMinutes;
+
+    if (wageTypeOf(empId) == 'ساعتی') {
+      final normal = ((totalMinutes.clamp(0, 1 << 30)) / 60.0 * rate).round();
+      return {
+        'normal_minutes': totalMinutes,
+        'overtime_minutes': overtimeMinutes,
+        'overtime_pay': 0,
+        'amount': normal,
+      };
+    }
+
+    // روزمزد
+    final dailyHours = dailyHoursOf(empId);
+    final standardMinutes = dailyHours * 60;
+    final otRate = overtimeRateOf(empId, date, rate);
+    if (totalMinutes <= standardMinutes) {
+      return {
+        'normal_minutes': totalMinutes,
+        'overtime_minutes': 0,
+        'overtime_pay': 0,
+        'amount': (rate * totalMinutes / standardMinutes).round(),
+      };
+    }
+    final extraMinutes = totalMinutes - standardMinutes;
+    final otPay = (extraMinutes / 60.0 * otRate).round();
+    return {
+      'normal_minutes': standardMinutes,
+      'overtime_minutes': extraMinutes,
+      'overtime_pay': otPay,
+      'amount': rate + otPay,
+    };
+  }
+
+  /// دستمزد تحقق‌یافته یک رکورد کارکرد
+  int attendanceEarning(Map<String, dynamic> a) => earningBreakdown(a)['amount']!;
 
   // -------------------------------------------------------------------------
   // ساخت دفتر
@@ -476,6 +535,12 @@ class AccountingEngine {
       return a.entryId.compareTo(b.entryId);
     });
     return rows;
+  }
+
+  /// نام نمایشی پروژه (برای گزارش‌ها و اعلان‌ها)
+  String projectName(String id) {
+    if (id.isEmpty) return 'بدون پروژه';
+    return _str(_projectsById[id]?['name']);
   }
 
   String _employeeName(String id) {

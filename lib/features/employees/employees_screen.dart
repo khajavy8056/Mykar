@@ -75,6 +75,11 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   }
 }
 
+String _normalizeWageType(String? raw) {
+  if (raw != null && raw.contains('ساعت')) return 'ساعتی';
+  return 'روزمزد';
+}
+
 class EmployeeFormScreen extends StatefulWidget {
   final Map<String, dynamic>? existing;
   const EmployeeFormScreen({super.key, this.existing});
@@ -92,7 +97,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   final _rate = TextEditingController();
   final _bank = TextEditingController();
   final _desc = TextEditingController();
-  String _wageType = 'روزانه';
+  final _overtimeRate = TextEditingController();
+  final _dailyHours = TextEditingController(text: '8');
+  String _wageType = 'روزمزد';
   String _status = 'فعال';
 
   @override
@@ -109,7 +116,9 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       _rate.text = (e['wage_rate'] ?? 0).toString();
       _bank.text = e['bank_info'] ?? '';
       _desc.text = e['description'] ?? '';
-      _wageType = e['wage_type'] ?? _wageType;
+      _wageType = _normalizeWageType(e['wage_type'] as String?);
+      _overtimeRate.text = ((e['overtime_rate'] as int?) ?? 0) > 0 ? '${e['overtime_rate']}' : '';
+      _dailyHours.text = '${(e['daily_hours'] as int?) ?? 8}';
       _status = e['status'] ?? _status;
     }
   }
@@ -130,11 +139,44 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         DropdownButtonFormField<String>(
           value: _wageType,
           decoration: const InputDecoration(labelText: 'نوع دستمزد'),
-          items: ['ساعتی', 'روزانه', 'ماهانه', 'پروژه‌ای'].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+          items: const [
+            DropdownMenuItem(value: 'ساعتی', child: Text('ساعتی — بر اساس ساعات واقعی')),
+            DropdownMenuItem(value: 'روزمزد', child: Text('روزمزد — روز کاری ۸ ساعت')),
+          ],
           onChanged: (v) => setState(() => _wageType = v ?? _wageType),
         ),
         const SizedBox(height: 12),
-        TextField(controller: _rate, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'نرخ دستمزد (تومان) *', helperText: 'تغییر نرخ، سوابق گذشته را تغییر نمی‌دهد')),
+        TextField(
+          controller: _rate,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: _wageType == 'ساعتی' ? 'نرخ هر ساعت (تومان) *' : 'دستمزد روزانه (تومان) *',
+            helperText: 'تغییر نرخ، سوابق گذشته را تغییر نمی‌دهد',
+          ),
+        ),
+        if (_wageType == 'روزمزد') ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _dailyHours,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'ساعات استاندارد روز', helperText: 'پیش‌فرض ۸ ساعت'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _overtimeRate,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'نرخ اضافه‌کاری (ساعتی)',
+                  helperText: 'خالی = ۱.۴ برابر نرخ عادی',
+                ),
+              ),
+            ),
+          ]),
+        ],
         const SizedBox(height: 12),
         TextField(controller: _bank, decoration: const InputDecoration(labelText: 'اطلاعات حساب بانکی')),
         const SizedBox(height: 12),
@@ -159,7 +201,12 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     final data = {
       'first_name': _first.text.trim(), 'last_name': _last.text.trim(), 'mobile': _mobile.text.trim(),
       'national_code': _national.text.trim(), 'specialty': _specialty.text.trim(), 'position': _position.text.trim(),
-      'wage_type': _wageType, 'wage_rate': rate, 'bank_info': _bank.text.trim(), 'description': _desc.text.trim(),
+      'wage_type': _wageType,
+      'wage_rate': rate,
+      'overtime_rate': int.tryParse(_overtimeRate.text.replaceAll(',', '')) ?? 0,
+      'daily_hours': int.tryParse(_dailyHours.text) ?? 8,
+      'bank_info': _bank.text.trim(),
+      'description': _desc.text.trim(),
       'status': _status, 'updated_at': now,
     };
     try {
@@ -290,66 +337,51 @@ class _BalanceCard extends StatelessWidget {
       ]);
 }
 
+/// سابقه فعالیت کارمند در پروژه‌ها — از روی حضور و غیاب واقعی
 class _Assignments extends StatelessWidget {
   final String employeeId;
   const _Assignments({required this.employeeId});
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: AppDatabase.query('project_assignments', where: 'employee_id = ?', whereArgs: [employeeId]),
+    return FutureBuilder(
+      future: AccountingRepository.load(),
       builder: (c, snap) {
-        return Column(children: [
-          if (snap.hasData)
-            ...snap.data!.map((a) => ListTile(
-              dense: true,
-              leading: const Icon(Icons.apartment, size: 18, color: AppColors.primary),
-              title: Text((a['role'] as String?) ?? 'نیروی پروژه'),
-              subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(a['created_at'] as String) ?? DateTime.now())}'),
-            )),
-          OutlinedButton.icon(
-            onPressed: () => _showAssign(context),
-            icon: const Icon(Icons.add),
-            label: const Text('افزودن تخصیص'),
-          ),
+        if (!snap.hasData) return const SizedBox.shrink();
+        final engine = snap.data!;
+        final rows = <String, Map<String, int>>{};
+        for (final a in engine.attendance) {
+          if ((a['employee_id'] as String?) != employeeId) continue;
+          final pid = (a['project_id'] as String?) ?? '';
+          if (pid.isEmpty) continue;
+          final minutes = ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
+          final e = rows.putIfAbsent(pid, () => {'minutes': 0, 'cost': 0, 'days': 0});
+          e['minutes'] = e['minutes']! + minutes;
+          e['cost'] = e['cost']! + engine.attendanceEarning(a);
+          e['days'] = e['days']! + 1;
+        }
+        if (rows.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('هنوز کارکردی برای این کارمند در پروژه‌ها ثبت نشده است', style: TextStyle(fontSize: 12)),
+          );
+        }
+        final items = rows.entries.toList()..sort((a, b) => (b.value['cost'] ?? 0).compareTo(a.value['cost'] ?? 0));
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('فعالیت در پروژه‌ها (بر پایه حضور و غیاب)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 8),
+          ...items.map((e) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.apartment, size: 18, color: AppColors.primary),
+                title: Text(engine.projectName(e.key), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                subtitle: Text('${PersianUtils.toFaNum(e.value['days']!)} روز • ${PersianUtils.durationText(Duration(minutes: e.value['minutes']!))}',
+                    style: const TextStyle(fontSize: 11)),
+                trailing: Text(PersianUtils.formatMoney(e.value['cost']!),
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+              )),
         ]);
       },
-    );
-  }
-
-  void _showAssign(BuildContext context) async {
-    final projects = await AppDatabase.query('projects');
-    if (!context.mounted) return;
-    String? projectId;
-    final role = TextEditingController();
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (c) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
-        child: StatefulBuilder(builder: (c, setState) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('تخصیص به پروژه', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: projectId,
-              decoration: const InputDecoration(labelText: 'پروژه'),
-              items: projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
-              onChanged: (v) => setState(() => projectId = v),
-            ),
-            const SizedBox(height: 12),
-            TextField(controller: role, decoration: const InputDecoration(labelText: 'سمت / وظیفه')),
-            const SizedBox(height: 12),
-            SizedBox(width: double.infinity, height: 46, child: ElevatedButton(onPressed: () async {
-              if (projectId == null) return;
-              await AppDatabase.insert('project_assignments', {'id': uid('asg'), 'employee_id': employeeId, 'project_id': projectId, 'role': role.text, 'created_at': DateTime.now().toIso8601String()});
-              if (c.mounted) Navigator.pop(c);
-            }, child: const Text('ثبت تخصیص'))),
-          ]),
-        )),
-      ),
     );
   }
 }
