@@ -17,8 +17,11 @@ import '../../core/widgets/common_widgets.dart';
 import '../finance/cheques_screen.dart';
 import '../notifications/notification_center_screen.dart';
 import '../../core/backup/auto_backup.dart';
+import 'backup_guides.dart';
 import 'backup_service.dart';
 import 'webdav_service.dart';
+import 'webdav_settings.dart';
+import '../../core/settings/startup_permissions.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -35,7 +38,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   String? _lastAt;
   String? _lastSize;
   String? _lastStatus;
-  String _destination = 'حافظه گوشی';
+  String _destination = AutoBackup.destinationDevice;
+  bool _autoEnabled = true;
+  bool _autoOnHost = false;
+  String? _lastAutoDay;
+  bool _drivePending = false;
   final _davUrl = TextEditingController();
   final _davUser = TextEditingController();
   final _davPass = TextEditingController();
@@ -60,25 +67,47 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 
   Future<void> _loadDavPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
-    _davUrl.text = prefs.getString('dav_url') ?? '';
-    _davUser.text = prefs.getString('dav_user') ?? '';
-    _davPass.text = prefs.getString('dav_pass') ?? '';
-    _davDir.text = prefs.getString('dav_dir') ?? 'mykar';
+    final dav = await WebDavSettings.load();
+    _davUrl.text = dav.url;
+    _davUser.text = dav.username;
+    _davPass.text = dav.password;
+    _davDir.text = dav.dir;
   }
 
   WebDavService get _dav => WebDavService(baseUrl: _davUrl.text, username: _davUser.text, password: _davPass.text, remoteDir: _davDir.text);
 
-  Future<void> _saveDavPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('dav_url', _davUrl.text.trim());
-    await prefs.setString('dav_user', _davUser.text.trim());
-    await prefs.setString('dav_pass', _davPass.text);
-    await prefs.setString('dav_dir', _davDir.text.trim());
+  Future<void> _saveDavPrefs({bool? autoUpload}) async {
+    final current = await WebDavSettings.load();
+    final next = WebDavSettings(
+      url: _davUrl.text.trim(),
+      username: _davUser.text.trim(),
+      password: _davPass.text,
+      dir: _davDir.text.trim().isEmpty ? 'mykar' : _davDir.text.trim(),
+      autoUpload: autoUpload ?? current.autoUpload,
+    );
+    await next.save();
+    if (mounted) setState(() => _autoOnHost = next.autoUpload);
+  }
+
+  Future<void> _loadAuto() async {
+    final enabled = await AutoBackup.isEnabled();
+    final dest = await AutoBackup.destination();
+    final last = await AutoBackup.lastRunDay();
+    final dav = await WebDavSettings.load();
+    final pending = await AutoBackup.hasPendingDriveUpload();
+    if (!mounted) return;
+    setState(() {
+      _autoEnabled = enabled;
+      _destination = dest;
+      _lastAutoDay = last;
+      _drivePending = pending;
+      _autoOnHost = dav.autoUpload;
+    });
   }
 
   Future<void> _load() async {
     await _loadDavPrefs();
+    await _loadAuto();
     final list = await BackupService.listBackups();
     final at = await BackupService.getSetting('last_backup_at');
     final size = await BackupService.getSetting('last_backup_size');
@@ -171,30 +200,101 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          FutureBuilder<String?>(
-            future: AutoBackup.lastRunDay(),
-            builder: (c, snap) {
-              final last = snap.data;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: GlassCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          // ---------- پشتیبان‌گیری خودکار (پیش‌فرض روشن) ----------
+          GlassCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.autorenew, size: 18, color: AppColors.success),
+                const SizedBox(width: 6),
+                const Expanded(child: Text('پشتیبان‌گیری خودکار', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+                Switch(
+                  value: _autoEnabled,
+                  activeColor: AppColors.success,
+                  onChanged: (v) async {
+                    await AutoBackup.setEnabled(v);
+                    if (mounted) setState(() => _autoEnabled = v);
+                    if (mounted) showAppSnack(context, v ? 'پشتیبان‌گیری خودکار روشن شد' : 'پشتیبان‌گیری خودکار خاموش شد');
+                  },
+                ),
+              ]),
+              Text(
+                'هر روز بعد از نیمه‌شب، اولین باری که برنامه باز شود یک نسخه ساخته می‌شود. حداکثر ۷ نسخهٔ آخر نگه داشته می‌شود و قدیمی‌ترها خودکار پاک می‌شوند.',
+                style: TextStyle(fontSize: 10.5, height: 1.6, color: AppColors.textMuted(Theme.of(context).brightness)),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _lastAutoDay == null ? 'هنوز نسخهٔ خودکاری ساخته نشده' : 'آخرین نسخهٔ خودکار: ${PersianUtils.toFa(_lastAutoDay!)}',
+                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 10),
+              const Text('مقصد نسخه‌های خودکار', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+              RadioListTile<String>(
+                value: AutoBackup.destinationDevice,
+                groupValue: _destination,
+                title: const Text('حافظهٔ همین گوشی (پیش‌فرض و مطمئن‌ترین)', style: TextStyle(fontSize: 12)),
+                subtitle: const Text('بدون اینترنت و بدون هیچ تنظیمی کار می‌کند', style: TextStyle(fontSize: 10)),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                onChanged: (v) async {
+                  await AutoBackup.setDestination(v!);
+                  if (mounted) setState(() => _destination = v);
+                },
+              ),
+              RadioListTile<String>(
+                value: AutoBackup.destinationDrive,
+                groupValue: _destination,
+                title: const Text('Google Drive', style: TextStyle(fontSize: 12)),
+                subtitle: const Text('نسخه ساخته می‌شود و با یک ضربه به درایو شما می‌رود (راهنمای گام‌به‌گام پایین همین صفحه)', style: TextStyle(fontSize: 10)),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                onChanged: (v) async {
+                  await AutoBackup.setDestination(v!);
+                  if (mounted) setState(() => _destination = v);
+                },
+              ),
+              RadioListTile<String>(
+                value: AutoBackup.destinationWebDav,
+                groupValue: _destination,
+                title: const Text('هاست شخصی (WebDAV) — کاملاً خودکار', style: TextStyle(fontSize: 12)),
+                subtitle: const Text('بدون کار روزانه؛ هر روز خودش آپلود می‌کند (راهنمای پایین صفحه)', style: TextStyle(fontSize: 10)),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                onChanged: (v) async {
+                  await AutoBackup.setDestination(v!);
+                  if (mounted) setState(() => _destination = v);
+                },
+              ),
+              if (_drivePending && _destination == AutoBackup.destinationDrive)
+                Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
                   child: Row(children: [
-                    const Icon(Icons.schedule, size: 16, color: AppColors.secondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        last == null
-                            ? 'پشتیبان خودکار روزانه فعال است — اولین نسخه امروز ساخته می‌شود و ۴ نسخهٔ آخر نگه داشته می‌شود'
-                            : 'آخرین پشتیبان خودکار: ${PersianUtils.toFa(last)} — ۴ نسخهٔ آخر نگه داشته می‌شود',
-                        style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary(Theme.of(context).brightness)),
-                      ),
+                    const Icon(Icons.cloud_upload_outlined, size: 16, color: AppColors.warning),
+                    const SizedBox(width: 6),
+                    const Expanded(child: Text('یک نسخه آمادهٔ ارسال به Google Drive است', style: TextStyle(fontSize: 10.5))),
+                    TextButton(
+                      onPressed: _sendLatestToDrive,
+                      child: const Text('ارسال', style: TextStyle(fontSize: 11)),
                     ),
                   ]),
                 ),
-              );
-            },
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => showStartupPermissionsDialog(context, firstRun: false),
+                  icon: const Icon(Icons.verified_user_outlined, size: 16),
+                  label: const Text('فعال‌سازی اجازه‌های لازم برای خودکارسازی', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ]),
           ),
+          const SizedBox(height: 12),
+          // ---------- راهنمای گام‌به‌گام ----------
+          const GuideCard(guide: driveGuide),
+          const GuideCard(guide: hostGuide),
+          const SizedBox(height: 4),
           GlassCard(gradient: AppColors.primaryGradient, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [Icon(Icons.cloud_upload, color: Colors.white), SizedBox(width: 8), Text('وضعیت پشتیبان‌گیری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))]),
             const SizedBox(height: 10),
@@ -230,12 +330,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           ])),
           const SizedBox(height: 16),
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('مقصد پشتیبان‌گیری', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Text('ارسال فوری نسخه', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            RadioListTile<String>(value: 'حافظه گوشی', groupValue: _destination, title: const Text('حافظه گوشی', style: TextStyle(fontSize: 13)), onChanged: (v) => setState(() => _destination = v!), contentPadding: EdgeInsets.zero, dense: true),
-            RadioListTile<String>(value: 'Google Drive', groupValue: _destination, title: const Text('Google Drive', style: TextStyle(fontSize: 13)), subtitle: const Text('نیازمند اینترنت و مجوز OAuth', style: TextStyle(fontSize: 10)), onChanged: (v) => setState(() => _destination = v!), contentPadding: EdgeInsets.zero, dense: true),
-            RadioListTile<String>(value: 'سرور شخصی', groupValue: _destination, title: const Text('سرور شخصی (WebDAV/SFTP/S3)', style: TextStyle(fontSize: 13)), onChanged: (v) => setState(() => _destination = v!), contentPadding: EdgeInsets.zero, dense: true),
-            if (_destination == 'Google Drive') ...[
+            if (_destination == AutoBackup.destinationDrive) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -244,18 +341,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               ),
               const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                onPressed: () async {
-                  final list = await BackupService.listBackups();
-                  if (list.isEmpty) { if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true); return; }
-                  await Share.shareXFiles([XFile(list.first['path'] as String)], text: 'نسخه پشتیبان کار من — برای آپلود در Google Drive انتخاب کنید');
-                },
+                onPressed: _sendLatestToDrive,
                 icon: const Icon(Icons.cloud_upload_outlined),
                 label: const Text('ارسال آخرین نسخه به Google Drive'),
               )),
             ],
           ])),
           const SizedBox(height: 16),
-          if (_destination == 'سرور شخصی')
+          if (_destination == AutoBackup.destinationWebDav)
             GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Row(children: [Icon(Icons.dns, color: AppColors.primary, size: 18), SizedBox(width: 6), Text('اتصال WebDAV', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))]),
               const SizedBox(height: 10),
@@ -270,10 +363,28 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               TextField(controller: _davDir, decoration: const InputDecoration(labelText: 'مسیر ذخیره‌سازی')),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: OutlinedButton.icon(onPressed: _davBusy ? null : _testDav, icon: const Icon(Icons.wifi_tethering, size: 16), label: const Text('تست اتصال'))),
+                Expanded(child: OutlinedButton.icon(onPressed: _davBusy ? null : _saveDav, icon: const Icon(Icons.save_outlined, size: 16), label: const Text('ذخیرهٔ تنظیمات'))),
                 const SizedBox(width: 8),
-                Expanded(child: ElevatedButton.icon(onPressed: _davBusy ? null : _uploadDav, icon: const Icon(Icons.cloud_upload, size: 16), label: const Text('ارسال آخرین نسخه'))),
+                Expanded(child: OutlinedButton.icon(onPressed: _davBusy ? null : _testDav, icon: const Icon(Icons.wifi_tethering, size: 16), label: const Text('تست اتصال'))),
               ]),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(onPressed: _davBusy ? null : _uploadDav, icon: const Icon(Icons.cloud_upload, size: 16), label: const Text('ارسال آخرین نسخه')),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _autoOnHost,
+                activeColor: AppColors.success,
+                title: const Text('آپلود خودکار روزانه روی هاست', style: TextStyle(fontSize: 12)),
+                subtitle: const Text('هر روز نسخهٔ تازه خودکار ساخته و روی هاست آپلود می‌شود', style: TextStyle(fontSize: 10)),
+                onChanged: (v) async {
+                  await _saveDavPrefs(autoUpload: v);
+                  if (!mounted) return;
+                  setState(() => _autoOnHost = v);
+                  showAppSnack(context, v ? 'آپلود خودکار هاست روشن شد' : 'آپلود خودکار هاست خاموش شد');
+                },
+              ),
               if (_davStatus != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_davStatus!, style: const TextStyle(fontSize: 11))),
               const SizedBox(height: 8),
               Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _davBusy ? null : _listDav, icon: const Icon(Icons.refresh, size: 16), label: const Text('نمایش نسخه‌های روی سرور'))),
@@ -404,6 +515,35 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       setState(() {});
     } else {
       showAppSnack(context, 'خطا در بازیابی: ${r.error}', isError: true);
+    }
+  }
+
+  /// ذخیرهٔ تنظیمات اتصال (بدون تست)
+  Future<void> _saveDav() async {
+    await _saveDavPrefs();
+    if (!mounted) return;
+    showAppSnack(context, 'تنظیمات هاست ذخیره شد');
+  }
+
+  /// ارسال آخرین نسخهٔ ساخته‌شده به Google Drive (از طریق منوی اشتراک‌گذاری اندروید)
+  Future<void> _sendLatestToDrive() async {
+    final list = await BackupService.listBackups();
+    if (list.isEmpty) {
+      if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true);
+      return;
+    }
+    try {
+      await Share.shareXFiles(
+        [XFile(list.first['path'] as String)],
+        text: 'نسخه پشتیبان «کار من» — برای آپلود در Google Drive، اپ Drive را انتخاب کنید',
+      );
+      await AutoBackup.markDriveUploaded();
+      if (mounted) {
+        setState(() => _drivePending = false);
+        showAppSnack(context, 'فایل به اپ Drive فرستاده شد — در Drive گزینهٔ آپلود را تأیید کنید');
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'ارسال به Google Drive'), isError: true);
     }
   }
 

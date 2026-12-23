@@ -26,6 +26,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _go(int i) => setState(() => _index = i);
 
+  /// بکاپ روزانهٔ خودکار — هرگز کاربر را معطل یا با خطا مواجه نمی‌کند
+  void _autoBackup() {
+    // ignore: discarded_futures
+    AutoBackup.runIfDue().catchError((Object _) {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -33,7 +39,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // تصویر ابزارهایی که هنوز عکس ندارند: کمی بعد از بالا آمدن برنامه
     _startupTimer = Timer(const Duration(seconds: 6), () => StockImageService.retryPending());
     // بکاپ خودکار روزانه: اولین باز شدن برنامه در هر روز
-    Timer(const Duration(seconds: 12), () => AutoBackup.runIfDue());
+    Timer(const Duration(seconds: 12), _autoBackup);
     // هر بار اینترنت وصل شد، تلاش دوباره (بدون معطل کردن کاربر)
     try {
       _netSub = Connectivity().onConnectivityChanged.listen((results) {
@@ -47,7 +53,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // بازگشت به برنامه = فرصت مناسب برای بکاپ روزانه (اگر امروز گرفته نشده)
     if (state == AppLifecycleState.resumed) {
-      AutoBackup.runIfDue();
+      _autoBackup();
     }
   }
 

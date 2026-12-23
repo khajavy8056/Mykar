@@ -11,6 +11,7 @@ import '../../core/demo/demo_data.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/settings/startup_permissions.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
@@ -567,6 +568,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ],
       ),
     );
+    if (!mounted) return;
+    // اجازه‌های لازم همان اول پرسیده می‌شوند (اعلان + معافیت باتری)
+    try {
+      await showStartupPermissionsDialog(context, firstRun: true);
+    } catch (_) {}
     if (!mounted) return;
     widget.onFinished();
   }

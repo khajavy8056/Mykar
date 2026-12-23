@@ -115,16 +115,19 @@ void main() {
       }
     });
 
-    test('کانال صدا در کد اندروید و سوییچ‌های تنظیمات کامل است', () {
+    test('کانال صدا در کد اندروید کامل است و صدا همیشه پخش می‌شود', () {
       final native = read('android/app/src/main/kotlin/com/mykar/app/MainActivity.kt');
       expect(native.contains('SoundPool'), isTrue);
       expect(native.contains('"playSound"'), isTrue);
       expect(native.contains('"stopSounds"'), isTrue);
+      // در حالت بی‌صدا به‌جای قطع صدا، ویبره زده می‌شود
       expect(native.contains('RINGER_MODE'), isTrue);
+      expect(native.contains('vibrateFor'), isTrue);
 
       final sounds = read('lib/core/settings/app_sounds.dart');
+      // بخش تنظیمات صدا حذف شده است: هیچ کلید خاموش‌کردنی وجود ندارد
       for (final k in ['sound_enabled', 'sound_volume', 'sound_muted']) {
-        expect(sounds.contains(k), isTrue, reason: 'کلید $k در تنظیمات صدا نیست');
+        expect(sounds.contains(k), isFalse, reason: 'کلید $k نباید وجود داشته باشد');
       }
       final main = read('lib/main.dart');
       expect(main.contains('AppSounds.load()'), isTrue);
