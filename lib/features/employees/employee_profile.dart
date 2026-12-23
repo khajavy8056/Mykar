@@ -464,22 +464,33 @@ class _PaymentsSection extends StatelessWidget {
               final date = DateTime.tryParse((p['date'] as String?) ?? '');
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Row(children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(color: AppColors.success.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
-                    child: const Icon(Icons.south_west, size: 15, color: AppColors.success),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('واریز حقوق${period.isEmpty ? '' : ' — $period'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
-                      Text('${date == null ? '' : PersianUtils.formatDate(date)} • ${(p['method'] as String?) ?? 'واریز'}', style: TextStyle(fontSize: 10, color: muted)),
-                    ]),
-                  ),
-                  Text(PersianUtils.formatMoney(p['amount'] as int? ?? 0), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
-                ]),
+                child: ExpandableRow(
+                  hint: 'جزئیات این واریز',
+                  summary: Row(children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(color: AppColors.success.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.south_west, size: 15, color: AppColors.success),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('واریز حقوق${period.isEmpty ? '' : ' — $period'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text('${date == null ? '' : PersianUtils.formatDate(date)} • ${(p['method'] as String?) ?? 'واریز'}', style: TextStyle(fontSize: 10, color: muted)),
+                      ]),
+                    ),
+                    Text(PersianUtils.formatMoney(p['amount'] as int? ?? 0), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
+                  ]),
+                  details: [
+                    DetailLine(label: 'مبلغ', value: PersianUtils.formatMoneyToman(p['amount'] as int? ?? 0), icon: Icons.payments_outlined, color: AppColors.success),
+                    DetailLine(label: 'تاریخ', value: date == null ? '-' : PersianUtils.formatDate(date), icon: Icons.calendar_month),
+                    DetailLine(label: 'ساعت', value: (p['time'] ?? '-').toString(), icon: Icons.schedule),
+                    DetailLine(label: 'دوره', value: period.isEmpty ? 'نامشخص' : period, icon: Icons.event_repeat),
+                    DetailLine(label: 'روش پرداخت', value: (p['method'] ?? 'واریز').toString(), icon: Icons.credit_card),
+                    DetailLine(label: 'توضیح', value: ((p['description'] ?? p['note'] ?? '') as String).isEmpty ? '—' : (p['description'] ?? p['note']).toString(), icon: Icons.notes),
+                  ],
+                ),
               );
             }),
             if (data.payments.length > 12)
@@ -534,27 +545,37 @@ class _LedgerSection extends StatelessWidget {
                 final color = isPaid ? AppColors.success : (isNegative ? AppColors.danger : AppColors.primary);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(children: [
-                    Icon(isPaid ? Icons.south_west : (isNegative ? Icons.gavel : Icons.handyman), size: 14, color: color),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(r.description, style: const TextStyle(fontSize: 11)),
-                        Text(PersianUtils.formatDate(r.date), style: TextStyle(fontSize: 9.5, color: muted)),
-                      ]),
-                    ),
-                    Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Text(
-                        isPaid ? '- ${PersianUtils.formatMoney(r.paid)}' : (r.earned >= 0 ? '+ ${PersianUtils.formatMoney(r.earned)}' : '- ${PersianUtils.formatMoney(r.earned.abs())}'),
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+                  child: ExpandableRow(
+                    hint: 'جزئیات این رویداد',
+                    summary: Row(children: [
+                      Icon(isPaid ? Icons.south_west : (isNegative ? Icons.gavel : Icons.handyman), size: 14, color: color),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(r.description, style: const TextStyle(fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(PersianUtils.formatDate(r.date), style: TextStyle(fontSize: 9.5, color: muted)),
+                        ]),
                       ),
-                      Text('مانده ${PersianUtils.formatMoney(r.running)}', style: TextStyle(fontSize: 9, color: muted)),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Text(
+                          isPaid ? '- ${PersianUtils.formatMoney(r.paid)}' : (r.earned >= 0 ? '+ ${PersianUtils.formatMoney(r.earned)}' : '- ${PersianUtils.formatMoney(r.earned.abs())}'),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+                        ),
+                        Text('مانده ${PersianUtils.formatMoney(r.running)}', style: TextStyle(fontSize: 9, color: muted)),
+                      ]),
                     ]),
-                  ]),
+                    details: [
+                      DetailLine(label: 'شرح رویداد', value: r.description, icon: Icons.notes),
+                      DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(r.date), icon: Icons.calendar_month),
+                      DetailLine(label: 'دستمزد تحقق‌یافته', value: PersianUtils.formatMoneyToman(r.earned), icon: Icons.trending_up, color: r.earned < 0 ? AppColors.danger : AppColors.primary),
+                      DetailLine(label: 'پرداخت‌شده', value: PersianUtils.formatMoneyToman(r.paid), icon: Icons.south_west, color: AppColors.success),
+                      DetailLine(label: 'مانده حساب پس از رویداد', value: PersianUtils.formatMoneyToman(r.running), icon: Icons.account_balance_wallet),
+                    ],
+                  ),
                 );
               }),
             if (account.rows.length > 30)
-              Text('برای مشاهده کامل رویدادها از صفحه حقوق استفاده کنید', style: TextStyle(fontSize: 10, color: muted)),
+              Text('فقط ۳۰ رویداد آخر نمایش داده می‌شود؛ همهٔ آن‌ها در همین پروفایل ثبت شده‌اند', style: TextStyle(fontSize: 10, color: muted)),
           ],
         ),
       ),
