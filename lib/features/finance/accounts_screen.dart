@@ -16,8 +16,9 @@ class AccountsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(accountsProvider);
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       appBar: AppBar(title: const Text('حساب‌ها'), actions: [
+        const MoneyVisibilityButton(),
         IconButton(
           tooltip: 'پیامک بانکی',
           icon: const Icon(Icons.sms_outlined),
@@ -64,7 +65,7 @@ class AccountsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
-    );
+    ));
   }
 }
 

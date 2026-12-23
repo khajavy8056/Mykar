@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/backup/auto_backup.dart';
 import '../../core/media/stock_image_service.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../finance/finance_screen.dart';
@@ -40,6 +41,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _startupTimer = Timer(const Duration(seconds: 6), () => StockImageService.retryPending());
     // بکاپ خودکار روزانه: اولین باز شدن برنامه در هر روز
     Timer(const Duration(seconds: 12), _autoBackup);
+    // صداها را زود آماده می‌کنیم تا اولین رویداد هم صدا داشته باشد
+    Timer(const Duration(seconds: 2), () => AppSounds.warmUp());
+    Timer(const Duration(seconds: 6), () => AppSounds.warmUp());
     // هر بار اینترنت وصل شد، تلاش دوباره (بدون معطل کردن کاربر)
     try {
       _netSub = Connectivity().onConnectivityChanged.listen((results) {
@@ -54,6 +58,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // بازگشت به برنامه = فرصت مناسب برای بکاپ روزانه (اگر امروز گرفته نشده)
     if (state == AppLifecycleState.resumed) {
       _autoBackup();
+      // پس از بازگشت از پس‌زمینه، موتور صدا دوباره گرم می‌شود
+      AppSounds.warmUp();
     }
   }
 

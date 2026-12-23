@@ -150,10 +150,10 @@ class _SmsSyncScreenState extends State<SmsSyncScreen> {
     final muted = AppColors.textMuted(Theme.of(context).brightness);
     final enabledAccounts = _accounts.where((a) => ((a['sms_enabled'] as int?) ?? 0) == 1).toList();
     final pending = _recent.where((r) => r['status'] == 'نیازمند بررسی').toList();
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       appBar: AppBar(
         title: const Text('پیامک بانکی'),
-        actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh))],
+        actions: [const MoneyVisibilityButton(), IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh))],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -277,7 +277,7 @@ class _SmsSyncScreenState extends State<SmsSyncScreen> {
                 ..._recent.take(40).map(_smsTile),
               const SizedBox(height: 40),
             ]),
-    );
+    ));
   }
 
   Widget _smsTile(Map<String, dynamic> sms) {

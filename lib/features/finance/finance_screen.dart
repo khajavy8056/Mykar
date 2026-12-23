@@ -21,7 +21,7 @@ class FinanceScreen extends ConsumerWidget {
     final ie = ref.watch(incomeExpenseProvider);
     final balance = ref.watch(totalBalanceProvider);
 
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -155,7 +155,7 @@ class FinanceScreen extends ConsumerWidget {
         ),
         child: const Icon(Icons.add),
       ),
-    );
+    ));
   }
 
   void _open(BuildContext context, WidgetRef ref, String type) async {

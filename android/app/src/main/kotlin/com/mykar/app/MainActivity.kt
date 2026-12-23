@@ -14,6 +14,8 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
@@ -52,6 +54,11 @@ class MainActivity : FlutterFragmentActivity() {
     // صداهای اختصاصی برنامه (SoundPool: تأخیر کم، هم‌زمانی کنترل‌شده)
     private var soundPool: SoundPool? = null
     private val soundIds = HashMap<String, Int>()
+    // شناسه‌هایی که SoundPool واقعاً آمادهٔ پخش کرده است
+    private val loadedIds = HashSet<Int>()
+    // درخواست‌هایی که پیش از آماده‌شدن نمونه رسیده‌اند: sampleId → volume
+    private val pendingPlays = HashMap<Int, Float>()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var lastSoundAt = 0L
     private var lastSoundName = ""
 
@@ -70,10 +77,29 @@ class MainActivity : FlutterFragmentActivity() {
             "salary" to R.raw.snd_salary,
             "success" to R.raw.snd_success
         )
+        // وقتی نمونه آماده شد: اگر درخواستی در انتظار بود، همان لحظه پخش می‌شود
+        pool.setOnLoadCompleteListener { p, sampleId, status ->
+            if (status == 0) {
+                loadedIds.add(sampleId)
+                val queued = pendingPlays.remove(sampleId)
+                if (queued != null) {
+                    try {
+                        p.play(sampleId, queued, queued, 1, 0, 1f)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
         for ((name, res) in map) {
             soundIds[name] = pool.load(this, res, 1)
         }
         soundPool = pool
+    }
+
+    /** آماده‌سازی زودهنگام صداها تا اولین پخش در اجرای برنامه از دست نرود */
+    private fun warmUpSounds() {
+        try {
+            ensureSounds()
+        } catch (_: Exception) {}
     }
 
     /** جلوگیری از پخش پشت سر هم/هم‌زمان (حداقل ۲۵۰ms فاصله برای صدای تکراری) */
@@ -126,16 +152,34 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(true)
                 return
             }
-            ensureSounds()
+            warmUpSounds()
             val pool = soundPool ?: run { vibrateFor(name); result.success(false); return }
             val id = soundIds[name]
             if (id == null || id == 0) {
-                vibrateFor(name)
-                result.success(false)
+                // نمونه هنوز ثبت نشده: یک‌بار دیگر تلاش و اگر نشد، ویبره
+                warmUpSounds()
+                val retryId = soundIds[name]
+                if (retryId == null || retryId == 0) {
+                    vibrateFor(name)
+                    result.success(false)
+                    return
+                }
+                val volRetry = volume.coerceIn(0f, 1f)
+                if (loadedIds.contains(retryId)) {
+                    pool.play(retryId, volRetry, volRetry, 1, 0, 1f)
+                } else {
+                    pendingPlays[retryId] = volRetry
+                }
+                result.success(true)
                 return
             }
             val vol = volume.coerceIn(0f, 1f)
-            pool.play(id, vol, vol, 1, 0, 1f)
+            if (loadedIds.contains(id)) {
+                pool.play(id, vol, vol, 1, 0, 1f)
+            } else {
+                // نمونهٔ صدا هنوز آماده نشده — صدا بلافاصله پس از آماده‌شدن پخش می‌شود
+                pendingPlays[id] = vol
+            }
             result.success(true)
         } catch (e: Exception) {
             result.success(false)
@@ -168,8 +212,16 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // صداها از همان اول برنامه آماده می‌شوند (چند صد میلی‌ثانیه پس از باز شدن)
+        mainHandler.postDelayed({ warmUpSounds() }, 400)
+        mainHandler.postDelayed({ warmUpSounds() }, 2500)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        warmUpSounds()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "ping" -> result.success("pong")
@@ -268,6 +320,15 @@ class MainActivity : FlutterFragmentActivity() {
                     val name = call.argument<String>("name") ?: "success"
                     val volume = (call.argument<Double>("volume") ?: 1.0).toFloat()
                     playSound(name, volume, result)
+                }
+
+                "warmUpSounds" -> {
+                    try {
+                        warmUpSounds()
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 }
 
                 "openUrl" -> {

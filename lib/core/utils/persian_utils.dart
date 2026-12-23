@@ -71,6 +71,13 @@ class PersianUtils {
     return toFa('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}');
   }
 
+  /// ساعت و دقیقهٔ انتخابی کاربر (TimeOfDay) با ارقام فارسی — مثل «۱۴:۳۲»
+  static String formatClock(TimeOfDay time) =>
+      toFa('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}');
+
+  /// ساعت و دقیقه از رشتهٔ ذخیره‌شده (``HH:mm`` یا ISO) — بدون ثانیه
+  static String clockText(String? raw) => timeText(raw);
+
   static String todayJalali() => formatDate(DateTime.now());
 
   static DateTime parseJalali(String input) {

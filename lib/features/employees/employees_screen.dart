@@ -11,7 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
 import '../attendance/attendance_screen.dart';
-import '../attendance/salary_screen.dart';
+import 'salary_payment_sheet.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'employee_profile.dart';
@@ -28,8 +28,8 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   @override
   Widget build(BuildContext context) {
     final employees = ref.watch(employeesProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('کارکنان')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('کارکنان'), actions: const [MoneyVisibilityButton()]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -75,7 +75,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
         )),
       ]),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _openForm(context), icon: const Icon(Icons.person_add), label: const Text('کارمند جدید')),
-    );
+    ));
   }
 
   Future<void> _openForm(BuildContext context) async {
@@ -337,8 +337,9 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
         if (!snap.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
         if (snap.data!.isEmpty) return const Scaffold(body: Center(child: Text('کارمند یافت نشد')));
         final e = snap.data!.first;
-        return Scaffold(
+        return MoneyScope(child: Scaffold(
           appBar: AppBar(title: Text('${e['first_name']} ${e['last_name']}'), actions: [
+            const MoneyVisibilityButton(),
             IconButton(icon: const Icon(Icons.edit), onPressed: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeFormScreen(existing: e)));
               setState(() {});
@@ -471,7 +472,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             const SizedBox(height: 16),
             EmployeeWorkAndFinance(employeeId: widget.employeeId),
           ]),
-        );
+        ));
       },
     );
   }

@@ -65,9 +65,9 @@ void main() {
     });
 
     test('پرداخت حقوق: مانده، پیامد پرداخت و تخصیص پروژه توضیح داده شده', () {
-      final src = read('lib/features/attendance/salary_screen.dart');
+      final src = read('lib/features/employees/salary_payment_sheet.dart');
       expect(src.contains('مانده فعلی'), isTrue);
-      expect(src.contains('هزینه جدید ایجاد نمی‌کند'), isTrue);
+      expect(src.contains('هزینهٔ جدید ایجاد نمی‌کند') || src.contains('هزینه جدید ایجاد نمی‌کند'), isTrue);
       expect(src.contains('تخصیص این پرداخت به پروژه'), isTrue);
       expect(src.contains('helperText'), isTrue);
     });
@@ -97,7 +97,7 @@ void main() {
     test('صدای هر رویداد فقط بعد از موفقیت واقعی پخش می‌شود', () {
       final attendance = read('lib/features/attendance/attendance_screen.dart');
       final transaction = read('lib/features/finance/transaction_form_screen.dart');
-      final salary = read('lib/features/attendance/salary_screen.dart');
+      final salary = read('lib/features/employees/salary_payment_sheet.dart');
 
       // صدا بعد از insert/update و پیش از snack موفقیت
       expect(attendance.indexOf('AppSounds.play(AppSound.checkin)'), greaterThan(attendance.indexOf("insert('attendance'")));

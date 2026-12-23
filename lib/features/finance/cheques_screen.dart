@@ -34,11 +34,11 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(chequesProvider);
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       appBar: AppBar(
         title: const Text('چک‌ها'),
         bottom: TabBar(controller: _tab, tabs: const [Tab(text: 'دریافتی'), Tab(text: 'صادره')]),
-        actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _refresh)],
+        actions: [const MoneyVisibilityButton(), IconButton(icon: const Icon(Icons.refresh), onPressed: _refresh)],
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -57,7 +57,7 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> with SingleTicker
         icon: const Icon(Icons.add),
         label: const Text('چک جدید'),
       ),
-    );
+    ));
   }
 }
 

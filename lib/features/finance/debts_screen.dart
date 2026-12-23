@@ -20,8 +20,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('مطالبات و بدهی‌ها')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('مطالبات و بدهی‌ها'), actions: const [MoneyVisibilityButton()]),
       body: FutureBuilder<AccountingEngine>(
         future: _load(),
         builder: (c, snap) {
@@ -125,6 +125,6 @@ class _DebtsScreenState extends State<DebtsScreen> {
           ]);
         },
       ),
-    );
+    ));
   }
 }

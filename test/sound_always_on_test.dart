@@ -51,6 +51,52 @@ void main() {
     });
   });
 
+  group('صدا در اجرای سرد هم از دست نمی‌رود', () {
+    test('warmUp متد بومی warmUpSounds را صدا می‌زند', () async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(AppSounds.channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      await AppSounds.load();
+      expect(calls.single.method, 'warmUpSounds');
+    });
+
+    test('اگر پخش اول ناموفق باشد یک‌بار دیگر تلاش می‌شود', () async {
+      var attempts = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(AppSounds.channel, (call) async {
+        if (call.method == 'playSound') {
+          attempts++;
+          return attempts > 1;
+        }
+        return true;
+      });
+      final ok = await AppSounds.play(AppSound.checkin);
+      expect(ok, isTrue);
+      expect(attempts, greaterThanOrEqualTo(2));
+    });
+
+    test('کد بومی نمونه‌های نیمه‌آماده را در صف می‌گذارد و بعد پخش می‌کند', () {
+      final k = File('android/app/src/main/kotlin/com/mykar/app/MainActivity.kt').readAsStringSync();
+      expect(k.contains('setOnLoadCompleteListener'), isTrue);
+      expect(k.contains('pendingPlays'), isTrue);
+      expect(k.contains('loadedIds'), isTrue);
+      expect(k.contains('"warmUpSounds"'), isTrue);
+      expect(k.contains('warmUpSounds()'), isTrue);
+      expect(k.contains('postDelayed'), isTrue);
+    });
+
+    test('برنامه در شروع، صداها را بارگذاری/گرم می‌کند', () {
+      final main = File('lib/main.dart').readAsStringSync();
+      expect(main.contains('AppSounds.load()'), isTrue);
+      final shell = File('lib/features/shell/main_shell.dart').readAsStringSync();
+      expect(shell.contains('AppSounds.warmUp()'), isTrue);
+      expect(shell.contains('AppLifecycleState.resumed'), isTrue);
+    });
+  });
+
   group('بخش صدا از تنظیمات حذف شده است', () {
     test('هیچ کلاس تنظیمات صدایی با گزینهٔ خاموش‌کردن باقی نمانده', () {
       final src = File('lib/core/settings/app_sounds.dart').readAsStringSync();

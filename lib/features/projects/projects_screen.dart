@@ -8,6 +8,7 @@ import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_sounds.dart';
+import '../../core/accounting/wage_rules.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/clock_service.dart';
@@ -16,6 +17,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
 import '../attendance/attendance_screen.dart';
 import '../finance/transactions_screen.dart';
+import '../../core/settings/money_visibility.dart';
 
 class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
@@ -30,10 +32,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       body: Column(
         children: [
-          const GradientHeader(title: 'پروژه‌ها', subtitle: 'مدیریت کامل پرونده هر پروژه'),
+          const GradientHeader(title: 'پروژه‌ها', subtitle: 'مدیریت کامل پرونده هر پروژه', trailing: MoneyVisibilityButton(color: Colors.white)),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
@@ -168,7 +170,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _openForm(context), icon: const Icon(Icons.add), label: const Text('پروژه جدید')),
-    );
+    ));
   }
 
   void _openDetail(BuildContext context, Map<String, dynamic> p) {
@@ -404,8 +406,9 @@ class ProjectDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(projectDetailProvider(projectId));
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       appBar: AppBar(title: const Text('جزئیات پروژه'), actions: [
+        const MoneyVisibilityButton(),
         IconButton(icon: const Icon(Icons.edit), onPressed: () async {
           final p = await ref.read(projectDetailProvider(projectId).future);
           if (p != null && context.mounted) {
@@ -471,7 +474,7 @@ class ProjectDetailScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
-    );
+    ));
   }
 }
 
@@ -906,8 +909,13 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
                         _toast(context, 'مبلغ دستمزد را درست وارد کنید');
                         return;
                       }
-                      final from = PersianUtils.parseJalali(effective.text);
-                      final iso = from.toIso8601String().substring(0, 10);
+                      final requested = PersianUtils.parseJalali(effective.text);
+                      // نرخ جدید فقط از امروز/آینده معتبر است؛ گذشته بازمحاسبه نمی‌شود
+                      final from = WageRules.effectiveFrom(requested);
+                      final iso = WageRules.dayKey(from);
+                      if (WageRules.wasClamped(requested) && context.mounted) {
+                        _toast(context, WageRules.clampMessage);
+                      }
                       final now = DateTime.now().toIso8601String();
                       for (final id in selected) {
                         final contractId = 'ctr-${DateTime.now().microsecondsSinceEpoch}-$id';
@@ -1009,8 +1017,12 @@ Future<void> _openContract(BuildContext context, String projectId, Map<String, d
                   _toast(context, 'مبلغ را درست وارد کنید');
                   return;
                 }
-                final from = PersianUtils.parseJalali(effective.text);
-                final iso = from.toIso8601String().substring(0, 10);
+                final requested = PersianUtils.parseJalali(effective.text);
+                final from = WageRules.effectiveFrom(requested);
+                final iso = WageRules.dayKey(from);
+                if (WageRules.wasClamped(requested) && context.mounted) {
+                  _toast(context, WageRules.clampMessage);
+                }
                 await AppDatabase.insert('project_contracts', {
                   'id': 'ctr-${DateTime.now().microsecondsSinceEpoch}-$id',
                   'employee_id': id,
