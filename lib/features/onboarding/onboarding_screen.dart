@@ -91,7 +91,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             const SizedBox(height: 22),
-            const Text('کار و کاسبی من', textAlign: TextAlign.center,
+            const Text('کار من', textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             const Text('پروژه، نیرو، ابزار، پیامک بانکی و حساب‌وکتاب — همه در یک برنامه',

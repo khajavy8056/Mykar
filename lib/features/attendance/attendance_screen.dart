@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../../core/providers.dart';
@@ -479,6 +480,8 @@ class CheckInScreen extends ConsumerStatefulWidget {
 class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   String? _employeeId;
   String? _projectId;
+  Set<String> _memberIds = {};
+  bool _showAll = false;
   /// کارکنانی که در همین تاریخ برای همین پروژه ثبت شده‌اند — دیگر در فهرست نمی‌آیند
   Set<String> _registered = {};
   TimeOfDay _in = TimeOfDay.fromDateTime(ClockService.now());
@@ -513,6 +516,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     _employeeId ??= widget.presetEmployeeId;
     _projectId ??= widget.presetProjectId;
     if (_projectId != null) _loadRegistered();
+    if (_projectId != null) _loadMembers();
   }
 
   @override
@@ -552,6 +556,116 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   String get _dateIso =>
       '${_date.year.toString().padLeft(4, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
 
+  /// نیروهای عضو همین پروژه (قرارداد، تخصیص یا کارکرد ثبت‌شده)
+  Future<void> _loadMembers() async {
+    if (_projectId == null) {
+      if (mounted) setState(() => _memberIds = {});
+      return;
+    }
+    final ids = <String>{};
+    try {
+      for (final r in await AppDatabase.query('project_contracts', where: 'project_id = ?', whereArgs: [_projectId])) {
+        final id = r['employee_id'] as String?;
+        if (id != null && id.isNotEmpty) ids.add(id);
+      }
+      for (final r in await AppDatabase.query('project_assignments', where: 'project_id = ?', whereArgs: [_projectId])) {
+        final id = r['employee_id'] as String?;
+        if (id != null && id.isNotEmpty) ids.add(id);
+      }
+      for (final r in await AppDatabase.query('attendance', where: 'project_id = ?', whereArgs: [_projectId])) {
+        final id = r['employee_id'] as String?;
+        if (id != null && id.isNotEmpty) ids.add(id);
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _memberIds = ids);
+  }
+
+  /// افزودن سریع نیروی غیرعضو به همین پروژه (با تعیین دستمزد)
+  Future<void> _confirmAddMember(String employeeId, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('این نیرو عضو این پروژه نیست', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        content: Text('«$name» هنوز به پروژه انتخاب‌شده اضافه نشده است. آیا می‌خواهید او را به این پروژه اضافه کنید؟',
+            style: const TextStyle(fontSize: 12)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف', style: TextStyle(fontSize: 12))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('بله، اضافه کن', style: TextStyle(fontSize: 12))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    var type = 'روزمزد';
+    final rate = TextEditingController(text: '1500000');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
+        title: Text('قرارداد $name در این پروژه', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: type,
+            decoration: const InputDecoration(labelText: 'نوع دستمزد', isDense: true),
+            items: const [
+              DropdownMenuItem(value: 'روزمزد', child: Text('روزمزد', style: TextStyle(fontSize: 12))),
+              DropdownMenuItem(value: 'ساعتی', child: Text('ساعتی', style: TextStyle(fontSize: 12))),
+            ],
+            onChanged: (v) => setD(() => type = v ?? 'روزمزد'),
+          ),
+          const SizedBox(height: 8),
+          TextField(controller: rate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)', isDense: true)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف', style: TextStyle(fontSize: 12))),
+          FilledButton(
+            onPressed: () async {
+              final amount = int.tryParse(PersianUtils.toEnDigits(rate.text).replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+              if (amount <= 0) return;
+              final iso = DateTime.now().toIso8601String().substring(0, 10);
+              await AppDatabase.insert('project_contracts', {
+                'id': 'ctr-${DateTime.now().microsecondsSinceEpoch}-$employeeId',
+                'employee_id': employeeId,
+                'project_id': _projectId,
+                'wage_type': type,
+                'rate': amount,
+                'daily_hours': 8,
+                'overtime_rate': 0,
+                'effective_from': iso,
+                'status': 'فعال',
+                'note': 'افزودن هنگام ثبت حضور',
+                'created_at': DateTime.now().toIso8601String(),
+              });
+              await AppDatabase.insert('project_assignments', {
+                'id': 'pa-${DateTime.now().microsecondsSinceEpoch}-$employeeId',
+                'employee_id': employeeId,
+                'project_id': _projectId,
+                'role': null,
+                'start_date': iso,
+                'end_date': null,
+                'custom_rate': amount,
+                'description': 'افزودن هنگام ثبت حضور',
+                'created_at': DateTime.now().toIso8601String(),
+              });
+              await ActivityLog.add(
+                entityType: 'project',
+                entityId: _projectId,
+                projectId: _projectId,
+                employeeId: employeeId,
+                action: 'افزودن نیرو هنگام ثبت حضور',
+                after: '$type — ${PersianUtils.formatMoneyToman(amount)} از $iso',
+              );
+              if (c.mounted) Navigator.pop(c, true);
+            },
+            child: const Text('ثبت قرارداد', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      )),
+    );
+    if (saved == true) {
+      await _loadMembers();
+      if (mounted) setState(() => _employeeId = employeeId);
+    }
+  }
+
   Future<void> _loadRegistered() async {
     if (_projectId == null) {
       if (mounted) setState(() => _registered = {});
@@ -588,10 +702,40 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           ]),
         ),
         const SizedBox(height: 14),
+        const SizedBox(height: 12),
+        projects.when(
+          data: (list) => DropdownButtonFormField<String>(
+            value: _projectId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: '۱) پروژه محل فعالیت *',
+              prefixIcon: Icon(Icons.apartment),
+              helperText: 'اول پروژه را انتخاب کنید؛ سپس فقط نیروهای همان پروژه نمایش داده می‌شوند',
+            ),
+            items: list.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+            onChanged: (v) {
+              setState(() {
+                _projectId = v;
+                _employeeId = null;
+                _showAll = false;
+              });
+              _loadRegistered();
+              _loadMembers();
+            },
+          ),
+          loading: () => const LinearProgressIndicator(),
+          error: (e, _) => Text('خطا در بارگذاری پروژه‌ها: $e'),
+        ),
+        const SizedBox(height: 12),
         employees.when(
           data: (list) {
-            final available = list
-                .where((e) => e['status'] != 'غیرفعال' && (!_registered.contains(e['id']) || e['id'] == _employeeId))
+            final active = list.where((e) => e['status'] != 'غیرفعال').toList();
+            // ترتیب درست: فقط نیروهای همین پروژه (با گزینهٔ نمایش همه)
+            final inProject = active.where((e) => _memberIds.contains(e['id'])).toList();
+            final notInProject = active.where((e) => !_memberIds.contains(e['id'])).toList();
+            final scoped = _projectId == null || _showAll ? active : inProject;
+            final available = scoped
+                .where((e) => !_registered.contains(e['id']) || e['id'] == _employeeId)
                 .toList();
             final othersCount = _registered.where((id) => id != _employeeId).length;
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -609,8 +753,27 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                       value: e['id'] as String,
                       child: Text('${e['first_name']} ${e['last_name']} — ${e['wage_type']}'),
                     )).toList(),
-                onChanged: (v) => setState(() => _employeeId = v),
+                onChanged: (v) async {
+                  if (v == null) return;
+                  if (_projectId != null && !_memberIds.contains(v)) {
+                    final emp = list.firstWhere((e) => e['id'] == v, orElse: () => {});
+                    final name = '${emp['first_name'] ?? ''} ${emp['last_name'] ?? ''}';
+                    await _confirmAddMember(v, name.trim());
+                    return;
+                  }
+                  setState(() => _employeeId = v);
+                },
               ),
+              if (_projectId != null && notInProject.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _showAll = !_showAll),
+                    icon: Icon(_showAll ? Icons.filter_alt_off : Icons.filter_alt, size: 14),
+                    label: Text(_showAll ? 'فقط نیروهای این پروژه' : 'نمایش همهٔ کارکنان (${PersianUtils.toFaNum(notInProject.length)} نفر دیگر)',
+                        style: const TextStyle(fontSize: 10.5)),
+                  ),
+                ),
               if (available.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -627,28 +790,6 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           },
           loading: () => const LinearProgressIndicator(),
           error: (e, _) => Text('خطا در بارگذاری کارکنان: $e'),
-        ),
-        const SizedBox(height: 12),
-        projects.when(
-          data: (list) => DropdownButtonFormField<String>(
-            value: _projectId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'پروژه محل فعالیت *',
-              prefixIcon: Icon(Icons.apartment),
-              helperText: 'دستمزد این کارکرد به هزینه نیروی انسانی همین پروژه اضافه می‌شود',
-            ),
-            items: list.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
-            onChanged: (v) {
-              setState(() {
-                _projectId = v;
-                _employeeId = null;
-              });
-              _loadRegistered();
-            },
-          ),
-          loading: () => const LinearProgressIndicator(),
-          error: (e, _) => Text('خطا در بارگذاری پروژه‌ها: $e'),
         ),
         const SizedBox(height: 12),
         // ---------- تاریخ کارکرد ----------

@@ -18,14 +18,14 @@ class AppTheme {
 
   static InputDecorationTheme _inputTheme(bool dark) => InputDecorationTheme(
         filled: true,
-        fillColor: dark ? AppColors.cardDark : Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: dark ? Colors.white12 : Colors.grey.shade200)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: dark ? Colors.white12 : Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.secondary, width: 1.6)),
+        fillColor: dark ? AppColors.surfaceMuted(Brightness.dark) : AppColors.surfaceSoft(Brightness.light),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppColors.borderSoft(dark ? Brightness.dark : Brightness.light))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppColors.borderSoft(dark ? Brightness.dark : Brightness.light))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.primaryLight, width: 1.6)),
         errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppColors.danger)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        labelStyle: TextStyle(fontFamily: fontFamily, fontSize: 12, color: dark ? Colors.white70 : Colors.grey.shade700),
-        hintStyle: TextStyle(fontFamily: fontFamily, fontSize: 12, color: dark ? Colors.white38 : Colors.grey.shade400),
+        labelStyle: TextStyle(fontFamily: fontFamily, fontSize: 12, color: dark ? Colors.white70 : const Color(0xFF334155)),
+        hintStyle: TextStyle(fontFamily: fontFamily, fontSize: 12, color: dark ? Colors.white38 : const Color(0xFF94A3B8)),
       );
 
   static ThemeData get light => ThemeData(
@@ -41,7 +41,7 @@ class AppTheme {
           surface: AppColors.bgLight,
         ),
         scaffoldBackgroundColor: AppColors.bgLight,
-        textTheme: _textTheme(const Color(0xFF1F2937), const Color(0xFF111827)),
+        textTheme: _textTheme(const Color(0xFF1E293B), const Color(0xFF0F172A)),
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -83,13 +83,13 @@ class AppTheme {
           ),
         ),
         chipTheme: ChipThemeData(
-          backgroundColor: Colors.white,
-          selectedColor: AppColors.primary.withOpacity(0.12),
-          labelStyle: const TextStyle(fontFamily: fontFamily, fontSize: 12),
-          side: BorderSide(color: Colors.grey.shade200),
+          backgroundColor: AppColors.surfaceMuted(Brightness.light),
+          selectedColor: AppColors.primary.withOpacity(0.14),
+          labelStyle: const TextStyle(fontFamily: fontFamily, fontSize: 12, color: Color(0xFF1E293B)),
+          side: BorderSide(color: AppColors.borderSoft(Brightness.light)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),
-        dividerTheme: const DividerThemeData(thickness: 0.6, space: 1),
+        dividerTheme: DividerThemeData(thickness: 0.6, space: 1, color: AppColors.borderSoft(Brightness.light)),
         floatingActionButtonTheme: const FloatingActionButtonThemeData(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
@@ -101,7 +101,7 @@ class AppTheme {
         ),
         dialogTheme: DialogTheme(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
         bottomSheetTheme: const BottomSheetThemeData(
-          backgroundColor: Colors.white,
+          backgroundColor: Color(0xFFFBFCFE),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
         ),
         progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.secondary),
@@ -114,14 +114,14 @@ class AppTheme {
         colorScheme: ColorScheme.fromSeed(
           seedColor: AppColors.primary,
           brightness: Brightness.dark,
-          primary: AppColors.secondary,
+          primary: AppColors.primaryLight,
           secondary: AppColors.secondary,
           tertiary: AppColors.accent,
           error: AppColors.danger,
           surface: AppColors.bgDark,
         ),
         scaffoldBackgroundColor: AppColors.bgDark,
-        textTheme: _textTheme(const Color(0xFFE2E8F0), Colors.white),
+        textTheme: _textTheme(const Color(0xFFCBD8EA), const Color(0xFFF8FAFC)),
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.transparent,
           elevation: 0,

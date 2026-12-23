@@ -111,7 +111,8 @@ class Decor {
   ];
 
   // ---------------------------------------------------------------------------
-  // پس‌زمینه‌های پروژه/کارمند — ۶ تصویر تولیدشده
+  // پس‌زمینه‌های پروژه/کارمند — ۸ تصویر اختصاصی نیروگاه/پنل خورشیدی
+  // (به‌صورت تصادفی به پروژه‌ها و پروفایل‌ها داده می‌شوند)
   // ---------------------------------------------------------------------------
   static const List<String> backdrops = [
     'assets/backdrops/bd1.jpg',
@@ -120,6 +121,8 @@ class Decor {
     'assets/backdrops/bd4.jpg',
     'assets/backdrops/bd5.jpg',
     'assets/backdrops/bd6.jpg',
+    'assets/backdrops/bd7.jpg',
+    'assets/backdrops/bd8.jpg',
   ];
 
   // ---------------------------------------------------------------------------
@@ -417,14 +420,22 @@ class EntityThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final path = (photoKey ?? '').startsWith('file:')
-        ? photoKey!.substring(5)
-        : ((photoKey ?? '').startsWith('/') ? photoKey : null);
+    final key = photoKey ?? '';
+    final path = key.startsWith('file:')
+        ? key.substring(5)
+        : (key.startsWith('/') ? key : null);
+    // تصاویر باندل‌شده (دمو/پیش‌فرض) — با پیشوند asset: یا مسیر assets/
+    final asset = key.startsWith('asset:')
+        ? key.substring(6)
+        : (key.startsWith('assets/') ? key : null);
     final net = PhotoServiceKey.isNetwork(photoKey) ? photoKey : null;
     Widget fallback = Icon(icon, color: Colors.white, size: size * 0.5);
     Widget? image;
     if (path != null) {
       image = Image.file(File(path), fit: BoxFit.cover, width: size, height: size,
+          errorBuilder: (c, e, s) => fallback);
+    } else if (asset != null) {
+      image = Image.asset(asset, fit: BoxFit.cover, width: size, height: size,
           errorBuilder: (c, e, s) => fallback);
     } else if (net != null) {
       image = Image.network(net, fit: BoxFit.cover, width: size, height: size,

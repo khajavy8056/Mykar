@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/backup/auto_backup.dart';
 import '../../core/media/stock_image_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -18,7 +19,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
   StreamSubscription<List<ConnectivityResult>>? _netSub;
   Timer? _startupTimer;
@@ -28,8 +29,11 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // تصویر ابزارهایی که هنوز عکس ندارند: کمی بعد از بالا آمدن برنامه
     _startupTimer = Timer(const Duration(seconds: 6), () => StockImageService.retryPending());
+    // بکاپ خودکار روزانه: اولین باز شدن برنامه در هر روز
+    Timer(const Duration(seconds: 12), () => AutoBackup.runIfDue());
     // هر بار اینترنت وصل شد، تلاش دوباره (بدون معطل کردن کاربر)
     try {
       _netSub = Connectivity().onConnectivityChanged.listen((results) {
@@ -40,7 +44,16 @@ class _MainShellState extends State<MainShell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // بازگشت به برنامه = فرصت مناسب برای بکاپ روزانه (اگر امروز گرفته نشده)
+    if (state == AppLifecycleState.resumed) {
+      AutoBackup.runIfDue();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _netSub?.cancel();
     _startupTimer?.cancel();
     super.dispose();

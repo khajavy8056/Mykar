@@ -7,11 +7,13 @@ import '../../core/providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/clock_service.dart';
 import '../../core/utils/greeting.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
+import '../finance/transaction_form_screen.dart';
 import '../attendance/attendance_screen.dart';
 import '../../core/database/app_database.dart';
 import '../../core/utils/attendance_time.dart';
@@ -28,7 +30,6 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(dashboardStatsProvider);
-    final balance = ref.watch(totalBalanceProvider);
 
     return Scaffold(
       body: RefreshIndicator(
@@ -40,10 +41,10 @@ class DashboardScreen extends ConsumerWidget {
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            // هدر گرادیانی با موجودی کل
+            // هدر گرادیانی — با احترام کامل به نوار وضعیت گوشی
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+              padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 20),
               decoration: const BoxDecoration(gradient: AppColors.headerGradient, borderRadius: BorderRadius.vertical(bottom: Radius.circular(28))),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -51,6 +52,7 @@ class DashboardScreen extends ConsumerWidget {
                   Row(
                     children: [
                       const Expanded(child: _GreetingHeader()),
+                      const MoneyVisibilityButton(color: Colors.white, size: 19),
                       IconButton(
                         tooltip: 'اعلان‌ها',
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationCenterScreen())),
@@ -60,54 +62,52 @@ class DashboardScreen extends ConsumerWidget {
                       const _OwnerAvatar(),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.14), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withOpacity(0.2))),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('مجموع موجودی حساب‌ها', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                              const SizedBox(height: 6),
-                              balance.when(
-                                data: (v) => Text(PersianUtils.formatMoneyToman(v), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                                loading: () => const Text('...', style: TextStyle(color: Colors.white)),
-                                error: (_, __) => const Text('خطا', style: TextStyle(color: Colors.white)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.account_balance_wallet, color: Colors.white, size: 28)),
-                      ],
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(
+                      child: _QuickActionButton(
+                        label: 'ثبت دریافتی',
+                        icon: Icons.south_west,
+                        color: const Color(0xFF2563EB),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionFormScreen(type: 'دریافت'))),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _QuickActionButton(
+                        label: 'ثبت مخارج',
+                        icon: Icons.north_east,
+                        color: const Color(0xFFDC2626),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionFormScreen(type: 'پرداخت'))),
+                      ),
+                    ),
+                  ]),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            // درآمد / هزینه
-            stats.when(
-              data: (s) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(child: StatCard(title: 'درآمد شناسایی‌شده', value: PersianUtils.formatMoney(s['income'] as int), subtitle: 'تومان', icon: Icons.arrow_upward, color: AppColors.success, onTap: () => onNavigate(2))),
-                    const SizedBox(width: 12),
-                    Expanded(child: StatCard(title: 'هزینه تحقق‌یافته', value: PersianUtils.formatMoney(s['expense'] as int), subtitle: 'تومان', icon: Icons.arrow_downward, color: AppColors.danger, onTap: () => onNavigate(2))),
-                  ],
-                ),
-              ),
-              loading: () => const SizedBox(height: 100, child: Center(child: CircularProgressIndicator())),
-              error: (_, __) => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
               child: _LiveAttendanceCard(),
+            ),
+            const SizedBox(height: 12),
+            stats.when(
+              data: (s) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: GlassCard(
+                  onTap: () => onNavigate(2),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(children: [
+                    Expanded(child: _MiniFinanceItem(title: 'درآمد شناسایی‌شده', amount: s['income'] as int, icon: Icons.arrow_upward, color: AppColors.success)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _MiniFinanceItem(title: 'هزینه تحقق‌یافته', amount: s['expense'] as int, icon: Icons.arrow_downward, color: AppColors.danger)),
+                    const SizedBox(width: 4),
+                    const MoneyVisibilityButton(size: 18),
+                  ]),
+                ),
+              ),
+              loading: () => const SizedBox(height: 60, child: Center(child: CircularProgressIndicator())),
+              error: (_, __) => const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),
             stats.when(
@@ -694,5 +694,63 @@ class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
               style: TextStyle(fontSize: 9.5, color: muted)),
       ]),
     );
+  }
+}
+
+/// دکمهٔ میان‌بر مالی صفحهٔ اصلی — همان فرم دریافت/پرداخت بخش مالی
+class _QuickActionButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  const _QuickActionButton({required this.label, required this.icon, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withOpacity(0.16),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withOpacity(0.28)),
+            gradient: LinearGradient(colors: [color.withOpacity(0.95), color.withOpacity(0.75)], begin: Alignment.topRight, end: Alignment.bottomLeft),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// خلاصهٔ کوچک درآمد/هزینه با آیکون چشم (مبلغ در صورت مخفی بودن ستاره می‌شود)
+class _MiniFinanceItem extends ConsumerWidget {
+  final String title;
+  final int amount;
+  final IconData icon;
+  final Color color;
+  const _MiniFinanceItem({required this.title, required this.amount, required this.icon, required this.color});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Row(children: [
+      Icon(icon, size: 16, color: color),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+          const SizedBox(height: 2),
+          MoneyText(amount, withToman: true, compact: true, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+        ]),
+      ),
+    ]);
   }
 }

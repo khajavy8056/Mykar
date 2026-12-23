@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 5;
+  static const int dbVersion = 6;
   static Database? _db;
 
   /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
@@ -462,6 +462,40 @@ class AppDatabase {
       )
     ''');
 
+    // قرارداد هر نیرو در هر پروژه — تغییر نرخ، تاریخچه‌ای و بی‌اثر بر گذشته
+    batch.execute('''
+      CREATE TABLE project_contracts (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        wage_type TEXT NOT NULL DEFAULT 'روزمزد',
+        rate INTEGER NOT NULL DEFAULT 0,
+        daily_hours INTEGER NOT NULL DEFAULT 8,
+        overtime_rate INTEGER NOT NULL DEFAULT 0,
+        effective_from TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'فعال',
+        note TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    // تاریخچهٔ رویدادها — تغییر دستمزد، اضافه شدن نیرو، حضور، پرداخت و ...
+    batch.execute('''
+      CREATE TABLE activity_log (
+        id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT,
+        project_id TEXT,
+        employee_id TEXT,
+        action TEXT NOT NULL,
+        before_value TEXT,
+        after_value TEXT,
+        note TEXT,
+        actor TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
     // ایندکس‌ها
     batch.execute('CREATE INDEX idx_tx_date ON transactions(date)');
     batch.execute('CREATE INDEX idx_tx_type ON transactions(type)');
@@ -472,6 +506,8 @@ class AppDatabase {
     batch.execute('CREATE INDEX idx_cheque_due ON cheques(due_date)');
     batch.execute('CREATE INDEX idx_notif_dedupe ON notifications(dedupe_key)');
     batch.execute('CREATE INDEX idx_notif_read ON notifications(is_read)');
+    batch.execute('CREATE INDEX idx_contract_lookup ON project_contracts(employee_id, project_id, effective_from)');
+    batch.execute('CREATE INDEX idx_activity_entity ON activity_log(entity_type, entity_id)');
 
     await batch.commit(noResult: true);
 
@@ -513,7 +549,7 @@ class AppDatabase {
       )''');
     await db.execute('CREATE INDEX idx_adj_emp ON employee_adjustments(employee_id)');
 
-    await db.insert('settings', {'key': 'app_name', 'value': 'کار و کاسبی من'});
+    await db.insert('settings', {'key': 'app_name', 'value': 'کار من'});
     await db.insert('settings', {'key': 'theme_mode', 'value': 'system'});
     await db.insert('settings', {'key': 'currency', 'value': 'تومان'});
     await db.insert('settings', {'key': 'work_hours', 'value': '8'});
@@ -526,6 +562,37 @@ class AppDatabase {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 6) {
+      // قرارداد پروژه‌محور + تاریخچهٔ رویدادها (فقط افزایشی — هیچ داده‌ای حذف نمی‌شود)
+      await db.execute('''CREATE TABLE IF NOT EXISTS project_contracts (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        wage_type TEXT NOT NULL DEFAULT 'روزمزد',
+        rate INTEGER NOT NULL DEFAULT 0,
+        daily_hours INTEGER NOT NULL DEFAULT 8,
+        overtime_rate INTEGER NOT NULL DEFAULT 0,
+        effective_from TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'فعال',
+        note TEXT,
+        created_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_contract_lookup ON project_contracts(employee_id, project_id, effective_from)');
+      await db.execute('''CREATE TABLE IF NOT EXISTS activity_log (
+        id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT,
+        project_id TEXT,
+        employee_id TEXT,
+        action TEXT NOT NULL,
+        before_value TEXT,
+        after_value TEXT,
+        note TEXT,
+        actor TEXT,
+        created_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_activity_entity ON activity_log(entity_type, entity_id)');
+    }
     if (oldVersion < 2) {
       // ستون‌های اتصال تراکنش به کارمند و منبع سند (برای حسابداری دقیق)
       await _addColumnIfMissing(db, 'transactions', 'employee_id', 'TEXT');
@@ -620,14 +687,14 @@ class AppDatabase {
       // مقادیر پیش‌فرض تصویری برای رکوردهای موجود (بدون تغییر داده مالی)
       try {
         await db.rawUpdate("UPDATE employees SET avatar_key = 'assets/avatars/av' || (((random() % 4) + 4) % 4 + 1) || '.jpg' WHERE avatar_key IS NULL");
-        await db.rawUpdate("UPDATE projects SET backdrop_key = 'assets/backdrops/bd' || (((random() % 6) + 6) % 6 + 1) || '.jpg' WHERE backdrop_key IS NULL");
+        await db.rawUpdate("UPDATE projects SET backdrop_key = 'assets/backdrops/bd' || (((random() % 8) + 8) % 8 + 1) || '.jpg' WHERE backdrop_key IS NULL");
         await db.rawUpdate("UPDATE projects SET icon_key = 'pi:' || (((random() % 50) + 50) % 50) WHERE icon_key IS NULL");
         await db.rawUpdate("UPDATE projects SET color_key = '#2563EB' WHERE color_key IS NULL");
         await db.rawUpdate("UPDATE tools SET icon_key = 'ti:' || (((random() % 40) + 40) % 40) WHERE icon_key IS NULL");
       } catch (_) {}
       // نام جدید برنامه
       try {
-        await db.rawUpdate("UPDATE settings SET value = 'کار و کاسبی من' WHERE key = 'app_name' AND value = 'مدیریت پروژه‌ها'");
+        await db.rawUpdate("UPDATE settings SET value = 'کار من' WHERE key = 'app_name' AND value IN ('مدیریت پروژه‌ها', 'کار و کاسبی من')");
       } catch (_) {}
     }
     if (oldVersion < 5) {
@@ -730,6 +797,34 @@ class AppDatabase {
       updated_at TEXT NOT NULL
     )''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_adj_emp ON employee_adjustments(employee_id)');
+    await db.execute('''CREATE TABLE IF NOT EXISTS project_contracts (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      wage_type TEXT NOT NULL DEFAULT 'روزمزد',
+      rate INTEGER NOT NULL DEFAULT 0,
+      daily_hours INTEGER NOT NULL DEFAULT 8,
+      overtime_rate INTEGER NOT NULL DEFAULT 0,
+      effective_from TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'فعال',
+      note TEXT,
+      created_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_contract_lookup ON project_contracts(employee_id, project_id, effective_from)');
+    await db.execute('''CREATE TABLE IF NOT EXISTS activity_log (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      project_id TEXT,
+      employee_id TEXT,
+      action TEXT NOT NULL,
+      before_value TEXT,
+      after_value TEXT,
+      note TEXT,
+      actor TEXT,
+      created_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_activity_entity ON activity_log(entity_type, entity_id)');
     // پیامک‌های بانکی (اتصال حساب به پیامک) — ساخت ایمن و تکرارپذیر
     await db.execute('''CREATE TABLE IF NOT EXISTS bank_sms (
       id TEXT PRIMARY KEY,

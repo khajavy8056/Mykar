@@ -20,6 +20,7 @@
 
     <application
         android:label="@string/app_name"
+        android:extractNativeLibs="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"

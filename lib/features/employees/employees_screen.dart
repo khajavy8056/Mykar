@@ -7,7 +7,6 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
-import '../../core/widgets/expandable_row.dart';
 import '../attendance/attendance_screen.dart';
 import '../attendance/salary_screen.dart';
 import '../../core/utils/persian_utils.dart';
@@ -488,8 +487,14 @@ class _BalanceCard extends StatelessWidget {
         if (!snap.hasData) {
           return const GlassCard(child: Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())));
         }
-        final account = snap.data!.employeeAccount(employeeId);
+        final engine = snap.data!;
+        final account = engine.employeeAccount(employeeId);
         final balance = account.balance;
+        final isHourly = engine.wageTypeOf(employeeId) == 'ساعتی';
+        final rate = engine.rateAt(employeeId, DateTime.now());
+        final equiv = (balance < 0 && rate > 0)
+            ? '${PersianUtils.toFa((balance.abs() / rate).toStringAsFixed(1))} ${isHourly ? 'ساعت' : 'روز'} کاری'
+            : '';
         return GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('مانده حساب کارمند (بر پایه کارکرد × نرخ معتبر)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
@@ -504,7 +509,9 @@ class _BalanceCard extends StatelessWidget {
             Text(
               balance > 0
                   ? 'مجموعه به کارمند بدهکار است'
-                  : (balance < 0 ? 'کارمند اضافه‌پرداخت دریافت کرده (طلب مجموعه — درآمد نیست)' : 'حساب تسویه است'),
+                  : (balance < 0
+                      ? 'مازاد دریافتی (طلب مجموعه)${equiv.isEmpty ? '' : ' — معادل $equiv'}'
+                      : 'حساب تسویه است'),
               style: TextStyle(fontSize: 12, color: balance > 0 ? AppColors.success : (balance < 0 ? AppColors.danger : Colors.grey.shade600)),
             ),
           ]),

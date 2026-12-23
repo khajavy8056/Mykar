@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 /// سیستم رنگ یکپارچه اپ — آبی عمیق + فیروزه‌ای + کهربایی محدود
 class AppColors {
   // رنگ‌های اصلی
-  static const Color primary = Color(0xFF0B3D66);
-  static const Color primaryDark = Color(0xFF082C4C);
-  static const Color primaryLight = Color(0xFF1565A0);
-  static const Color secondary = Color(0xFF0E9B8B);
+  static const Color primary = Color(0xFF1D4ED8);
+  static const Color primaryDark = Color(0xFF1E3A8A);
+  static const Color primaryLight = Color(0xFF3B82F6);
+  static const Color secondary = Color(0xFF0EA5E9);
   static const Color accent = Color(0xFFF59E0B);
   static const Color success = Color(0xFF16A34A);
   static const Color warning = Color(0xFFF59E0B);
   static const Color danger = Color(0xFFDC2626);
-  static const Color info = Color(0xFF2563EB);
+  static const Color info = Color(0xFF0284C7);
 
   // پس‌زمینه‌ها
   /// متن ثانویه — روشن/تاریک ایمن (به‌جای Colors.grey ثابت)
@@ -24,22 +24,22 @@ class AppColors {
   static const Color onGradient = Colors.white;
   static const Color onGradientMuted = Color(0xB3FFFFFF);
 
-  static const Color bgLight = Color(0xFFF6F8FB);
-  static const Color bgDark = Color(0xFF0F1E33);
+  static const Color bgLight = Color(0xFFF3F6FD);
+  static const Color bgDark = Color(0xFF0A1424);
   static const Color cardLight = Color(0xFFFFFFFF);
-  static const Color cardDark = Color(0xFF1A2E4A);
+  static const Color cardDark = Color(0xFF142138);
 
   // گرادیان هدر
   static const LinearGradient headerGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF0B3D66), Color(0xFF0E7C86), Color(0xFF0E9B8B)],
+    colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
   );
 
   static const LinearGradient balanceGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF0B3D66), Color(0xFF0E9B8B)],
+    colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8)],
   );
 
   static const LinearGradient greenGradient = LinearGradient(
@@ -69,7 +69,7 @@ class AppColors {
   static const LinearGradient primaryGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF0B3D66), Color(0xFF0E9B8B)],
+    colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0EA5E9)],
   );
 
   static const LinearGradient successGradient = LinearGradient(
@@ -86,11 +86,20 @@ class AppColors {
 
   // رنگ هر ماژول
   static const Color moduleProjects = Color(0xFF2563EB);
-  static const Color moduleFinance = Color(0xFF0E9B8B);
+  static const Color moduleFinance = Color(0xFF0EA5E9);
   static const Color moduleEmployees = Color(0xFF7C3AED);
   static const Color moduleTools = Color(0xFFF59E0B);
   static const Color moduleWarehouse = Color(0xFF16A34A);
-  static const Color moduleReports = Color(0xFF0B3D66);
+  static const Color moduleReports = Color(0xFF1D4ED8);
+
+
+  /// رنگ متن اصلی — روشن/تاریک (برای خوانایی در Light Mode)
+  static Color textPrimary(Brightness b) => b == Brightness.dark ? const Color(0xFFE8EEF9) : const Color(0xFF0F172A);
+
+  /// سطح‌های نرم برای کارت‌های شیشه‌ای — Light Mode تمیزتر و پرکنتراست‌تر
+  static Color surfaceSoft(Brightness b) => b == Brightness.dark ? const Color(0xFF15213A) : const Color(0xFFFFFFFF);
+  static Color surfaceMuted(Brightness b) => b == Brightness.dark ? const Color(0xFF1B2A46) : const Color(0xFFEDF2FC);
+  static Color borderSoft(Brightness b) => b == Brightness.dark ? const Color(0x1FFFFFFF) : const Color(0xFFD8E2F5);
 
   static Color statusColor(String status) {
     switch (status) {

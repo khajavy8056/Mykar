@@ -93,6 +93,12 @@ android {
         resources {
             excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE', 'META-INF/LICENSE.txt', 'META-INF/NOTICE', 'META-INF/NOTICE.txt']
         }
+        // فشرده‌سازی کتابخانه‌های بومی و استخراج هنگام نصب.
+        // بدون این تنظیم، APK یونیورسال روی برخی گوشی‌های سامسونگ/اندروید ۱۴+
+        // با خطای «برنامه نصب نشد» رد می‌شد (ناهم‌ترازی صفحات ۱۶ کیلوبایتی).
+        jniLibs {
+            useLegacyPackaging true
+        }
     }
 }
 
