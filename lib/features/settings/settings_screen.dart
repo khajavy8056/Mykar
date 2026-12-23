@@ -121,7 +121,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _tile(Icons.backup, 'پشتیبان‌گیری و بازیابی', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen()))),
         _tile(Icons.menu_book, 'راهنمای برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen()))),
         _tile(Icons.history, 'تاریخچه تغییرات', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuditLogScreen()))),
-        _tile(Icons.info_outline, 'درباره برنامه', () => showAboutDialog(context: context, applicationName: 'Mykar', applicationVersion: '1.0.0', children: const [Text('مدیریت هوشمند پروژه‌های تاسیساتی\nکاملاً آفلاین — داده‌ها روی دستگاه شما ذخیره می‌شوند.')])),
+        _tile(Icons.info_outline, 'درباره برنامه', () => showAboutDialog(context: context, applicationName: 'کار و کاسبی من', applicationVersion: '1.0.0', children: const [Text('مدیریت پروژه‌ها، نیروی انسانی، ابزار و حساب‌وکتاب\nکاملاً آفلاین — داده‌ها روی دستگاه شما ذخیره می‌شوند.')])),
         const SizedBox(height: 16),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('اطلاعات سیستم', style: TextStyle(fontWeight: FontWeight.bold)),

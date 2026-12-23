@@ -109,7 +109,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 onPressed: () async {
                   final list = await BackupService.listBackups();
                   if (list.isEmpty) { if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true); return; }
-                  await Share.shareXFiles([XFile(list.first['path'] as String)], text: 'نسخه پشتیبان Mykar — برای آپلود در Google Drive انتخاب کنید');
+                  await Share.shareXFiles([XFile(list.first['path'] as String)], text: 'نسخه پشتیبان کار و کاسبی من — برای آپلود در Google Drive انتخاب کنید');
                 },
                 icon: const Icon(Icons.cloud_upload_outlined),
                 label: const Text('ارسال آخرین نسخه به Google Drive'),
@@ -167,7 +167,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 Text(b['name'] as String, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 Text('${((b['size'] as int) / 1024).toStringAsFixed(1)} کیلوبایت • ${PersianUtils.formatDateTime(DateTime.parse(b['modified'] as String))}', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
               ])),
-              IconButton(icon: const Icon(Icons.ios_share, size: 18), onPressed: () => Share.shareXFiles([XFile(b['path'] as String)], text: 'نسخه پشتیبان Mykar'), tooltip: 'اشتراک‌گذاری'),
+              IconButton(icon: const Icon(Icons.ios_share, size: 18), onPressed: () => Share.shareXFiles([XFile(b['path'] as String)], text: 'نسخه پشتیبان کار و کاسبی من'), tooltip: 'اشتراک‌گذاری'),
               IconButton(icon: const Icon(Icons.restore, size: 18, color: AppColors.accent), onPressed: () => _restore(b['path'] as String), tooltip: 'بازیابی'),
             ])),
           )),

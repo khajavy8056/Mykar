@@ -161,7 +161,7 @@ class _SplashScreen extends StatelessWidget {
                 child: const Icon(Icons.handyman_rounded, color: Colors.white, size: 52),
               ),
               const SizedBox(height: 22),
-              Text('مایکار',
+              Text('کار و کاسبی من',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppColors.primary)),
               const SizedBox(height: 6),
               Text('کار و کاسبی من',
