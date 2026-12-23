@@ -4,6 +4,8 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/decor.dart';
+import '../../core/widgets/employee_adjustment.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -101,6 +103,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   final _dailyHours = TextEditingController(text: '8');
   String _wageType = 'روزمزد';
   String _status = 'فعال';
+  String? _avatarKey;
+  String? _colorKey;
 
   @override
   void initState() {
@@ -120,6 +124,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       _overtimeRate.text = ((e['overtime_rate'] as int?) ?? 0) > 0 ? '${e['overtime_rate']}' : '';
       _dailyHours.text = '${(e['daily_hours'] as int?) ?? 8}';
       _status = e['status'] ?? _status;
+      _avatarKey = e['avatar_key'] as String?;
+      _colorKey = e['color_key'] as String?;
     }
   }
 
@@ -369,7 +375,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                   ]),
                 ),
               ),
-            ],
+            ]),
             const SizedBox(height: 16),
             _BalanceCard(employeeId: widget.employeeId, wageRate: e['wage_rate'] as int? ?? 0),
             const SizedBox(height: 16),
