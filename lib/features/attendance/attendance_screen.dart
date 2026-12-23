@@ -6,6 +6,8 @@ import '../../core/database/app_database.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/attendance_time.dart';
+import '../../core/utils/clock_service.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -27,7 +29,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   @override
   Widget build(BuildContext context) {
     final atts = ref.watch(attendanceProvider);
-    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final today = ClockService.todayIso();
+    final openCount = (atts.valueOrNull ?? []).where(_isOpen).length;
 
     return Scaffold(
       appBar: AppBar(
@@ -107,19 +110,18 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('خطا: $e')),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final hasOpen = (atts.valueOrNull ?? []).any(_isOpen);
-          if (hasOpen) {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const _PickOpenRecordScreen()));
-          } else {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckInScreen()));
-          }
-          _refresh();
-        },
-        icon: const Icon(Icons.timer_outlined),
-        label: const Text('ثبت ورود / خروج'),
-      ),
+      // فقط وقتی رکورد باز وجود دارد، میان‌بر «ثبت خروج» نمایش داده می‌شود؛
+      // ثبت ورود یک مسیر واحد دارد: کارت «ثبت ورود کارمند» بالای صفحه
+      floatingActionButton: openCount == 0
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const _PickOpenRecordScreen()));
+                _refresh();
+              },
+              icon: const Icon(Icons.logout),
+              label: Text('ثبت خروج (${PersianUtils.toFaNum(openCount)})'),
+            ),
     );
   }
 }
@@ -167,8 +169,9 @@ class _OpenRecordCard extends StatelessWidget {
         final name = emp == null ? 'کارمند' : '${emp['first_name']} ${emp['last_name']}';
         final inText = (attendance['check_in'] as String?) ?? '';
         final elapsed = _elapsedMinutes(attendance);
-        final isToday = _day(attendance) == DateTime.now().toIso8601String().substring(0, 10);
-        final over = isToday && elapsed >= 8 * 60;
+        final isToday = _day(attendance) == ClockService.todayIso();
+        // آستانه هشدار بر پایه «ساعت سپری‌شده از ورود» است، نه ساعت روز
+        final over = elapsed >= 8 * 60;
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: GlassCard(
@@ -188,7 +191,10 @@ class _OpenRecordCard extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(PersianUtils.durationText(Duration(minutes: elapsed)),
                       style: TextStyle(fontWeight: FontWeight.bold, color: over ? AppColors.danger : AppColors.primary)),
-                  Text(isToday ? 'در حال کار' : 'خروج ثبت نشده', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+                  Text(
+                    isToday ? 'در حال کار' : 'رکورد باز — ${PersianUtils.formatDate(DateTime.tryParse(_day(attendance)) ?? ClockService.now())}',
+                    style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                  ),
                 ]),
               ]),
               if (over) ...[
@@ -254,22 +260,14 @@ Future<String> _projectName(String? id) async {
   return rows.isEmpty ? 'بدون پروژه' : (rows.first['name'] as String);
 }
 
-/// زمان سپری‌شده از ورود تا الان — با تاریخ واقعی رکورد و تحمل ارقام فارسی
-int _elapsedMinutes(Map<String, dynamic> attendance, {DateTime? nowInput}) {
-  final now = nowInput ?? DateTime.now();
-  final inMin = PersianUtils.parseMinutes(attendance['check_in'] as String?);
-  if (inMin == null) return 0;
-  final parsed = DateTime.tryParse(_day(attendance));
-  final base = parsed == null ? DateTime(now.year, now.month, now.day) : DateTime(parsed.year, parsed.month, parsed.day);
-  final start = DateTime(base.year, base.month, base.day, inMin ~/ 60, inMin % 60);
-  var diff = now.difference(start).inMinutes;
-  if (diff < 0) diff += 24 * 60; // ساعت گوشی عقب‌تر از ساعت ثبت ورود
-  return diff < 0 ? 0 : diff;
-}
+/// زمان سپری‌شده از «لحظه ورود» تا الان — با تاریخ واقعی رکورد
+/// (نه اختلاف با نیمه‌شب؛ همین منبع اشتباه «۱۳ ساعت» بود)
+int _elapsedMinutes(Map<String, dynamic> attendance, {DateTime? nowInput}) =>
+    AttendanceTime.elapsedMinutes(attendance, nowInput: nowInput ?? ClockService.now());
 
 /// شیت ثبت خروج: ساعت خودکار، قابل ویرایش، با پیش‌نمایش محاسبه
 Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attendance) async {
-  final now = TimeOfDay.now();
+  final now = TimeOfDay.fromDateTime(ClockService.now());
   var out = now;
   var breakMinutes = (attendance['break_minutes'] as int?) ?? 0;
   var note = (attendance['note'] as String?) ?? '';
@@ -280,7 +278,7 @@ Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attend
     isScrollControlled: true,
     showDragHandle: true,
     builder: (c) => StatefulBuilder(builder: (c, setState) {
-      final minutes = _workedMinutes(inText, out, breakMinutes);
+      final minutes = _workedMinutesFor(attendance, out, breakMinutes);
       return Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
         child: SafeArea(
@@ -345,7 +343,7 @@ Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attend
                       showAppSnack(context, 'زمان کارکرد نامعتبر است', isError: true);
                       return;
                     }
-                    final nowIso = DateTime.now().toIso8601String();
+                    final nowIso = ClockService.now().toIso8601String();
                     // تفکیک کارکرد عادی و اضافه‌کاری بر پایه ساعت کاری روزانه کارمند
                     final empRows = await AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]);
                     final dailyHours = (empRows.isNotEmpty ? (empRows.first['daily_hours'] as int?) : null) ?? 8;
@@ -380,12 +378,12 @@ Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attend
   );
 }
 
-int _workedMinutes(String inText, TimeOfDay out, int breakMinutes) {
-  final inMin = PersianUtils.parseMinutes(inText);
-  if (inMin == null) return 0;
-  var outMin = out.hour * 60 + out.minute;
-  if (outMin < inMin) outMin += 24 * 60; // شیفت شبانه
-  return (outMin - inMin - breakMinutes).clamp(0, 24 * 60);
+/// کارکرد بین لحظه ورود ثبت‌شده و ساعت خروج انتخابی (شیفت شبانه هم درست است)
+int _workedMinutesFor(Map<String, dynamic> attendance, TimeOfDay out, int breakMinutes) {
+  final start = AttendanceTime.startOf(attendance, fallback: ClockService.now());
+  if (start == null) return 0;
+  final end = AttendanceTime.endOf(start: start, outHour: out.hour, outMinute: out.minute, outDate: ClockService.now());
+  return AttendanceTime.minutesBetween(start, end, breakMinutes: breakMinutes);
 }
 
 /// لیست سوابق (تکمیل‌شده)
@@ -416,7 +414,7 @@ class _AttendanceTile extends StatelessWidget {
                 Text(emp != null ? '${emp['first_name']} ${emp['last_name']}' : 'کارمند',
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 Text(
-                  '${PersianUtils.formatDate(DateTime.tryParse(attendance['date'] as String) ?? DateTime.now())} • '
+                  '${PersianUtils.formatDate(DateTime.tryParse(attendance['date'] as String) ?? ClockService.now())} • '
                   '${PersianUtils.timeText(attendance['check_in'] as String?)} تا ${(attendance['check_out'] as String?)?.isNotEmpty == true ? PersianUtils.timeText(attendance['check_out'] as String) : 'ثبت نشده'}',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
@@ -466,14 +464,21 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   String? _projectId;
   /// کارکنانی که امروز برای همین پروژه ثبت شده‌اند — دیگر در فهرست نمی‌آیند
   Set<String> _registered = {};
-  TimeOfDay _in = TimeOfDay.now();
+  TimeOfDay _in = TimeOfDay.fromDateTime(ClockService.now());
+  /// تاریخ کارکرد — پیش‌فرض امروز؛ برای ثبت کارهای گذشته (کاغذی) قابل تغییر است
+  late DateTime _date;
+  final _dateText = TextEditingController();
   String _type = 'حضور';
   final _note = TextEditingController();
   bool _saving = false;
+  bool _dateEdited = false;
 
   @override
   void initState() {
     super.initState();
+    final now = ClockService.now();
+    _date = DateTime(now.year, now.month, now.day);
+    _dateText.text = PersianUtils.formatDate(_date);
     final e = widget.edit;
     if (e != null) {
       _employeeId = e['employee_id'] as String?;
@@ -482,23 +487,63 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       if (ciMin != null) {
         _in = TimeOfDay(hour: ciMin ~/ 60, minute: ciMin % 60);
       }
+      _date = AttendanceTime.dateOf(e, fallback: now);
+      _dateText.text = PersianUtils.formatDate(_date);
       _type = (e['type'] as String?) ?? _type;
       _note.text = (e['note'] as String?) ?? '';
     }
     if (_projectId != null) _loadRegistered();
   }
 
+  @override
+  void dispose() {
+    _dateText.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  /// روزهای میانبر برای ثبت کارکرد گذشته
+  void _setQuickDate(int daysAgo) {
+    final now = ClockService.now();
+    final d = DateTime(now.year, now.month, now.day).subtract(Duration(days: daysAgo));
+    setState(() {
+      _date = d;
+      _dateText.text = PersianUtils.formatDate(d);
+      _dateEdited = true;
+      _registered = {};
+    });
+    if (_projectId != null) _loadRegistered();
+  }
+
+  void _applyTypedDate(String value) {
+    try {
+      final d = PersianUtils.parseJalali(value);
+      setState(() {
+        _date = DateTime(d.year, d.month, d.day);
+        _dateEdited = true;
+        _registered = {};
+      });
+      if (_projectId != null) _loadRegistered();
+    } catch (_) {
+      // ورودی نامعتبر: هنگام ذخیره پیام داده می‌شود
+    }
+  }
+
+  String get _dateIso =>
+      '${_date.year.toString().padLeft(4, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
+
   Future<void> _loadRegistered() async {
     if (_projectId == null) {
       if (mounted) setState(() => _registered = {});
       return;
     }
-    final today = DateTime.now().toIso8601String().substring(0, 10);
     final rows = await AppDatabase.query('attendance',
-        where: 'date LIKE ? AND project_id = ?', whereArgs: ['$today%', _projectId]);
+        where: 'date LIKE ? AND project_id = ?', whereArgs: ['$_dateIso%', _projectId]);
     if (!mounted) return;
     setState(() {
+      final editId = widget.edit?['id'] as String?;
       _registered = rows
+          .where((r) => (r['id'] as String?) != editId)
           .map((r) => r['employee_id'] as String? ?? '')
           .where((id) => id.isNotEmpty && id != _employeeId)
           .toSet();
@@ -585,6 +630,41 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           error: (e, _) => Text('خطا در بارگذاری پروژه‌ها: $e'),
         ),
         const SizedBox(height: 12),
+        // ---------- تاریخ کارکرد ----------
+        GlassCard(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.event, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('تاریخ کارکرد', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+              Text(PersianUtils.toFa(_dateText.text), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary)),
+            ]),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, children: [
+              _dateChip('امروز', 0),
+              _dateChip('دیروز', 1),
+              _dateChip('۲ روز پیش', 2),
+              _dateChip('۳ روز پیش', 3),
+            ]),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _dateText,
+              textAlign: TextAlign.left,
+              decoration: const InputDecoration(
+                labelText: 'تاریخ شمسی (برای ثبت کارهای گذشته)',
+                hintText: 'مثال: ۱۴۰۵/۱۰/۰۲',
+                prefixIcon: Icon(Icons.calendar_month, size: 18),
+                isDense: true,
+              ),
+              onChanged: _applyTypedDate,
+            ),
+            const SizedBox(height: 6),
+            Text('پیش‌فرض امروز است؛ برای کارهای ثبت‌نشده قبلی تاریخ را عوض کنید.',
+                style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+          ]),
+        ),
+        const SizedBox(height: 12),
         GlassCard(
           onTap: () async {
             final picked = await showTimePicker(context: context, initialTime: _in);
@@ -599,8 +679,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           ]),
         ),
         const SizedBox(height: 6),
-        Text('ساعت به‌صورت خودکار روی زمان فعلی است؛ در صورت نیاز تغییر دهید.',
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+        Row(children: [
+          const Icon(Icons.schedule, size: 12, color: AppColors.secondary),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text('ساعت پیش‌فرض از ${ClockService.source} گرفته شده است؛ در صورت نیاز تغییر دهید.',
+                style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+          ),
+        ]),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: _type,
@@ -625,6 +711,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     );
   }
 
+  Widget _dateChip(String label, int daysAgo) {
+    final now = ClockService.now();
+    final target = DateTime(now.year, now.month, now.day).subtract(Duration(days: daysAgo));
+    final selected = target.year == _date.year && target.month == _date.month && target.day == _date.day;
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      selected: selected,
+      onSelected: (_) => _setQuickDate(daysAgo),
+    );
+  }
+
   Future<void> _save() async {
     if (_employeeId == null) {
       showAppSnack(context, 'کارمند را انتخاب کنید', isError: true);
@@ -634,10 +731,26 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       showAppSnack(context, 'پروژه محل فعالیت را انتخاب کنید', isError: true);
       return;
     }
+    // تاریخ تایپ‌شده باید معتبر باشد
+    if (_dateEdited) {
+      try {
+        final parsed = PersianUtils.parseJalali(_dateText.text);
+        _date = DateTime(parsed.year, parsed.month, parsed.day);
+      } catch (_) {
+        showAppSnack(context, 'تاریخ شمسی نامعتبر است — مثال: ۱۴۰۵/۱۰/۰۲', isError: true);
+        return;
+      }
+    }
+    final clockNow = ClockService.now();
+    final todayDate = DateTime(clockNow.year, clockNow.month, clockNow.day);
+    if (_date.isAfter(todayDate)) {
+      showAppSnack(context, 'تاریخ آینده قابل ثبت نیست', isError: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
-      final now = DateTime.now().toIso8601String();
-      final today = now.substring(0, 10);
+      final now = clockNow.toIso8601String();
+      final dayIso = _dateIso;
       final timeText = PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, _in.hour, _in.minute));
 
       // جلوگیری از دو رکورد باز برای یک کارمند
@@ -648,10 +761,21 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         return;
       }
 
+      // جلوگیری از ثبت تکراری همان کارمند در همان روز و همان پروژه
+      final dupRows = await AppDatabase.query('attendance',
+          where: 'employee_id = ? AND date LIKE ? AND project_id = ?',
+          whereArgs: [_employeeId, '$dayIso%', _projectId]);
+      final editId = widget.edit?['id'] as String?;
+      if (dupRows.any((r) => (r['id'] as String?) != editId)) {
+        showAppSnack(context, 'برای این کارمند در این تاریخ و این پروژه قبلاً رکورد ثبت شده است', isError: true);
+        return;
+      }
+
       if (widget.edit != null) {
         await AppDatabase.update('attendance', {
           'employee_id': _employeeId,
           'project_id': _projectId,
+          'date': '${dayIso}T00:00:00.000',
           'check_in': timeText,
           'type': _type,
           'note': _note.text,
@@ -663,7 +787,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           'id': uid('att'),
           'employee_id': _employeeId,
           'project_id': _projectId,
-          'date': '${today}T00:00:00.000',
+          'date': '${dayIso}T00:00:00.000',
           'check_in': timeText,
           'check_out': null,
           'break_minutes': 0,
@@ -681,7 +805,8 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       ref.invalidate(attendanceProvider);
       ref.invalidate(accountingProvider);
       if (mounted) {
-        showAppSnack(context, widget.edit == null ? 'ورود ثبت شد — رکورد باز است' : 'به‌روزرسانی شد');
+        final label = _date == todayDate ? '' : ' (${PersianUtils.formatDate(_date)})';
+        showAppSnack(context, widget.edit == null ? 'ورود ثبت شد$label — رکورد باز است' : 'به‌روزرسانی شد$label');
         Navigator.pop(context);
       }
     } catch (e) {

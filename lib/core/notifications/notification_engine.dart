@@ -3,7 +3,8 @@ import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import '../accounting/accounting_engine.dart';
 import '../accounting/accounting_repository.dart';
 import '../database/app_database.dart';
-import '../utils/persian_utils.dart';
+import '../utils/attendance_time.dart';
+import '../utils/clock_service.dart';
 
 /// دسته‌بندی اعلان‌ها
 enum NotificationCategory { attendance, finance, project, inventory, tool, system }
@@ -139,7 +140,7 @@ class NotificationEngine {
     required Map<String, String> settings,
     DateTime? nowInput,
   }) {
-    final now = nowInput ?? DateTime.now();
+    final now = nowInput ?? ClockService.now();
     final out = <NotificationCandidate>[];
     String setting(String key, [String fallback = '']) => settings[key] ?? fallback;
     bool categoryEnabled(NotificationCategory c) => setting('notif_cat_${c.key}', '1') != '0';
@@ -162,14 +163,10 @@ class NotificationEngine {
       final empId = a['employee_id'] as String;
       final empName = accounting.employeeAccount(empId).name;
       final date = DateTime.tryParse((a['date'] as String?) ?? '') ?? now;
-      final checkIn = _minutes(a['check_in'] as String?);
       if (status == 'باز' || (outTime == null || outTime.isEmpty)) {
-        final isToday = _sameDay(date, now);
-        var elapsed = 0;
-        if (isToday && checkIn != null) {
-          elapsed = (now.hour * 60 + now.minute) - checkIn;
-          if (elapsed < 0) elapsed += 24 * 60;
-        }
+        // elapsed از «لحظه ورود» حساب می‌شود (نه اختلاف با نیمه‌شب) و برای
+        // رکوردهای بازِ روزهای قبل هم درست است
+        final elapsed = AttendanceTime.elapsedMinutes(a, nowInput: now);
         final std = (standardHours[empId] ?? defaultDailyHours) * 60;
         final projectName = accounting.projectName(_str(a['project_id']));
         final severe = elapsed >= std + 60;
@@ -180,7 +177,7 @@ class NotificationEngine {
           severity: severe ? NotificationSeverity.critical : NotificationSeverity.warning,
           title: severe ? 'ثبت خروج فراموش شده' : 'حضور باز — ثبت خروج',
           body: severe
-              ? '$empName پس از ${_fa(elapsed ~/ 60)} ساعت کارکرد هنوز خروج ثبت نکرده است ($projectName).'
+              ? '$empName پس از ${_fa(elapsed ~/ 60)} ساعت از لحظه ورود هنوز خروج ثبت نکرده است ($projectName).'
               : '$empName وارد شده اما خروج ثبت نشده است ($projectName).',
           entityType: 'attendance',
           entityId: a['id'] as String,
@@ -465,8 +462,9 @@ class NotificationEngine {
       cheques: cheques,
       notificationsHistory: history,
       settings: settings,
+      nowInput: ClockService.now(),
     );
-    final now = DateTime.now().toIso8601String();
+    final now = ClockService.now().toIso8601String();
     final existing = {for (final h in history) (h['dedupe_key'] as String): h};
     final activeKeys = candidates.map((c) => c.dedupeKey).toSet();
     var created = 0;
@@ -579,9 +577,7 @@ class NotificationEngine {
   }
 
   // ---------- ابزارهای کمکی ----------
-  static int? _minutes(String? hhmm) => PersianUtils.parseMinutes(hhmm);
 
-  static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
   static String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
   static int _daysBetween(DateTime from, DateTime to) => DateTime(to.year, to.month, to.day).difference(DateTime(from.year, from.month, from.day)).inDays;
   static String _str(Object? v) => (v ?? '').toString();

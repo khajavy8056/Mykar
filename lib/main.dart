@@ -9,6 +9,7 @@ import 'core/database/app_database.dart';
 import 'core/providers.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/clock_service.dart';
 import 'features/shell/main_shell.dart';
 import 'features/settings/lock_screen.dart';
 
@@ -73,6 +74,12 @@ class _AppBootstrapState extends State<AppBootstrap> {
     });
     try {
       await AppDatabase.database.timeout(const Duration(seconds: 40));
+      // ساعت ذخیره‌شده بارگذاری و در پس‌زمینه با اینترنت همگام می‌شود
+      // (اجرای برنامه را معطل نمی‌کند؛ در نبود اینترنت ساعت گوشی استفاده می‌شود)
+      try {
+        await ClockService.load().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+      ClockService.syncInBackground();
       if (!mounted) return;
       setState(() => _phase = 'بارگذاری تنظیمات…');
       String mode = 'system';
