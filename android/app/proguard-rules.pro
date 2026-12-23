@@ -1,0 +1,3 @@
+-keep class io.flutter.** { *; }
+-keep class com.mykar.** { *; }
+-dontwarn io.flutter.embedding.**
