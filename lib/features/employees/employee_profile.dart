@@ -186,7 +186,7 @@ class _ProjectGroup {
   int earned = 0;
   int days = 0;
 
-  _ProjectGroup({required this.id, required this.name, required this.code, this.iconKey, this.colorKey, this.status});
+  _ProjectGroup({required this.id, required this.name, required this.code, this.iconKey, this.colorKey, this.status = ''});
 }
 
 // ---------------------------------------------------------------------------
