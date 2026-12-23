@@ -42,7 +42,8 @@ void main() {
 
     test('تایپ رقم‌به‌رقم به مبلغ گروه‌بندی‌شده تبدیل می‌شود', () {
       var value = _v('');
-      for (final ch in ['1', '2', '5', '0', '0', '0', '0']) {
+      // تایپ ۸ رقم: 1,2,5,0,0,0,0,0 → ۱۲٬۵۰۰٬۰۰۰
+      for (final ch in ['1', '2', '5', '0', '0', '0', '0', '0']) {
         value = f.formatEditUpdate(value, _v(value.text + ch));
       }
       expect(value.text, '12٬500٬000');
