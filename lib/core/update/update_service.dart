@@ -147,7 +147,7 @@ class UpdateService {
         version: remoteVersion,
         build: remoteBuild,
         apkName: apkName ?? 'mykar-universal-release.apk',
-        apkUrl: apkUrl,
+        apkUrl: apkUrl!,
         size: apkSize,
         sha256: (sha == null || sha.isEmpty) ? null : sha,
         publishedAt: publishedAt,
