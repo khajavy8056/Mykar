@@ -34,32 +34,43 @@ class _GlassCardState extends State<GlassCard> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final depth = _pressed ? 0.4 : 1.0;
+    final depth = _pressed ? 0.35 : 1.0;
+    final gradient = widget.gradient ??
+        (isDark
+            ? const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xFF1F3553), Color(0xFF17293F)],
+              )
+            : const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xFFFFFFFF), Color(0xFFF1F5FA)],
+              ));
+    // Claymorphism: بالش نرم با سایه‌های دوگانه و هایلایت داخلی
     final decoration = BoxDecoration(
-      gradient: widget.gradient,
-      color: widget.gradient == null ? (isDark ? AppColors.cardDark : AppColors.cardLight) : null,
-      borderRadius: BorderRadius.circular(widget.radius),
+      gradient: gradient,
+      borderRadius: BorderRadius.circular(widget.radius + 2),
       boxShadow: [
-        // سایه لایه‌ای برای حس سه‌بعدی
         BoxShadow(
-          color: Colors.black.withOpacity((isDark ? 0.34 : 0.07) * depth),
-          blurRadius: 18 * depth,
-          offset: Offset(0, 7 * depth),
+          color: (isDark ? Colors.black : const Color(0xFF9FB3C8)).withOpacity((isDark ? 0.45 : 0.35) * depth),
+          blurRadius: 22 * depth,
+          offset: Offset(0, 10 * depth),
         ),
         BoxShadow(
-          color: Colors.black.withOpacity((isDark ? 0.18 : 0.04) * depth),
-          blurRadius: 4,
-          offset: Offset(0, 2 * depth),
+          color: Colors.white.withOpacity(isDark ? 0.05 : 0.9),
+          blurRadius: 10,
+          offset: const Offset(-4, -4),
         ),
         BoxShadow(
-          color: Colors.white.withOpacity(isDark ? 0.035 : 0.65),
-          blurRadius: 2,
-          offset: const Offset(0, -1),
+          color: Colors.black.withOpacity(isDark ? 0.25 : 0.05),
+          blurRadius: 6,
+          offset: const Offset(4, 4),
         ),
       ],
       border: Border.all(
-        color: isDark ? Colors.white.withOpacity(0.07) : Colors.white.withOpacity(0.9),
-        width: 1,
+        color: isDark ? Colors.white.withOpacity(0.08) : Colors.white,
+        width: 1.4,
       ),
     );
 

@@ -45,6 +45,8 @@ flutter:
     - assets/fonts/
     - assets/tessdata_config.json
     - assets/tessdata/
+    - assets/backdrops/
+    - assets/avatars/
   fonts:
     - family: Vazirmatn
       fonts:

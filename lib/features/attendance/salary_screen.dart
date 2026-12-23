@@ -132,9 +132,12 @@ class SalaryScreen extends ConsumerWidget {
     final amount = TextEditingController(text: balance > 0 ? '$balance' : '');
     final tracking = TextEditingController();
     final desc = TextEditingController();
+    final outsideName = TextEditingController();
     String? accountId;
     final accounts = await AppDatabase.query('accounts');
     final periods = await AppDatabase.query('salary_periods', orderBy: 'start_date DESC');
+    final allEmployees = await AppDatabase.query('employees', where: "status = 'فعال'", orderBy: 'first_name');
+    var selectedId = e['id'] as String?;
     String? periodId = periods.isNotEmpty ? periods.first['id'] as String : null;
     if (!context.mounted) return;
 
@@ -148,9 +151,27 @@ class SalaryScreen extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('پرداخت حقوق به ${e['first_name']} ${e['last_name']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text('پرداخت حقوق / دستمزد', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               Text('مانده فعلی: ${PersianUtils.formatMoneyToman(balance)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
               Text('پرداخت حقوق، تسویه بدهی است و هزینه جدید ایجاد نمی‌کند.', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                value: selectedId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'دریافت‌کننده', prefixIcon: Icon(Icons.badge_outlined)),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('خارج از کارکنان (شخص دیگر)')),
+                  ...allEmployees.map((x) => DropdownMenuItem<String?>(
+                        value: x['id'] as String,
+                        child: Text('${x['first_name']} ${x['last_name']}'),
+                      )),
+                ],
+                onChanged: (v) => setState(() => selectedId = v),
+              ),
+              if (selectedId == null) ...[
+                const SizedBox(height: 10),
+                TextField(controller: outsideName, decoration: const InputDecoration(labelText: 'نام دریافت‌کننده *', prefixIcon: Icon(Icons.person_outline))),
+              ],
               const SizedBox(height: 14),
               TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ پرداختی (تومان) *')),
               const SizedBox(height: 12),
@@ -190,10 +211,17 @@ class SalaryScreen extends ConsumerWidget {
                           'مبلغ پرداختی از مانده بدهی بیشتر است و به‌عنوان اضافه‌پرداخت (طلب مجموعه از کارمند) ثبت می‌شود. ادامه می‌دهید؟');
                       if (!ok) return;
                     }
+                    if (selectedId == null && outsideName.text.trim().isEmpty) {
+                      showAppSnack(context, 'نام دریافت‌کننده خارج از کارکنان را وارد کنید', isError: true);
+                      return;
+                    }
                     final now = DateTime.now().toIso8601String();
+                    final payee = selectedId == null
+                        ? outsideName.text.trim()
+                        : '${allEmployees.firstWhere((x) => x['id'] == selectedId, orElse: () => e)['first_name']} ${allEmployees.firstWhere((x) => x['id'] == selectedId, orElse: () => e)['last_name']}';
                     await AppDatabase.insert('salary_payments', {
                       'id': uid('pay'),
-                      'employee_id': e['id'],
+                      'employee_id': selectedId ?? '',
                       'period_id': periodId,
                       'amount': v,
                       'date': now,
@@ -208,12 +236,13 @@ class SalaryScreen extends ConsumerWidget {
                     await AppDatabase.insert('transactions', {
                       'id': uid('tx'),
                       'type': 'پرداخت',
-                      'title': 'پرداخت حقوق ${e['first_name']} ${e['last_name']}',
+                      'title': 'پرداخت حقوق $payee',
                       'amount': v,
                       'date': now,
                       'time': PersianUtils.formatTime(DateTime.now()),
                       'account_id': accountId,
-                      'employee_id': e['id'],
+                      'employee_id': selectedId,
+                      'person_name': payee,
                       'source': 'salary',
                       'category': 'حقوق و دستمزد',
                       'method': 'واریز',
@@ -222,7 +251,7 @@ class SalaryScreen extends ConsumerWidget {
                       'created_at': now,
                       'updated_at': now,
                     });
-                    await AppDatabase.logAudit('salary_payment', e['id'] as String, 'create', '$v');
+                    await AppDatabase.logAudit('salary_payment', selectedId, 'create', '$v');
                     ref.invalidate(accountingProvider);
                     if (c.mounted) {
                       Navigator.pop(c);

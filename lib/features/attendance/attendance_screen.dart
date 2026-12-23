@@ -457,6 +457,8 @@ class CheckInScreen extends ConsumerStatefulWidget {
 class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   String? _employeeId;
   String? _projectId;
+  /// کارکنانی که امروز برای همین پروژه ثبت شده‌اند — دیگر در فهرست نمی‌آیند
+  Set<String> _registered = {};
   TimeOfDay _in = TimeOfDay.now();
   String _type = 'حضور';
   final _note = TextEditingController();
@@ -477,6 +479,24 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       _type = (e['type'] as String?) ?? _type;
       _note.text = (e['note'] as String?) ?? '';
     }
+    if (_projectId != null) _loadRegistered();
+  }
+
+  Future<void> _loadRegistered() async {
+    if (_projectId == null) {
+      if (mounted) setState(() => _registered = {});
+      return;
+    }
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final rows = await AppDatabase.query('attendance',
+        where: 'date LIKE ? AND project_id = ?', whereArgs: ['$today%', _projectId]);
+    if (!mounted) return;
+    setState(() {
+      _registered = rows
+          .map((r) => r['employee_id'] as String? ?? '')
+          .where((id) => id.isNotEmpty && id != _employeeId)
+          .toSet();
+    });
   }
 
   @override
@@ -498,16 +518,41 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         ),
         const SizedBox(height: 14),
         employees.when(
-          data: (list) => DropdownButtonFormField<String>(
-            value: _employeeId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'کارمند *', prefixIcon: Icon(Icons.person)),
-            items: list.where((e) => e['status'] != 'غیرفعال').map((e) => DropdownMenuItem(
-                  value: e['id'] as String,
-                  child: Text('${e['first_name']} ${e['last_name']} — ${e['wage_type']}'),
-                )).toList(),
-            onChanged: (v) => setState(() => _employeeId = v),
-          ),
+          data: (list) {
+            final available = list
+                .where((e) => e['status'] != 'غیرفعال' && !_registered.contains(e['id']))
+                .toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              DropdownButtonFormField<String>(
+                value: _employeeId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'کارمند *',
+                  prefixIcon: const Icon(Icons.person),
+                  helperText: available.isEmpty
+                      ? 'همه کارکنان برای این پروژه امروز ثبت شده‌اند'
+                      : (_registered.isEmpty ? null : '${PersianUtils.toFaNum(_registered.length)} نفر قبلاً برای این پروژه ثبت شده‌اند'),
+                ),
+                items: available.map((e) => DropdownMenuItem(
+                      value: e['id'] as String,
+                      child: Text('${e['first_name']} ${e['last_name']} — ${e['wage_type']}'),
+                    )).toList(),
+                onChanged: (v) => setState(() => _employeeId = v),
+              ),
+              if (available.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    const Icon(Icons.check_circle, size: 14, color: AppColors.success),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('همه کارکنان فعال امروز برای این پروژه حضورشان ثبت شده است.',
+                          style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                    ),
+                  ]),
+                ),
+            ]);
+          },
           loading: () => const LinearProgressIndicator(),
           error: (e, _) => Text('خطا در بارگذاری کارکنان: $e'),
         ),
@@ -522,7 +567,13 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
               helperText: 'دستمزد این کارکرد به هزینه نیروی انسانی همین پروژه اضافه می‌شود',
             ),
             items: list.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
-            onChanged: (v) => setState(() => _projectId = v),
+            onChanged: (v) {
+              setState(() {
+                _projectId = v;
+                _employeeId = null;
+              });
+              _loadRegistered();
+            },
           ),
           loading: () => const LinearProgressIndicator(),
           error: (e, _) => Text('خطا در بارگذاری پروژه‌ها: $e'),

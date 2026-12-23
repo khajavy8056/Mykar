@@ -4,6 +4,7 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../finance/transactions_screen.dart';
@@ -67,23 +68,83 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: GlassCard(
                           onTap: () => _openDetail(context, p),
+                          padding: EdgeInsets.zero,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(child: Text(p['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
-                                  StatusBadge(status: p['status'] as String),
-                                ],
+                              // هدر تصویری پروژه (پس‌زمینه + آیکون + پیشرفت)
+                              ClipRRect(
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                                child: Stack(
+                                  children: [
+                                    Image.asset(Decor.backdropOf(p['backdrop_key'] as String?),
+                                        height: 86, width: double.infinity, fit: BoxFit.cover,
+                                        errorBuilder: (c, e, st) => Container(height: 86, color: AppColors.primary)),
+                                    Container(
+                                      height: 86,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [Colors.black.withOpacity(0.1), Colors.black.withOpacity(0.55)]),
+                                      ),
+                                    ),
+                                    Positioned.fill(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                        child: Row(children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(9),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withOpacity(0.22),
+                                              borderRadius: BorderRadius.circular(13),
+                                              border: Border.all(color: Colors.white24),
+                                            ),
+                                            child: Icon(Decor.resolveIcon(p['icon_key'] as String?), color: Colors.white, size: 20),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(p['name'] as String,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                                                Text('پیشرفت ${PersianUtils.percentText(progress.toDouble())} • ${PersianUtils.formatMoneyToman(p['contract_amount'] as int? ?? 0)}',
+                                                    style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                                              ],
+                                            ),
+                                          ),
+                                          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10)),
+                                              child: Text(p['status'] as String, style: const TextStyle(color: Colors.white, fontSize: 9)),
+                                            ),
+                                          ]),
+                                        ]),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const SizedBox(height: 6),
-                              Text('پیشرفت: ${PersianUtils.percentText(progress.toDouble())} — ${PersianUtils.formatMoneyToman(p['contract_amount'] as int? ?? 0)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-                              const SizedBox(height: 8),
-                              ProgressBar(value: progress.toDouble()),
-                              if ((p['client_name'] as String?)?.isNotEmpty ?? false) ...[
-                                const SizedBox(height: 6),
-                                Text('کارفرما: ${p['client_name']}', style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                              ],
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  ProgressBar(value: progress.toDouble()),
+                                  if ((p['client_name'] as String?)?.isNotEmpty ?? false) ...[
+                                    const SizedBox(height: 8),
+                                    Row(children: [
+                                      Icon(Icons.person_outline, size: 13, color: AppColors.textMuted(Theme.of(context).brightness)),
+                                      const SizedBox(width: 4),
+                                      Text('کارفرما: ${p['client_name']}',
+                                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary(Theme.of(context).brightness))),
+                                    ]),
+                                  ],
+                                ]),
+                              ),
                             ],
                           ),
                         ),
@@ -147,6 +208,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
   String _status = 'در حال برنامه‌ریزی';
   int _progress = 0;
   bool _saving = false;
+  String? _iconKey;
+  String? _backdropKey;
+  String? _colorKey;
 
   @override
   void initState() {
@@ -165,7 +229,13 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       _desc.text = e['description'] ?? '';
       _status = e['status'] ?? _status;
       _progress = e['progress'] ?? 0;
+      _iconKey = e['icon_key'] as String?;
+      _backdropKey = e['backdrop_key'] as String?;
+      _colorKey = e['color_key'] as String?;
     }
+    _iconKey ??= Decor.randomIconKey();
+    _backdropKey ??= Decor.randomBackdrop();
+    _colorKey ??= Decor.randomColorKey();
   }
 
   @override
@@ -175,6 +245,61 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // انتخاب ظاهر پروژه: پس‌زمینه + آیکون + رنگ
+          GestureDetector(
+            onTap: _pickBackdrop,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Stack(children: [
+                Image.asset(Decor.backdropOf(_backdropKey), height: 120, width: double.infinity, fit: BoxFit.cover,
+                    errorBuilder: (c, e, st) => Container(height: 120, color: AppColors.primary)),
+                Container(
+                  height: 120,
+                  decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: [Colors.black.withOpacity(0.05), Colors.black.withOpacity(0.6)])),
+                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(children: [
+                      GestureDetector(
+                        onTap: _pickIcon,
+                        child: Container(
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(color: Colors.white.withOpacity(0.22), borderRadius: BorderRadius.circular(16)),
+                          child: Icon(Decor.resolveIcon(_iconKey), color: Colors.white, size: 24),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text('برای تغییر پس‌زمینه ضربه بزنید • آیکون را از ۵۰ گزینه انتخاب کنید',
+                            style: TextStyle(color: Colors.white, fontSize: 11)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: Decor.palette.map((c) {
+            final active = _colorKey == Decor.colorKey(c);
+            return GestureDetector(
+              onTap: () => setState(() => _colorKey = Decor.colorKey(c)),
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: c,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: active ? Colors.white : Colors.transparent, width: 2),
+                  boxShadow: [BoxShadow(color: c.withOpacity(0.35), blurRadius: 6, offset: const Offset(0, 2))],
+                ),
+              ),
+            );
+          }).toList()),
+          const SizedBox(height: 12),
           TextField(controller: _name, decoration: const InputDecoration(labelText: 'نام پروژه *')),
           const SizedBox(height: 12),
           Row(children: [Expanded(child: TextField(controller: _code, decoration: const InputDecoration(labelText: 'کد اختصاصی'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _client, decoration: const InputDecoration(labelText: 'نام کارفرما')))]),
@@ -204,6 +329,22 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
     );
   }
 
+  Future<void> _pickIcon() async {
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => IconPickerSheet(selected: _iconKey, onPick: (k) => setState(() => _iconKey = k)),
+    );
+  }
+
+  Future<void> _pickBackdrop() async {
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => BackdropPickerSheet(selected: _backdropKey, onPick: (b) => setState(() => _backdropKey = b)),
+    );
+  }
+
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) {
       showAppSnack(context, 'نام پروژه الزامی است', isError: true);
@@ -224,6 +365,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       'description': _desc.text.trim(),
       'status': _status,
       'progress': _progress,
+      'icon_key': _iconKey,
+      'backdrop_key': _backdropKey,
+      'color_key': _colorKey,
       'updated_at': now,
     };
     try {
@@ -270,17 +414,39 @@ class ProjectDetailScreen extends ConsumerWidget {
             length: 4,
             child: Column(
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: const BoxDecoration(gradient: AppColors.headerGradient),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(p['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                    Text('کد: ${p['code'] ?? '-'}', style: const TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 8),
-                    StatusBadge(status: p['status'] as String),
-                  ]),
-                ),
+                Stack(children: [
+                  Image.asset(Decor.backdropOf(p['backdrop_key'] as String?),
+                      height: 130, width: double.infinity, fit: BoxFit.cover,
+                      errorBuilder: (c, e, st) => Container(height: 130, color: AppColors.primary)),
+                  Container(
+                    height: 130,
+                    decoration: BoxDecoration(
+                        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                            colors: [Colors.black.withOpacity(0.1), Colors.black.withOpacity(0.6)])),
+                  ),
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: Colors.white.withOpacity(0.22), borderRadius: BorderRadius.circular(14)),
+                            child: Icon(Decor.resolveIcon(p['icon_key'] as String?), color: Colors.white, size: 22),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(p['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                              Text('کد: ${p['code'] ?? '-'}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                            ]),
+                          ),
+                          StatusBadge(status: p['status'] as String, color: Colors.white),
+                        ]),
+                      ]),
+                    ),
+                  ),
+                ]),
                 const TabBar(tabs: [Tab(text: 'خلاصه'), Tab(text: 'مالی'), Tab(text: 'نیروها'), Tab(text: 'وظایف')]),
                 Expanded(
                   child: TabBarView(children: [

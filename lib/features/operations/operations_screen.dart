@@ -30,20 +30,39 @@ class OperationsScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: items.map((i) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: GlassCard(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => i.$5)),
-                  child: Row(children: [
-                    Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: i.$4.withOpacity(0.12), borderRadius: BorderRadius.circular(14)), child: Icon(i.$1, color: i.$4)),
-                    const SizedBox(width: 12),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(i.$2, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                      Text(i.$3, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                    ])),
-                    const Icon(Icons.chevron_left, size: 18),
-                  ]),
+            child: GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.0,
+              children: items.map((i) => GlassCard(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => i.$5)),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(colors: [i.$4, Color.lerp(i.$4, Colors.white, 0.3)!]),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: [BoxShadow(color: i.$4.withOpacity(0.35), blurRadius: 12, offset: const Offset(0, 6))],
+                      ),
+                      child: Icon(i.$1, color: Colors.white, size: 26),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(i.$2,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    const SizedBox(height: 2),
+                    Text(i.$3,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+                  ],
                 ),
               )).toList(),
             ),

@@ -19,6 +19,7 @@ class AccountingRepository {
       AppDatabase.query('inventory_movements'),
       AppDatabase.query('tools'),
       AppDatabase.query('tool_events'),
+      AppDatabase.query('employee_adjustments'),
     ]);
     return AccountingEngine(
       accounts: results[0],
@@ -32,6 +33,7 @@ class AccountingRepository {
       inventoryMovements: results[8],
       tools: results[9],
       toolEvents: results[10],
+      employeeAdjustments: results[11],
     );
   }
 }

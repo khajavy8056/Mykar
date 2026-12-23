@@ -128,6 +128,46 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.existing == null ? 'کارمند جدید' : 'ویرایش کارمند')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        GlassCard(
+          child: Row(children: [
+            GestureDetector(
+              onTap: _pickAvatar,
+              child: Stack(alignment: Alignment.bottomLeft, children: [
+                EmployeeAvatar(assetKey: _avatarKey, name: _first.text.isEmpty ? 'کارمند' : _first.text, size: 64),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                  child: const Icon(Icons.edit, size: 12, color: Colors.white),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('تصویر پروفایل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                Text('برای تغییر تصویر ضربه بزنید', style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, children: Decor.palette.map((c) {
+                  final active = _colorKey == Decor.colorKey(c);
+                  return GestureDetector(
+                    onTap: () => setState(() => _colorKey = Decor.colorKey(c)),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: active ? Colors.white : Colors.transparent, width: 2),
+                        boxShadow: [BoxShadow(color: c.withOpacity(0.4), blurRadius: 6, offset: const Offset(0, 2))],
+                      ),
+                    ),
+                  );
+                }).toList()),
+              ]),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
         Row(children: [Expanded(child: TextField(controller: _first, decoration: const InputDecoration(labelText: 'نام *'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _last, decoration: const InputDecoration(labelText: 'نام خانوادگی *')))]),
         const SizedBox(height: 12),
         TextField(controller: _mobile, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
@@ -194,6 +234,14 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
     );
   }
 
+  Future<void> _pickAvatar() async {
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => AvatarPickerSheet(selected: _avatarKey, onPick: (a) => setState(() => _avatarKey = a)),
+    );
+  }
+
   Future<void> _save() async {
     if (_first.text.trim().isEmpty || _last.text.trim().isEmpty) { showAppSnack(context, 'نام و نام خانوادگی الزامی است', isError: true); return; }
     final now = DateTime.now().toIso8601String();
@@ -208,6 +256,8 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       'bank_info': _bank.text.trim(),
       'description': _desc.text.trim(),
       'status': _status, 'updated_at': now,
+      'avatar_key': _avatarKey ?? Decor.randomAvatar(),
+      'color_key': _colorKey ?? Decor.randomColorKey(),
     };
     try {
       if (widget.existing == null) {
@@ -258,13 +308,68 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             }),
           ]),
           body: ListView(padding: const EdgeInsets.all(16), children: [
-            GlassCard(gradient: AppColors.primaryGradient, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-              Text('${e['specialty'] ?? '-'} • ${e['position'] ?? '-'}', style: const TextStyle(color: Colors.white70)),
-              const SizedBox(height: 8),
-              Text('${e['wage_type']} — ${PersianUtils.formatMoneyToman(e['wage_rate'] as int? ?? 0)}', style: const TextStyle(color: Colors.white)),
-              Text('موبایل: ${PersianUtils.toFa((e['mobile'] as String?) ?? '-')}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ])),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(children: [
+                Image.asset(Decor.backdrops[0], fit: BoxFit.cover, height: 150, width: double.infinity,
+                    errorBuilder: (c, err, st) => Container(height: 150, color: AppColors.primary)),
+                Container(
+                  height: 150,
+                  decoration: BoxDecoration(gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.black.withOpacity(0.15), Colors.black.withOpacity(0.55)],
+                  )),
+                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      EmployeeAvatar(assetKey: e['avatar_key'] as String?, name: '${e['first_name']} ${e['last_name']}', size: 62),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text('${e['specialty'] ?? 'بدون تخصص'} • ${e['position'] ?? 'بدون سمت'}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                          Text('${e['wage_type']} — ${PersianUtils.formatMoneyToman(e['wage_rate'] as int? ?? 0)}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                          Text('موبایل: ${PersianUtils.toFa((e['mobile'] as String?) ?? '-')}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: GlassCard(
+                  onTap: () async {
+                    await showAdjustmentSheet(context, employee: e, onSaved: () => setState(() {}));
+                  },
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: const Column(children: [
+                    Icon(Icons.card_giftcard, color: AppColors.success),
+                    SizedBox(height: 4),
+                    Text('ثبت پاداش', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  ]),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GlassCard(
+                  onTap: () async {
+                    await showAdjustmentSheet(context, employee: e, penalty: true, onSaved: () => setState(() {}));
+                  },
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: const Column(children: [
+                    Icon(Icons.gavel, color: AppColors.danger),
+                    SizedBox(height: 4),
+                    Text('ثبت جریمه', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  ]),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             _BalanceCard(employeeId: widget.employeeId, wageRate: e['wage_rate'] as int? ?? 0),
             const SizedBox(height: 16),
@@ -282,6 +387,10 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                 )).toList());
               },
             ),
+            const SizedBox(height: 16),
+            const Text('پاداش و جریمه‌ها', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            AdjustmentList(employeeId: widget.employeeId),
             const SizedBox(height: 16),
             const Text('تخصیص به پروژه', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),

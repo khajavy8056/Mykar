@@ -33,6 +33,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   String? _category;
   String? _projectId;
   String? _accountId;
+  String? _employeeId;
   String _method = 'واریز';
   ParsedReceipt? _parsed;
   String? _receiptRaw;
@@ -160,6 +161,50 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 );
               }),
               const SizedBox(height: 12),
+              if (!_isIncome && _category == 'حقوق و دستمزد')
+                Consumer(builder: (c, refE, _) {
+                  final emps = refE.watch(employeesProvider);
+                  return emps.when(
+                    data: (list) {
+                      final active = list.where((e) => e['status'] == 'فعال').toList();
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        DropdownButtonFormField<String?>(
+                          value: _employeeId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'کارمند دریافت‌کننده حقوق',
+                            prefixIcon: Icon(Icons.badge_outlined),
+                            helperText: 'پرداخت حقوق، تسویه بدهی کارمند است و هزینه جدید نمی‌سازد',
+                          ),
+                          items: [
+                            const DropdownMenuItem<String?>(value: null, child: Text('خارج از کارکنان (شخص دیگر)')),
+                            ...active.map((e) => DropdownMenuItem<String?>(
+                                  value: e['id'] as String,
+                                  child: Text('${e['first_name']} ${e['last_name']}'),
+                                )),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _employeeId = v;
+                            if (v != null) {
+                              final e = active.firstWhere((x) => x['id'] == v);
+                              _person.text = '${e['first_name']} ${e['last_name']}';
+                              _title.text = 'پرداخت حقوق ${e['first_name']} ${e['last_name']}';
+                            }
+                          }),
+                        ),
+                        if (active.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text('کارمند فعالی ثبت نشده — می‌توانید «خارج از کارکنان» را انتخاب کنید',
+                                style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                          ),
+                        const SizedBox(height: 12),
+                      ]);
+                    },
+                    loading: () => const LinearProgressIndicator(),
+                    error: (_, __) => const SizedBox.shrink(),
+                  );
+                }),
               TextField(controller: _person, decoration: InputDecoration(labelText: _isIncome ? 'نام پرداخت‌کننده' : 'دریافت‌کننده / فروشنده')),
               const SizedBox(height: 12),
               TextField(controller: _tracking, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
@@ -299,6 +344,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         'description': _desc.text.trim(),
         'receipt_text': _receiptRaw,
         'receipt_path': _receiptPath,
+        'employee_id': _employeeId,
+        'source': _employeeId != null ? 'salary' : null,
         'is_duplicate_check': _duplicateWarning ? 1 : 0,
         'created_at': now,
         'updated_at': now,

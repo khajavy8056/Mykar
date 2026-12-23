@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 3;
+  static const int dbVersion = 4;
   static Database? _db;
 
   /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
@@ -478,7 +478,30 @@ class AppDatabase {
       'created_at': now,
       'updated_at': now,
     });
-    await db.insert('settings', {'key': 'app_name', 'value': 'مدیریت پروژه‌ها'});
+    await db.execute('''CREATE TABLE tool_stock (
+        id TEXT PRIMARY KEY,
+        tool_id TEXT NOT NULL,
+        location_type TEXT NOT NULL DEFAULT 'انبار',
+        project_id TEXT,
+        quantity INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_tool_stock_tool ON tool_stock(tool_id)');
+    await db.execute('''CREATE TABLE employee_adjustments (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        amount INTEGER NOT NULL DEFAULT 0,
+        date TEXT NOT NULL,
+        reason TEXT,
+        project_id TEXT,
+        transaction_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_adj_emp ON employee_adjustments(employee_id)');
+
+    await db.insert('settings', {'key': 'app_name', 'value': 'کار و کاسبی من'});
     await db.insert('settings', {'key': 'theme_mode', 'value': 'system'});
   }
 
@@ -539,6 +562,50 @@ class AppDatabase {
       await db.execute('CREATE INDEX IF NOT EXISTS idx_cheque_due ON cheques(due_date)');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_notif_dedupe ON notifications(dedupe_key)');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_notif_read ON notifications(is_read)');
+    }
+    if (oldVersion < 4) {
+      // ۴: شخصی‌سازی ظاهر (آیکون/پس‌زمینه/رنگ) و انبار چندمحلی ابزار + پاداش/جریمه کارکنان
+      await _addColumnIfMissing(db, 'projects', 'icon_key', 'TEXT');
+      await _addColumnIfMissing(db, 'projects', 'backdrop_key', 'TEXT');
+      await _addColumnIfMissing(db, 'projects', 'color_key', 'TEXT');
+      await _addColumnIfMissing(db, 'employees', 'avatar_key', 'TEXT');
+      await _addColumnIfMissing(db, 'employees', 'color_key', 'TEXT');
+      await _addColumnIfMissing(db, 'tools', 'icon_key', 'TEXT');
+      await _addColumnIfMissing(db, 'tools', 'color_key', 'TEXT');
+      await db.execute('''CREATE TABLE IF NOT EXISTS tool_stock (
+        id TEXT PRIMARY KEY,
+        tool_id TEXT NOT NULL,
+        location_type TEXT NOT NULL DEFAULT 'انبار',
+        project_id TEXT,
+        quantity INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_tool_stock_tool ON tool_stock(tool_id)');
+      await db.execute('''CREATE TABLE IF NOT EXISTS employee_adjustments (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        amount INTEGER NOT NULL DEFAULT 0,
+        date TEXT NOT NULL,
+        reason TEXT,
+        project_id TEXT,
+        transaction_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_adj_emp ON employee_adjustments(employee_id)');
+      // مقادیر پیش‌فرض تصویری برای رکوردهای موجود (بدون تغییر داده مالی)
+      try {
+        await db.rawUpdate("UPDATE employees SET avatar_key = 'assets/avatars/av' || (((random() % 4) + 4) % 4 + 1) || '.jpg' WHERE avatar_key IS NULL");
+        await db.rawUpdate("UPDATE projects SET backdrop_key = 'assets/backdrops/bd' || (((random() % 6) + 6) % 6 + 1) || '.jpg' WHERE backdrop_key IS NULL");
+        await db.rawUpdate("UPDATE projects SET icon_key = 'pi:' || (((random() % 50) + 50) % 50) WHERE icon_key IS NULL");
+        await db.rawUpdate("UPDATE projects SET color_key = '#2563EB' WHERE color_key IS NULL");
+        await db.rawUpdate("UPDATE tools SET icon_key = 'ti:' || (((random() % 40) + 40) % 40) WHERE icon_key IS NULL");
+      } catch (_) {}
+      // نام جدید برنامه
+      try {
+        await db.rawUpdate("UPDATE settings SET value = 'کار و کاسبی من' WHERE key = 'app_name' AND value = 'مدیریت پروژه‌ها'");
+      } catch (_) {}
     }
   }
 

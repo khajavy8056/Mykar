@@ -6,7 +6,12 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
+import '../attendance/attendance_screen.dart';
+import '../attendance/salary_screen.dart';
+import '../employees/employees_screen.dart';
 import '../notifications/notification_center_screen.dart';
+import '../tools/tools_screen.dart';
+import '../warehouse/warehouse_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   final void Function(int tab) onNavigate;
@@ -41,8 +46,8 @@ class DashboardScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('مدیریت پروژه‌ها', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                            Text('سلام، مدیر عزیز 👋', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                            Text('کار و کاسبی من', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                            Text('همه‌چیزِ کارت، یک‌جا', style: TextStyle(color: Colors.white70, fontSize: 12)),
                           ],
                         ),
                       ),
@@ -146,14 +151,24 @@ class DashboardScreen extends ConsumerWidget {
                 crossAxisSpacing: 10,
                 childAspectRatio: 1.05,
                 children: [
-                  QuickAction(label: 'ثبت دریافتی', icon: Icons.download, color: AppColors.success, onTap: () => onNavigate(2)),
-                  QuickAction(label: 'ثبت هزینه', icon: Icons.wallet, color: AppColors.accent, onTap: () => onNavigate(2)),
-                  QuickAction(label: 'ثبت ورود نیروها', icon: Icons.schedule, color: AppColors.secondary, onTap: () => onNavigate(3)),
+                  QuickAction(label: 'ثبت ورود', icon: Icons.login, color: AppColors.secondary, onTap: () => _push(context, const CheckInScreen())),
+                  QuickAction(label: 'کارکنان', icon: Icons.groups, color: AppColors.moduleEmployees, onTap: () => _push(context, const EmployeesScreen())),
+                  QuickAction(label: 'حقوق', icon: Icons.payments, color: AppColors.success, onTap: () => _push(context, const SalaryScreen())),
                   QuickAction(label: 'پروژه‌ها', icon: Icons.apartment, color: AppColors.moduleProjects, onTap: () => onNavigate(1)),
-                  QuickAction(label: 'کارکنان', icon: Icons.groups, color: AppColors.moduleEmployees, onTap: () => onNavigate(3)),
-                  QuickAction(label: 'ابزار و تجهیزات', icon: Icons.handyman, color: AppColors.moduleTools, onTap: () => onNavigate(3)),
+                  QuickAction(label: 'ابزار', icon: Icons.handyman, color: AppColors.moduleTools, onTap: () => _push(context, const ToolsScreen())),
+                  QuickAction(label: 'انبار', icon: Icons.inventory_2, color: AppColors.moduleWarehouse, onTap: () => _push(context, const WarehouseScreen())),
                 ],
               ),
+            ),
+            const SizedBox(height: 16),
+            // ترکیب هزینه‌ها و وضعیت پروژه‌ها — نمودار دایره‌ای
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(children: [
+                const Expanded(child: _ExpenseDonut()),
+                const SizedBox(width: 12),
+                const Expanded(child: _ProjectDonut()),
+              ]),
             ),
             const SizedBox(height: 16),
             // نمودار روند
@@ -204,6 +219,10 @@ class DashboardScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+void _push(BuildContext context, Widget screen) {
+  Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 }
 
 class _AlertTile extends StatelessWidget {
@@ -260,6 +279,178 @@ class _TrendChart extends ConsumerWidget {
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => const Center(child: Text('نمودار در دسترس نیست')),
+    );
+  }
+}
+
+/// نمودار دایره‌ای ترکیب هزینه‌ها — پنج دستهٔ اصلی
+class _ExpenseDonut extends ConsumerWidget {
+  const _ExpenseDonut();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final txs = ref.watch(transactionsProvider);
+    final brightness = Theme.of(context).brightness;
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      child: txs.when(
+        data: (list) {
+          final byCat = <String, int>{};
+          for (final t in list) {
+            if (t['type'] != 'پرداخت') continue;
+            final cat = (t['category'] as String?) ?? 'سایر';
+            byCat[cat] = (byCat[cat] ?? 0) + ((t['amount'] as int?) ?? 0);
+          }
+          final sorted = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+          final top = sorted.take(4).toList();
+          final rest = sorted.skip(4).fold<int>(0, (s, e) => s + e.value);
+          if (rest > 0) top.add(MapEntry('سایر', rest));
+          final total = top.fold<int>(0, (s, e) => s + e.value);
+          if (total == 0) {
+            return Column(children: [
+              const SizedBox(height: 6),
+              Icon(Icons.pie_chart_outline, color: AppColors.textMuted(brightness)),
+              const SizedBox(height: 6),
+              const Text('هزینه‌ای ثبت نشده', style: TextStyle(fontSize: 11)),
+              const SizedBox(height: 12),
+            ]);
+          }
+          final colors = [AppColors.danger, AppColors.accent, AppColors.secondary, AppColors.info, AppColors.purpleGradient.colors.first];
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.pie_chart, size: 15, color: AppColors.danger),
+              const SizedBox(width: 6),
+              const Text('ترکیب هزینه‌ها', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            ]),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 104,
+              child: PieChart(
+                PieChartData(
+                  sectionsSpace: 2,
+                  centerSpaceRadius: 30,
+                  startDegreeOffset: -90,
+                  sections: top.asMap().entries.map((e) {
+                    final pct = (e.value.value * 100 / total).round();
+                    return PieChartSectionData(
+                      value: e.value.value.toDouble(),
+                      color: colors[e.key % colors.length],
+                      radius: 24,
+                      showTitle: pct >= 15,
+                      title: '$pct٪',
+                      titleStyle: const TextStyle(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            ...top.asMap().entries.take(3).map((e) => Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: colors[e.key % colors.length], shape: BoxShape.circle)),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(e.value.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 9.5, color: AppColors.textSecondary(brightness))),
+                    ),
+                  ]),
+                )),
+          ]);
+        },
+        loading: () => const SizedBox(height: 150, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+        error: (_, __) => const SizedBox(height: 150),
+      ),
+    );
+  }
+}
+
+/// نمودار دایره‌ای وضعیت پروژه‌ها
+class _ProjectDonut extends ConsumerWidget {
+  const _ProjectDonut();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects = ref.watch(projectsProvider);
+    final brightness = Theme.of(context).brightness;
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      child: projects.when(
+        data: (list) {
+          if (list.isEmpty) {
+            return Column(children: [
+              const SizedBox(height: 6),
+              Icon(Icons.donut_large, color: AppColors.textMuted(brightness)),
+              const SizedBox(height: 6),
+              const Text('پروژه‌ای ثبت نشده', style: TextStyle(fontSize: 11)),
+              const SizedBox(height: 12),
+            ]);
+          }
+          final counts = <String, int>{};
+          for (final p in list) {
+            final st = (p['status'] as String?) ?? 'سایر';
+            counts[st] = (counts[st] ?? 0) + 1;
+          }
+          final entries = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+          final total = list.length;
+          Color colorOf(String s) {
+            if (s.contains('تکمیل')) return AppColors.success;
+            if (s.contains('فعال')) return AppColors.primaryLight;
+            if (s.contains('توقف') || s.contains('لغو')) return AppColors.danger;
+            return AppColors.accent;
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.donut_large, size: 15, color: AppColors.primaryLight),
+              const SizedBox(width: 6),
+              const Text('وضعیت پروژه‌ها', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            ]),
+            const SizedBox(height: 8),
+            Stack(alignment: Alignment.center, children: [
+              SizedBox(
+                height: 104,
+                child: PieChart(
+                  PieChartData(
+                    sectionsSpace: 2,
+                    centerSpaceRadius: 30,
+                    startDegreeOffset: -90,
+                    sections: entries
+                        .map((e) => PieChartSectionData(
+                              value: e.value.toDouble(),
+                              color: colorOf(e.key),
+                              radius: 24,
+                              showTitle: false,
+                            ))
+                        .toList(),
+                  ),
+                ),
+              ),
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(PersianUtils.toFaNum(total), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text('پروژه', style: TextStyle(fontSize: 9, color: AppColors.textMuted(brightness))),
+              ]),
+            ]),
+            const SizedBox(height: 6),
+            ...entries.take(3).map((e) => Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: colorOf(e.key), shape: BoxShape.circle)),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(e.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 9.5, color: AppColors.textSecondary(brightness))),
+                    ),
+                  ]),
+                )),
+          ]);
+        },
+        loading: () => const SizedBox(height: 150, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+        error: (_, __) => const SizedBox(height: 150),
+      ),
     );
   }
 }

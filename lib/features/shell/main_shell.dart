@@ -30,53 +30,68 @@ class _MainShellState extends State<MainShell> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.cardDark : Colors.white,
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 20, offset: const Offset(0, -4))],
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 66,
-            child: Row(
-              children: _items.asMap().entries.map((e) {
-                final selected = e.key == _index;
-                final color = selected ? AppColors.primary : (isDark ? Colors.white54 : Colors.grey.shade500);
-                return Expanded(
-                  child: InkWell(
-                    onTap: () => _go(e.key),
-                    splashColor: AppColors.primary.withOpacity(0.05),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          padding: EdgeInsets.symmetric(horizontal: selected ? 16 : 8, vertical: selected ? 6 : 5),
-                          decoration: BoxDecoration(
-                            gradient: selected ? AppColors.primaryGradient : null,
-                            color: selected ? null : Colors.transparent,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: selected
-                                ? [BoxShadow(color: AppColors.primary.withOpacity(0.35), blurRadius: 12, offset: const Offset(0, 4))]
-                                : null,
-                          ),
-                          child: AnimatedScale(
-                            duration: const Duration(milliseconds: 260),
-                            scale: selected ? 1.06 : 1.0,
-                            child: Icon(e.value.$1, color: selected ? Colors.white : color, size: 21),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(e.value.$2, style: TextStyle(fontSize: 10, color: selected ? AppColors.primary : color, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+          height: 68,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: isDark ? const [Color(0xFF22394F), Color(0xFF16283D)] : const [Colors.white, Color(0xFFEEF3F9)],
             ),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: [
+              BoxShadow(color: (isDark ? Colors.black : const Color(0xFF9FB3C8)).withOpacity(0.35), blurRadius: 22, offset: const Offset(0, 10)),
+              BoxShadow(color: Colors.white.withOpacity(isDark ? 0.05 : 0.9), blurRadius: 8, offset: const Offset(-3, -3)),
+            ],
+            border: Border.all(color: isDark ? Colors.white12 : Colors.white, width: 1.4),
+          ),
+          child: Row(
+            children: _items.asMap().entries.map((e) {
+              final selected = e.key == _index;
+              final color = selected ? AppColors.primary : (isDark ? Colors.white54 : Colors.grey.shade500);
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () => _go(e.key),
+                  splashColor: AppColors.primary.withOpacity(0.05),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutBack,
+                        padding: EdgeInsets.symmetric(horizontal: selected ? 15 : 8, vertical: selected ? 7 : 5),
+                        decoration: BoxDecoration(
+                          gradient: selected ? AppColors.primaryGradient : null,
+                          color: selected ? null : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: selected
+                              ? [
+                                  BoxShadow(color: AppColors.primary.withOpacity(0.4), blurRadius: 14, offset: const Offset(0, 6)),
+                                  BoxShadow(color: Colors.white.withOpacity(0.25), blurRadius: 4, offset: const Offset(-2, -2)),
+                                ]
+                              : null,
+                        ),
+                        child: AnimatedScale(
+                          duration: const Duration(milliseconds: 260),
+                          scale: selected ? 1.08 : 1.0,
+                          child: Icon(e.value.$1, color: selected ? Colors.white : color, size: 21),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(e.value.$2,
+                          style: TextStyle(
+                              fontSize: 9.5,
+                              color: selected ? AppColors.primary : color,
+                              fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
           ),
         ),
       ),

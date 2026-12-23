@@ -230,6 +230,9 @@ class AccountingEngine {
   final List<Map<String, dynamic>> tools;
   final List<Map<String, dynamic>> toolEvents;
 
+  /// پاداش/جریمه کارکنان (اختیاری برای سازگاری با نسخه‌های قبلی)
+  final List<Map<String, dynamic>> employeeAdjustments;
+
   AccountingEngine({
     required this.accounts,
     required this.transactions,
@@ -242,6 +245,7 @@ class AccountingEngine {
     required this.inventoryMovements,
     required this.tools,
     required this.toolEvents,
+    this.employeeAdjustments = const [],
   });
 
   // کدینگ
@@ -433,9 +437,12 @@ class AccountingEngine {
         // بستانکار: حساب پرداخت‌کننده
         add(accountCode(accId), accTitle, 0, amount, date, desc, 'cash', projectId: projectId.isEmpty ? null : projectId, entry: entry);
         // بدهکار: بدهی کارمند / دارایی / هزینه
-        if (employeeId.isNotEmpty || source == 'salary') {
+        if (employeeId.isNotEmpty) {
           add(employeeCode(employeeId), 'بدهی به ${_employeeName(employeeId)}', amount, 0, date, desc, 'liability',
-              employeeId: employeeId.isEmpty ? null : employeeId, entry: entry);
+              employeeId: employeeId, entry: entry);
+        } else if (source == 'salary') {
+          // پرداخت حقوق به شخص خارج از کارکنان — تعهد حقوقی عمومی
+          add(employeePayable, 'بدهی حقوق (خارج از کارکنان)', amount, 0, date, desc, 'liability', entry: entry);
         } else if (source == 'tool_purchase' || category == 'خرید ابزار') {
           add(toolsAsset, 'ابزار و تجهیزات', amount, 0, date, desc, 'asset', entry: entry);
         } else if (source == 'inventory_purchase' || category == 'خرید قطعات') {
@@ -489,6 +496,25 @@ class AccountingEngine {
       final accTitle = accs[accId] == null ? 'حساب' : '${_str(accs[accId]!['bank_name'])} — ${_str(accs[accId]!['title'])}';
       add(employeeCode(empId), 'بدهی به ${_employeeName(empId)}', amount, 0, date, 'پرداخت حقوق', 'liability', employeeId: empId, entry: entry);
       add(accountCode(accId), accTitle, 0, amount, date, 'پرداخت حقوق', 'cash', entry: entry);
+    }
+
+    // ۴.۵) پاداش/جریمه کارکنان — پاداش هزینه دستمزد، جریمه کاهش هزینه
+    for (final adj in employeeAdjustments) {
+      final empId = _str(adj['employee_id']);
+      final amount = _int(adj['amount']);
+      if (empId.isEmpty || amount <= 0) continue;
+      final isBonus = _str(adj['kind']) == 'پاداش';
+      final date = _date(adj['date']);
+      final entry = nextEntry();
+      final reason = _str(adj['reason']);
+      final desc = '${isBonus ? 'پاداش' : 'جریمه'} ${_employeeName(empId)}${reason.isEmpty ? '' : ' — $reason'}';
+      if (isBonus) {
+        add(laborExpense, 'هزینه پاداش', amount, 0, date, desc, 'labor', employeeId: empId, entry: entry);
+        add(employeeCode(empId), 'بدهی به ${_employeeName(empId)} (پاداش)', 0, amount, date, desc, 'liability', employeeId: empId, entry: entry);
+      } else {
+        add(employeeCode(empId), 'بدهی به ${_employeeName(empId)}', amount, 0, date, desc, 'liability', employeeId: empId, entry: entry);
+        add(laborExpense, 'کاهش هزینه (جریمه)', 0, amount, date, desc, 'labor', employeeId: empId, entry: entry);
+      }
     }
 
     // ۵) مصرف مصالح در پروژه‌ها → انتقال از انبار به هزینه
@@ -630,6 +656,19 @@ class AccountingEngine {
       final amount = _int(p['amount']);
       if (amount <= 0) continue;
       events.add((date: _date(p['date']), desc: 'پرداخت حقوق ${_str(p['method'])}', earned: 0, paid: amount));
+    }
+    for (final adj in employeeAdjustments) {
+      if (_str(adj['employee_id']) != employeeId) continue;
+      final amount = _int(adj['amount']);
+      if (amount <= 0) continue;
+      final isBonus = _str(adj['kind']) == 'پاداش';
+      final reason = _str(adj['reason']);
+      events.add((
+        date: _date(adj['date']),
+        desc: '${isBonus ? 'پاداش' : 'جریمه'}${reason.isEmpty ? '' : ' — $reason'}',
+        earned: isBonus ? amount : -amount,
+        paid: 0
+      ));
     }
     events.sort((a, b) => a.date.compareTo(b.date));
     var running = 0;

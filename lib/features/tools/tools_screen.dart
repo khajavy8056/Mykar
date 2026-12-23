@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/database/app_database.dart';
+
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/decor.dart';
+import '../../core/tools/tool_stock.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
+/// ابزار و تجهیزات — با انبار چندمحلی
+/// هر ابزار می‌تواند هم‌زمان در چند محل باشد (۲ در انبار، ۲ در پروژه الف، …)
+/// و انتقال فقط از محلی که موجودی دارد انجام می‌شود.
 class ToolsScreen extends ConsumerStatefulWidget {
   const ToolsScreen({super.key});
   @override
@@ -16,98 +22,242 @@ class ToolsScreen extends ConsumerStatefulWidget {
 class _ToolsScreenState extends ConsumerState<ToolsScreen> {
   String _query = '';
   String? _status;
+  Map<String, List<ToolLocation>> _stock = {};
+  bool _loadingStock = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStock();
+  }
+
+  Future<void> _loadStock() async {
+    final map = await ToolStock.map();
+    if (!mounted) return;
+    setState(() {
+      _stock = map;
+      _loadingStock = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final tools = ref.watch(toolsProvider);
+    final brightness = Theme.of(context).brightness;
     return Scaffold(
       appBar: AppBar(title: const Text('ابزار و تجهیزات'), actions: [
-        IconButton(icon: const Icon(Icons.history), tooltip: 'تاریخچه رویدادها', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventsScreen()))),
+        IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'تاریخچه گردش',
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventsScreen()))),
       ]),
       body: tools.when(
         data: (list) {
           final total = list.fold<int>(0, (s, t) => s + ((t['quantity'] as int?) ?? 1));
           final healthy = list.where((t) => t['health_status'] == 'سالم').length;
           final needRepair = list.where((t) => t['health_status'] == 'نیازمند تعمیر' || t['health_status'] == 'خراب').length;
-          final inProject = list.where((t) => t['location_type'] != 'انبار').length;
+          final locations = _stock.values.fold<int>(0, (s, l) => s + l.where((x) => x.locationType == 'پروژه').length);
           final filtered = list.where((t) {
             final q = _query;
-            final matchQ = q.isEmpty || (t['name'] as String).contains(q) || ((t['code'] as String?) ?? '').contains(q) || ((t['serial_number'] as String?) ?? '').contains(q);
+            final matchQ = q.isEmpty ||
+                (t['name'] as String).contains(q) ||
+                ((t['code'] as String?) ?? '').contains(q) ||
+                ((t['serial_number'] as String?) ?? '').contains(q);
             final matchS = _status == null || t['health_status'] == _status;
             return matchQ && matchS;
           }).toList();
-          return ListView(padding: const EdgeInsets.all(16), children: [
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.05,
-              children: [
-                QuickAction(label: 'کل ابزارها', icon: Icons.handyman, color: AppColors.moduleTools, onTap: () => setState(() => _status = null)),
-                QuickAction(label: 'سالم', icon: Icons.check_circle, color: AppColors.success, onTap: () => setState(() => _status = 'سالم')),
-                QuickAction(label: 'نیازمند تعمیر', icon: Icons.warning_amber, color: AppColors.accent, onTap: () => setState(() => _status = 'نیازمند تعمیر')),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              _chipStat('تعداد کل', PersianUtils.toFaNum(total)),
-              _chipStat('سالم', PersianUtils.toFaNum(healthy)),
-              _chipStat('خراب', PersianUtils.toFaNum(needRepair)),
-              _chipStat('در پروژه', PersianUtils.toFaNum(inProject)),
-            ]),
-            const SizedBox(height: 14),
-            TextField(decoration: const InputDecoration(hintText: 'جستجو بر اساس نام، کد یا سریال...', prefixIcon: const Icon(Icons.search)), onChanged: (v) => setState(() => _query = v)),
-            const SizedBox(height: 14),
-            if (filtered.isEmpty) const EmptyState(icon: Icons.construction, message: 'ابزاری یافت نشد', actionLabel: 'ثبت ابزار جدید', onAction: null),
-            ...filtered.map((t) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: GlassCard(
-                onTap: () => _openTool(context, t),
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(toolsProvider);
+              await _loadStock();
+            },
+            child: ListView(padding: const EdgeInsets.all(16), children: [
+              // خلاصه آماری
+              GlassCard(
+                gradient: AppColors.primaryGradient,
                 child: Row(children: [
-                  Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.moduleTools.withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.handyman, color: AppColors.moduleTools)),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Expanded(child: Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold))),
-                      StatusBadge(status: t['health_status'] as String),
-                    ]),
-                    Text('کد: ${t['code'] ?? '-'} • محل: ${t['location'] ?? '-'}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                    if ((t['serial_number'] as String?)?.isNotEmpty == true) Text('سریال: ${t['serial_number']}', style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
-                  ])),
+                  _miniStat('کل', PersianUtils.toFaNum(total)),
+                  _miniStat('سالم', PersianUtils.toFaNum(healthy)),
+                  _miniStat('تعمیر', PersianUtils.toFaNum(needRepair)),
+                  _miniStat('محل استقرار', PersianUtils.toFaNum(locations)),
                 ]),
               ),
-            )),
-          ]);
+              const SizedBox(height: 12),
+              Row(children: [
+                _filterChip('همه', null, Icons.apps),
+                const SizedBox(width: 6),
+                _filterChip('سالم', 'سالم', Icons.check_circle),
+                const SizedBox(width: 6),
+                _filterChip('خراب', 'خراب', Icons.warning_amber),
+              ]),
+              const SizedBox(height: 12),
+              TextField(
+                decoration: const InputDecoration(hintText: 'جستجو: نام، کد یا سریال', prefixIcon: Icon(Icons.search)),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+              const SizedBox(height: 14),
+              if (_loadingStock) const LinearProgressIndicator(),
+              if (filtered.isEmpty)
+                EmptyState(icon: Icons.construction, message: 'ابزاری یافت نشد', actionLabel: 'ثبت ابزار جدید', onAction: () => _openForm(context)),
+              ...filtered.map((t) {
+                final key = t['id'] as String;
+                final locs = _stock[key] ?? const <ToolLocation>[];
+                final totalQty = locs.isEmpty ? ((t['quantity'] as int?) ?? 1) : ToolStock.healthyTotal(locs);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: GlassCard(
+                    onTap: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolDetailScreen(toolId: key)));
+                      ref.invalidate(toolsProvider);
+                      await _loadStock();
+                    },
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        _iconBox(t),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            Text('کد ${t['code'] ?? '-'} • ${PersianUtils.toFaNum(totalQty)} عدد',
+                                style: TextStyle(fontSize: 11, color: AppColors.textSecondary(brightness))),
+                          ]),
+                        ),
+                        StatusBadge(status: t['health_status'] as String),
+                      ]),
+                      if (locs.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(spacing: 6, runSpacing: 6, children: locs.map((l) => _locationChip(l)).toList()),
+                      ],
+                    ]),
+                  ),
+                );
+              }),
+              const SizedBox(height: 60),
+            ]),
+          );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('خطا: $e')),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          await showModalBottomSheet(context: context, showDragHandle: true, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(leading: const Icon(Icons.add, color: AppColors.moduleTools), title: const Text('ثبت ابزار جدید'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolFormScreen())); }),
-            ListTile(leading: const Icon(Icons.swap_horiz, color: AppColors.primary), title: const Text('انتقال ابزار'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventFormScreen(eventType: 'انتقال'))); }),
-            ListTile(leading: const Icon(Icons.warning_amber, color: AppColors.accent), title: const Text('ثبت خرابی'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventFormScreen(eventType: 'خرابی'))); }),
-          ])));
-          ref.invalidate(toolsProvider);
-          ref.invalidate(accountingProvider);
-        },
+        onPressed: () => _newMenu(context),
         icon: const Icon(Icons.add),
-        label: const Text('ابزار جدید'),
+        label: const Text('ابزار / انتقال'),
       ),
     );
   }
 
-  Widget _chipStat(String l, String v) => Column(children: [Text(v, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)), Text(l, style: TextStyle(fontSize: 10, color: Colors.grey.shade600))]);
+  void _newMenu(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.add_box, color: AppColors.moduleTools),
+            title: const Text('ثبت ابزار جدید'),
+            onTap: () {
+              Navigator.pop(c);
+              _openForm(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.swap_horiz, color: AppColors.primary),
+            title: const Text('انتقال بین محل‌ها'),
+            subtitle: const Text('از محل فعلی ابزار به انبار یا پروژه دیگر'),
+            onTap: () async {
+              Navigator.pop(c);
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolTransferScreen()));
+              ref.invalidate(toolsProvider);
+              await _loadStock();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.warning_amber, color: AppColors.accent),
+            title: const Text('ثبت خرابی / تعمیر'),
+            onTap: () {
+              Navigator.pop(c);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventFormScreen(eventType: 'خرابی')));
+            },
+          ),
+        ]),
+      ),
+    );
+  }
 
-  void _openTool(BuildContext context, Map<String, dynamic> t) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolDetailScreen(toolId: t['id'] as String)));
+  Future<void> _openForm(BuildContext context) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolFormScreen()));
     ref.invalidate(toolsProvider);
+    await _loadStock();
+  }
+
+  Widget _filterChip(String label, String? value, IconData icon) {
+    final active = _status == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _status = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            gradient: active ? AppColors.primaryGradient : null,
+            color: active ? null : AppColors.primary.withOpacity(0.06),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 15, color: active ? Colors.white : AppColors.primary),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(fontSize: 11, color: active ? Colors.white : null, fontWeight: active ? FontWeight.bold : null)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _miniStat(String label, String value) => Expanded(
+        child: Column(children: [
+          Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+        ]),
+      );
+
+  Widget _iconBox(Map<String, dynamic> t) {
+    final color = Decor.resolveColor(t['color_key'] as String?, fallback: AppColors.moduleTools);
+    final icon = Decor.resolveIcon(t['icon_key'] as String?, tool: true);
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [color.withOpacity(0.9), color.withOpacity(0.55)]),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.35), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Icon(icon, color: Colors.white, size: 22),
+    );
+  }
+
+  Widget _locationChip(ToolLocation l) {
+    final isWarehouse = l.locationType == 'انبار';
+    final isScrap = l.locationType == 'ضایعات';
+    final color = isScrap ? AppColors.danger : (isWarehouse ? AppColors.secondary : AppColors.primaryLight);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(isScrap ? Icons.delete_outline : (isWarehouse ? Icons.warehouse : Icons.apartment), size: 13, color: color),
+        const SizedBox(width: 4),
+        Text('${l.name} × ${PersianUtils.toFaNum(l.quantity)}', style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.w600)),
+      ]),
+    );
   }
 }
 
+// ---------------------------------------------------------------------------
+// فرم ابزار
+// ---------------------------------------------------------------------------
 class ToolFormScreen extends StatefulWidget {
   final Map<String, dynamic>? existing;
   final int? presetPurchasePrice;
@@ -127,7 +277,8 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
   final _price = TextEditingController();
   final _desc = TextEditingController();
   String _health = 'سالم';
-  final _location = TextEditingController(text: 'انبار');
+  String? _iconKey;
+  String? _colorKey;
   bool _createExpense = false;
 
   @override
@@ -145,22 +296,74 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       _price.text = (e['purchase_price'] ?? 0).toString();
       _desc.text = e['description'] ?? '';
       _health = e['health_status'] ?? _health;
-      _location.text = (e['location'] as String?) ?? 'انبار';
+      _iconKey = e['icon_key'] as String?;
+      _colorKey = e['color_key'] as String?;
     } else if (widget.presetPurchasePrice != null) {
       _price.text = widget.presetPurchasePrice.toString();
     }
+    _iconKey ??= Decor.randomIconKey(tool: true);
+    _colorKey ??= Decor.randomColorKey();
   }
 
   @override
   Widget build(BuildContext context) {
+    final color = Decor.resolveColor(_colorKey, fallback: AppColors.moduleTools);
     return Scaffold(
       appBar: AppBar(title: Text(widget.existing == null ? 'ابزار جدید' : 'ویرایش ابزار')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        GlassCard(
+          child: Row(children: [
+            GestureDetector(
+              onTap: _pickIcon,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [color.withOpacity(0.9), color.withOpacity(0.5)]),
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [BoxShadow(color: color.withOpacity(0.35), blurRadius: 12, offset: const Offset(0, 5))],
+                ),
+                child: Icon(Decor.resolveIcon(_iconKey, tool: true), color: Colors.white, size: 28),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('آیکون و رنگ ابزار', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                Text('برای انتخاب از ۴۰ آیکون ضربه بزنید', style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, children: Decor.palette.map((c) {
+                  final active = _colorKey == Decor.colorKey(c);
+                  return GestureDetector(
+                    onTap: () => setState(() => _colorKey = Decor.colorKey(c)),
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: active ? Colors.white : Colors.transparent, width: 2),
+                      ),
+                    ),
+                  );
+                }).toList()),
+              ]),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
         TextField(controller: _name, decoration: const InputDecoration(labelText: 'نام ابزار *')),
         const SizedBox(height: 12),
-        Row(children: [Expanded(child: TextField(controller: _code, decoration: const InputDecoration(labelText: 'کد اختصاصی'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _category, decoration: const InputDecoration(labelText: 'دسته‌بندی')))]),
+        Row(children: [
+          Expanded(child: TextField(controller: _code, decoration: const InputDecoration(labelText: 'کد اختصاصی'))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(controller: _category, decoration: const InputDecoration(labelText: 'دسته‌بندی'))),
+        ]),
         const SizedBox(height: 12),
-        Row(children: [Expanded(child: TextField(controller: _brand, decoration: const InputDecoration(labelText: 'برند'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _model, decoration: const InputDecoration(labelText: 'مدل')))]),
+        Row(children: [
+          Expanded(child: TextField(controller: _brand, decoration: const InputDecoration(labelText: 'برند'))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(controller: _model, decoration: const InputDecoration(labelText: 'مدل'))),
+        ]),
         const SizedBox(height: 12),
         TextField(controller: _serial, decoration: const InputDecoration(labelText: 'شماره سریال')),
         const SizedBox(height: 12),
@@ -177,7 +380,15 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
           onChanged: (v) => setState(() => _health = v ?? _health),
         ),
         const SizedBox(height: 12),
-        TextField(controller: _location, decoration: const InputDecoration(labelText: 'محل نگهداری')),
+        if (widget.existing == null)
+          GlassCard(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              const Icon(Icons.warehouse, size: 18, color: AppColors.secondary),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('ابزار جدید ابتدا در انبار مرکزی ثبت می‌شود؛ بعد با «انتقال» به پروژه‌ها می‌رود.', style: TextStyle(fontSize: 11))),
+            ]),
+          ),
         const SizedBox(height: 12),
         TextField(controller: _desc, maxLines: 2, decoration: const InputDecoration(labelText: 'توضیحات')),
         if (widget.existing == null) ...[
@@ -186,7 +397,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
             value: _createExpense,
             onChanged: (v) => setState(() => _createExpense = v),
             title: const Text('ثبت سند هزینه خرید', style: TextStyle(fontSize: 13)),
-            subtitle: const Text('خرید ابزار هم سند مالی می‌سازد و هم دارایی ثبت می‌کند — فقط یک‌بار', style: TextStyle(fontSize: 11)),
+            subtitle: const Text('هم دارایی ثبت می‌شود هم سند مالی — فقط یک‌بار', style: TextStyle(fontSize: 11)),
             activeColor: AppColors.secondary,
           ),
         ],
@@ -196,29 +407,57 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
     );
   }
 
+  Future<void> _pickIcon() async {
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => IconPickerSheet(tool: true, selected: _iconKey, onPick: (k) => setState(() => _iconKey = k)),
+    );
+  }
+
   Future<void> _save() async {
-    if (_name.text.trim().isEmpty) { showAppSnack(context, 'نام ابزار الزامی است', isError: true); return; }
+    if (_name.text.trim().isEmpty) {
+      showAppSnack(context, 'نام ابزار الزامی است', isError: true);
+      return;
+    }
     final now = DateTime.now().toIso8601String();
     final price = int.tryParse(_price.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final qty = int.tryParse(_qty.text) ?? 1;
     final data = {
-      'name': _name.text.trim(), 'code': _code.text.trim(), 'category': _category.text.trim(),
-      'brand': _brand.text.trim(), 'model': _model.text.trim(), 'serial_number': _serial.text.trim(),
-      'quantity': int.tryParse(_qty.text) ?? 1, 'purchase_price': price,
+      'name': _name.text.trim(),
+      'code': _code.text.trim(),
+      'category': _category.text.trim(),
+      'brand': _brand.text.trim(),
+      'model': _model.text.trim(),
+      'serial_number': _serial.text.trim(),
+      'quantity': qty,
+      'purchase_price': price,
       'health_status': _health,
-      // هر ابزار جدید ابتدا در انبار مرکزی ثبت می‌شود؛ انتقال بعدی زنجیره را می‌سازد
-      'location': widget.existing == null ? 'انبار مرکزی' : (_location.text.trim().isEmpty ? 'انبار مرکزی' : _location.text.trim()),
-      'location_type': widget.existing == null ? 'انبار' : (_location.text.contains('انبار') ? 'انبار' : 'پروژه'),
-      'current_project_id': widget.existing == null ? null : widget.existing!['current_project_id'],
-      'description': _desc.text.trim(), 'updated_at': now,
+      'icon_key': _iconKey,
+      'color_key': _colorKey,
+      'location': 'انبار مرکزی',
+      'location_type': 'انبار',
+      'description': _desc.text.trim(),
+      'updated_at': now,
     };
     try {
       if (widget.existing == null) {
         final id = uid('tool');
         await AppDatabase.insert('tools', {...data, 'id': id, 'created_at': now});
+        // موجودی اولیه در انبار مرکزی
+        await AppDatabase.insert('tool_stock', {
+          'id': 'ts-${DateTime.now().microsecondsSinceEpoch}',
+          'tool_id': id,
+          'location_type': 'انبار',
+          'project_id': null,
+          'quantity': qty <= 0 ? 1 : qty,
+          'updated_at': now,
+        });
         await AppDatabase.insert('tool_events', {
           'id': uid('tev'),
           'tool_id': id,
           'event_type': 'ثبت اولیه',
+          'quantity': qty,
           'to_location': 'انبار مرکزی',
           'to_type': 'انبار',
           'date': now,
@@ -228,10 +467,17 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
         });
         if (_createExpense && price > 0) {
           await AppDatabase.insert('transactions', {
-            'id': uid('tx'), 'type': 'پرداخت', 'title': 'خرید ابزار: ${_name.text.trim()}', 'amount': price,
-            'date': now, 'category': 'خرید ابزار', 'method': 'واریز', 'source': 'tool_purchase',
+            'id': uid('tx'),
+            'type': 'پرداخت',
+            'title': 'خرید ابزار: ${_name.text.trim()}',
+            'amount': price,
+            'date': now,
+            'category': 'خرید ابزار',
+            'method': 'واریز',
+            'source': 'tool_purchase',
             'description': 'ثبت خودکار از خرید ابزار',
-            'created_at': now, 'updated_at': now,
+            'created_at': now,
+            'updated_at': now,
           });
         }
         await AppDatabase.logAudit('tool', id, 'create', _name.text.trim());
@@ -239,103 +485,473 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
         await AppDatabase.update('tools', data, where: 'id = ?', whereArgs: [widget.existing!['id']]);
         await AppDatabase.logAudit('tool', widget.existing!['id'] as String, 'update', _name.text.trim());
       }
-      if (mounted) { showAppSnack(context, 'ابزار ذخیره شد'); Navigator.pop(context); }
+      if (mounted) {
+        showAppSnack(context, 'ابزار ذخیره شد');
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
     }
   }
 }
 
-class ToolDetailScreen extends StatelessWidget {
+// ---------------------------------------------------------------------------
+// جزئیات ابزار
+// ---------------------------------------------------------------------------
+class ToolDetailScreen extends ConsumerStatefulWidget {
   final String toolId;
   const ToolDetailScreen({super.key, required this.toolId});
+  @override
+  ConsumerState<ToolDetailScreen> createState() => _ToolDetailScreenState();
+}
+
+class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
+  List<ToolLocation> _locs = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final locs = await ToolStock.locationsOf(widget.toolId);
+    if (mounted) {
+      setState(() {
+        _locs = locs;
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: AppDatabase.query('tools', where: 'id = ?', whereArgs: [toolId]),
+      future: AppDatabase.query('tools', where: 'id = ?', whereArgs: [widget.toolId]),
       builder: (c, snap) {
         if (!snap.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
         if (snap.data!.isEmpty) return const Scaffold(body: Center(child: Text('ابزار یافت نشد')));
         final t = snap.data!.first;
+        final color = Decor.resolveColor(t['color_key'] as String?, fallback: AppColors.moduleTools);
         return Scaffold(
           appBar: AppBar(title: Text(t['name'] as String), actions: [
-            IconButton(icon: const Icon(Icons.edit), onPressed: () async {
-              await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolFormScreen(existing: t)));
-              if (context.mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ToolDetailScreen(toolId: toolId)));
-            }),
-          ]),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
-            GlassCard(gradient: AppColors.primaryGradient, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              Text('کد: ${t['code'] ?? '-'} • سریال: ${t['serial_number'] ?? '-'}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-              const SizedBox(height: 5),
-              const SizedBox(height: 8),
-              StatusBadge(status: t['health_status'] as String, color: Colors.white),
-            ])),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: QuickAction(label: 'انتقال', icon: Icons.swap_horiz, color: AppColors.primary, onTap: () => _ev(context, 'انتقال', t))),
-              const SizedBox(width: 10),
-              Expanded(child: QuickAction(label: 'خرابی', icon: Icons.warning_amber, color: AppColors.accent, onTap: () => _ev(context, 'خرابی', t))),
-              const SizedBox(width: 10),
-              Expanded(child: QuickAction(label: 'تعمیر', icon: Icons.build, color: AppColors.success, onTap: () => _ev(context, 'تعمیر', t))),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: QuickAction(label: 'مفقودی', icon: Icons.search_off, color: AppColors.danger, onTap: () => _ev(context, 'مفقودی', t))),
-              const SizedBox(width: 10),
-              Expanded(child: QuickAction(label: 'خرید جایگزین', icon: Icons.shopping_cart, color: AppColors.secondary, onTap: () => _ev(context, 'خرید جایگزین', t))),
-              const SizedBox(width: 10),
-              Expanded(child: QuickAction(label: 'ضایعات', icon: Icons.delete_forever, color: AppColors.danger, onTap: () => _ev(context, 'ضایعات', t))),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: QuickAction(label: 'بازگشت به انبار', icon: Icons.warehouse, color: AppColors.success, onTap: () => _ev(context, 'بازگشت به انبار', t))),
-              const SizedBox(width: 10),
-              Expanded(child: QuickAction(label: 'تاریخچه کل', icon: Icons.history, color: AppColors.secondary, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ToolEventsScreen())))),
-            ]),
-            const SizedBox(height: 16),
-            GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('مشخصات', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              _row('دسته‌بندی', (t['category'] ?? '-').toString()),
-              _row('برند/مدل', '${t['brand'] ?? '-'} / ${t['model'] ?? '-'}'),
-              _row('تعداد', PersianUtils.toFaNum(t['quantity'] ?? 1)),
-              _row('قیمت خرید', PersianUtils.formatMoneyToman(t['purchase_price'] as int? ?? 0)),
-              _row('محل فعلی', (t['location'] ?? '-').toString()),
-              if ((t['description'] as String?)?.isNotEmpty == true) _row('توضیحات', t['description'] as String),
-            ])),
-            const SizedBox(height: 16),
-            const Text('تاریخچه رویدادها', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: AppDatabase.query('tool_events', where: 'tool_id = ?', whereArgs: [toolId], orderBy: 'date DESC'),
-              builder: (c2, s2) {
-                if (!s2.hasData) return const LinearProgressIndicator();
-                if (s2.data!.isEmpty) return const Text('رویدادی ثبت نشده');
-                return Column(children: s2.data!.map((e) => ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.history, size: 18, color: AppColors.secondary),
-                  title: Text(e['event_type'] as String, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(e['date'] as String) ?? DateTime.now())}${e['description'] != null ? " — ${e['description']}" : ""}${e['cost'] != null ? " (${PersianUtils.formatMoney(e['cost'] as int)})" : ""}', style: const TextStyle(fontSize: 11)),
-                )).toList());
+            IconButton(
+              icon: const Icon(Icons.edit),
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolFormScreen(existing: t)));
+                if (mounted) setState(() {});
               },
             ),
           ]),
+          body: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(padding: const EdgeInsets.all(16), children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.white, 0.25)!])),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: Colors.white.withOpacity(0.22), borderRadius: BorderRadius.circular(16)),
+                        child: Icon(Decor.resolveIcon(t['icon_key'] as String?, tool: true), color: Colors.white, size: 26),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(t['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text('کد ${t['code'] ?? '-'} • سریال ${t['serial_number'] ?? '-'}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                        ]),
+                      ),
+                      StatusBadge(status: t['health_status'] as String, color: Colors.white),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text('تعداد کل: ${PersianUtils.toFaNum((t['quantity'] as int?) ?? 1)} عدد',
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(children: [
+                Expanded(child: QuickAction(label: 'انتقال', icon: Icons.swap_horiz, color: AppColors.primary, onTap: () => _transfer(t))),
+                const SizedBox(width: 10),
+                Expanded(child: QuickAction(label: 'خرابی', icon: Icons.warning_amber, color: AppColors.accent, onTap: () => _ev(context, 'خرابی', t))),
+                const SizedBox(width: 10),
+                Expanded(child: QuickAction(label: 'تعمیر', icon: Icons.build, color: AppColors.success, onTap: () => _ev(context, 'تعمیر', t))),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: QuickAction(label: 'ضایعات', icon: Icons.delete_forever, color: AppColors.danger, onTap: () => _scrap(t))),
+                const SizedBox(width: 10),
+                Expanded(child: QuickAction(label: 'بازگشت', icon: Icons.warehouse, color: AppColors.secondary, onTap: () => _returnAll(t))),
+                const SizedBox(width: 10),
+                Expanded(child: QuickAction(label: 'تاریخچه', icon: Icons.history, color: AppColors.primaryLight, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ToolEventsScreen(toolId: widget.toolId))))),
+              ]),
+              const SizedBox(height: 16),
+              const Text('محل‌های استقرار', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 8),
+              if (_loading)
+                const LinearProgressIndicator()
+              else if (_locs.isEmpty)
+                const GlassCard(child: Text('این ابزار در هیچ محلی موجود نیست (ضایعات یا مفقود)', style: TextStyle(fontSize: 12)))
+              else
+                ..._locs.map((l) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: GlassCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Row(children: [
+                          Icon(l.locationType == 'انبار' ? Icons.warehouse : (l.locationType == 'ضایعات' ? Icons.delete_outline : Icons.apartment),
+                              color: l.locationType == 'انبار' ? AppColors.secondary : (l.locationType == 'ضایعات' ? AppColors.danger : AppColors.primary)),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text(l.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+                          Text('${PersianUtils.toFaNum(l.quantity)} عدد', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          const SizedBox(width: 6),
+                          if (l.locationType == 'پروژه')
+                            TextButton(
+                              onPressed: () => _returnOne(t, l),
+                              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                              child: const Text('بازگشت', style: TextStyle(fontSize: 11)),
+                            ),
+                        ]),
+                      ),
+                    )),
+              const SizedBox(height: 16),
+              Text('توضیحات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary(brightness))),
+              const SizedBox(height: 4),
+              Text((t['description'] as String?)?.isEmpty == true ? '—' : (t['description'] as String? ?? '—'), style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 40),
+            ]),
+          ),
         );
       },
     );
   }
 
-  void _ev(BuildContext context, String type, Map<String, dynamic> t) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolEventFormScreen(eventType: type, toolId: toolId)));
-    if (context.mounted) Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ToolDetailScreen(toolId: toolId)));
+  Future<void> _transfer(Map<String, dynamic> t) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolTransferScreen(toolId: t['id'] as String)));
+    await _load();
   }
 
-  Widget _row(String l, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(l, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)), Flexible(child: Text(v, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600), textAlign: TextAlign.left))]));
+  Future<void> _ev(BuildContext context, String type, Map<String, dynamic> t) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolEventFormScreen(eventType: type, toolId: t['id'] as String)));
+    await _load();
+  }
+
+  Future<void> _returnOne(Map<String, dynamic> t, ToolLocation l) async {
+    final ok = await showConfirmDialog(context, 'بازگشت به انبار',
+        '${PersianUtils.toFaNum(l.quantity)} عدد از «${t['name']}» از ${l.name} به انبار مرکزی برگردد؟');
+    if (!ok) return;
+    await ToolStock.transfer(
+      toolId: t['id'] as String,
+      from: l,
+      toType: 'انبار',
+      toProjectId: null,
+      quantity: l.quantity,
+      note: 'بازگشت از ${l.name}',
+      eventType: 'بازگشت به انبار',
+    );
+    await _load();
+  }
+
+  Future<void> _returnAll(Map<String, dynamic> t) async {
+    final inProjects = _locs.where((l) => l.locationType == 'پروژه').toList();
+    if (inProjects.isEmpty) {
+      showAppSnack(context, 'این ابزار در پروژه‌ای نیست', isError: true);
+      return;
+    }
+    final ok = await showConfirmDialog(context, 'بازگشت همه به انبار', 'همه واحدهای این ابزار از پروژه‌ها به انبار مرکزی برگردند؟');
+    if (!ok) return;
+    for (final l in inProjects) {
+      await ToolStock.transfer(
+        toolId: t['id'] as String,
+        from: l,
+        toType: 'انبار',
+        toProjectId: null,
+        quantity: l.quantity,
+        note: 'بازگشت از ${l.name}',
+        eventType: 'بازگشت به انبار',
+      );
+    }
+    await _load();
+  }
+
+  Future<void> _scrap(Map<String, dynamic> t) async {
+    if (_locs.isEmpty) {
+      showAppSnack(context, 'موجودی برای ضایعات وجود ندارد', isError: true);
+      return;
+    }
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => ToolTransferScreen(toolId: t['id'] as String, scrapMode: true)));
+    await _load();
+  }
 }
 
+// ---------------------------------------------------------------------------
+// انتقال موجودی — مبدأ فقط محل‌های دارای موجودی
+// ---------------------------------------------------------------------------
+class ToolTransferScreen extends StatefulWidget {
+  final String? toolId;
+  final bool scrapMode;
+  const ToolTransferScreen({super.key, this.toolId, this.scrapMode = false});
+  @override
+  State<ToolTransferScreen> createState() => _ToolTransferScreenState();
+}
+
+class _ToolTransferScreenState extends State<ToolTransferScreen> {
+  String? _toolId;
+  ToolLocation? _from;
+  String? _toProjectId;
+  String _toType = 'پروژه';
+  List<ToolLocation> _locs = [];
+  List<Map<String, dynamic>> _projects = [];
+  List<Map<String, dynamic>> _tools = [];
+  final _qty = TextEditingController(text: '1');
+  final _note = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _toolId = widget.toolId;
+    _toType = widget.scrapMode ? 'ضایعات' : 'پروژه';
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    final tools = await AppDatabase.query('tools', orderBy: 'name');
+    final projects = await AppDatabase.query('projects', where: "status != 'لغو‌شده'", orderBy: 'name');
+    if (!mounted) return;
+    setState(() {
+      _tools = tools;
+      _projects = projects;
+    });
+    if (_toolId != null) await _loadLocations();
+  }
+
+  Future<void> _loadLocations() async {
+    final locs = await ToolStock.locationsOf(_toolId!);
+    if (!mounted) return;
+    setState(() {
+      _locs = locs;
+      _from = locs.isEmpty ? null : locs.first;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final total = _locs.where((l) => l.locationType != 'ضایعات').fold<int>(0, (s, l) => s + l.quantity);
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.scrapMode ? 'ثبت ضایعات' : 'انتقال ابزار')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        GlassCard(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            const Icon(Icons.info_outline, color: AppColors.info, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'مبدأ فقط محلی است که واقعاً موجودی دارد. با انتخاب ابزار، محل‌های استقرار با تعداد نمایش داده می‌شود.',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary(brightness)),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: _toolId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'ابزار *', prefixIcon: Icon(Icons.handyman)),
+          items: _tools
+              .map((t) => DropdownMenuItem(
+                  value: t['id'] as String,
+                  child: Text('${t['name']} (${t['code'] ?? '-'})', overflow: TextOverflow.ellipsis)))
+              .toList(),
+          onChanged: (v) async {
+            setState(() {
+              _toolId = v;
+              _locs = [];
+              _from = null;
+            });
+            await _loadLocations();
+          },
+        ),
+        const SizedBox(height: 12),
+        if (_toolId != null) ...[
+          Text('محل فعلی ابزار — مبدأ انتقال', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary(brightness))),
+          const SizedBox(height: 8),
+          if (_locs.isEmpty)
+            const GlassCard(child: Text('این ابزار موجودی فعال ندارد', style: TextStyle(fontSize: 12)))
+          else
+            ..._locs.map((l) {
+              final active = _from?.key == l.key;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: GlassCard(
+                  onTap: () => setState(() => _from = l),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  gradient: active ? AppColors.primaryGradient : null,
+                  child: Row(children: [
+                    Icon(
+                        l.locationType == 'انبار'
+                            ? Icons.warehouse
+                            : (l.locationType == 'ضایعات' ? Icons.delete_outline : Icons.apartment),
+                        size: 18,
+                        color: active ? Colors.white : AppColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(l.name,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: active ? Colors.white : null)),
+                    ),
+                    Text('${PersianUtils.toFaNum(l.quantity)} عدد',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: active ? Colors.white : AppColors.textSecondary(brightness))),
+                    const SizedBox(width: 8),
+                    Icon(active ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                        size: 18, color: active ? Colors.white : AppColors.textMuted(brightness)),
+                  ]),
+                ),
+              );
+            }),
+          const SizedBox(height: 4),
+          Text('موجودی قابل انتقال: ${PersianUtils.toFaNum(_from?.quantity ?? 0)} عدد',
+              style: TextStyle(fontSize: 11, color: AppColors.textMuted(brightness))),
+          const SizedBox(height: 14),
+          if (!widget.scrapMode) ...[
+            Text('مقصد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary(brightness))),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() {
+                    _toType = 'انبار';
+                    _toProjectId = null;
+                  }),
+                  child: _destChip('انبار مرکزی', Icons.warehouse, _toType == 'انبار'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _toType = 'پروژه'),
+                  child: _destChip('پروژه', Icons.apartment, _toType == 'پروژه'),
+                ),
+              ),
+            ]),
+            if (_toType == 'پروژه') ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _toProjectId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'پروژه مقصد *', prefixIcon: Icon(Icons.apartment)),
+                items: _projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+                onChanged: (v) => setState(() => _toProjectId = v),
+              ),
+            ],
+          ] else
+            const GlassCard(
+              child: Row(children: [
+                Icon(Icons.delete_forever, color: AppColors.danger, size: 18),
+                SizedBox(width: 8),
+                Expanded(child: Text('این واحدها از موجودی سالم جدا و به‌عنوان ضایعات ثبت می‌شوند.', style: TextStyle(fontSize: 11))),
+              ]),
+            ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _qty,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'تعداد *',
+              suffixText: 'از ${PersianUtils.toFaNum(_from?.quantity ?? 0)}',
+              helperText: total > 0 ? 'کل موجودی این ابزار: ${PersianUtils.toFaNum(total)} عدد' : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _note, decoration: const InputDecoration(labelText: 'توضیح / علت انتقال')),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: Icon(widget.scrapMode ? Icons.delete_forever : Icons.swap_horiz),
+              label: Text(widget.scrapMode ? 'ثبت ضایعات' : 'ثبت انتقال'),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _destChip(String label, IconData icon, bool active) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        gradient: active ? AppColors.primaryGradient : null,
+        color: active ? null : AppColors.primary.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(icon, size: 16, color: active ? Colors.white : AppColors.primary),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: active ? Colors.white : null)),
+      ]),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_toolId == null || _from == null) {
+      showAppSnack(context, 'ابزار و مبدأ را انتخاب کنید', isError: true);
+      return;
+    }
+    if (!widget.scrapMode && _toType == 'پروژه' && _toProjectId == null) {
+      showAppSnack(context, 'پروژه مقصد را انتخاب کنید', isError: true);
+      return;
+    }
+    final qty = int.tryParse(_qty.text) ?? 0;
+    if (qty <= 0) {
+      showAppSnack(context, 'تعداد معتبر وارد کنید', isError: true);
+      return;
+    }
+    if (qty > _from!.quantity) {
+      showAppSnack(context, 'موجودی مبدأ فقط ${PersianUtils.toFaNum(_from!.quantity)} عدد است', isError: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ToolStock.transfer(
+        toolId: _toolId!,
+        from: _from!,
+        toType: widget.scrapMode ? 'ضایعات' : _toType,
+        toProjectId: widget.scrapMode ? null : (_toType == 'پروژه' ? _toProjectId : null),
+        quantity: qty,
+        note: _note.text.trim(),
+        eventType: widget.scrapMode ? 'ضایعات' : 'انتقال',
+      );
+      if (mounted) {
+        showAppSnack(context, widget.scrapMode ? 'ضایعات ثبت شد' : 'انتقال ثبت شد');
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// رویدادهای ساده (خرابی/تعمیر/مفقودی/خرید جایگزین)
+// ---------------------------------------------------------------------------
 class ToolEventFormScreen extends ConsumerStatefulWidget {
   final String eventType;
   final String? toolId;
@@ -346,10 +962,8 @@ class ToolEventFormScreen extends ConsumerStatefulWidget {
 
 class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
   String? _toolId;
-  final _qty = TextEditingController(text: '1');
-  String? _toProjectId;
-  String _toLocation = 'انبار مرکزی';
   final _cost = TextEditingController();
+  final _qty = TextEditingController(text: '1');
   final _desc = TextEditingController();
   bool _saving = false;
 
@@ -363,148 +977,63 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
   Widget build(BuildContext context) {
     final tools = ref.watch(toolsProvider);
     return Scaffold(
-      appBar: AppBar(title: Text('ثبت ${widget.eventType}')),
+      appBar: AppBar(title: Text(widget.eventType)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         tools.when(
-          data: (list) => Column(children: [
-            if (_toolId == null)
-              DropdownButtonFormField<String>(
-                value: _toolId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'انتخاب ابزار *'),
-                items: list.map((t) => DropdownMenuItem(value: t['id'] as String, child: Text('${t['name']} (${t['code'] ?? "-"})'))).toList(),
-                onChanged: (v) => setState(() => _toolId = v),
-              )
-            else
-              GlassCard(child: Row(children: [const Icon(Icons.handyman, color: AppColors.moduleTools), const SizedBox(width: 10), Expanded(child: Text(list.firstWhere((t) => t['id'] == _toolId, orElse: () => {'name': 'ابزار'})['name'] as String))])),
-          ]),
+          data: (list) => DropdownButtonFormField<String>(
+            value: _toolId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'انتخاب ابزار *', prefixIcon: Icon(Icons.handyman)),
+            items: list.map((t) => DropdownMenuItem(value: t['id'] as String, child: Text('${t['name']} (${t['code'] ?? '-'})'))).toList(),
+            onChanged: (v) => setState(() => _toolId = v),
+          ),
           loading: () => const LinearProgressIndicator(),
           error: (_, __) => const SizedBox.shrink(),
         ),
         const SizedBox(height: 12),
-        if (widget.eventType == 'انتقال' || widget.eventType == 'بازگشت به انبار' || widget.eventType == 'ضایعات')
-          FutureBuilder<List<Map<String, dynamic>>>(
-            future: AppDatabase.query('projects', where: "status != 'لغو‌شده'", orderBy: 'name'),
-            builder: (c, snap) {
-              final projects = snap.data ?? const [];
-              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                GlassCard(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('مبدأ', style: TextStyle(fontSize: 11)),
-                    FutureBuilder<List<Map<String, dynamic>>>(
-                      future: _toolId == null
-                          ? Future.value(const [])
-                          : AppDatabase.query('tools', where: 'id = ?', whereArgs: [_toolId]),
-                      builder: (c2, s2) {
-                        final t = (s2.data?.isNotEmpty ?? false) ? s2.data!.first : null;
-                        return Text(
-                          t == null ? '—' : '${t['location'] ?? 'انبار مرکزی'}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                        );
-                      },
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: 12),
-                if (widget.eventType == 'انتقال') ...[
-                  DropdownButtonFormField<String?>(
-                    value: _toProjectId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'مقصد *',
-                      prefixIcon: Icon(Icons.moving),
-                      helperText: 'زنجیره انتقال: انبار مرکزی ← پروژه ← پروژه دیگر ← بازگشت به انبار',
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(value: null, child: Text('انبار مرکزی')),
-                      ...projects.map((p) => DropdownMenuItem<String?>(value: p['id'] as String, child: Text(p['name'] as String))),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _toProjectId = v;
-                      _toLocation = v == null ? 'انبار مرکزی' : projects.firstWhere((p) => p['id'] == v)['name'] as String;
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (widget.eventType == 'بازگشت به انبار')
-                  const GlassCard(
-                    child: Row(children: [
-                      Icon(Icons.warehouse, size: 18, color: AppColors.success),
-                      SizedBox(width: 8),
-                      Expanded(child: Text('این ابزار سالم است و به انبار مرکزی برمی‌گردد تا در پروژه‌های دیگر استفاده شود.', style: TextStyle(fontSize: 11))),
-                    ]),
-                  ),
-                if (widget.eventType == 'ضایعات')
-                  const GlassCard(
-                    child: Row(children: [
-                      Icon(Icons.delete_forever, size: 18, color: AppColors.danger),
-                      SizedBox(width: 8),
-                      Expanded(child: Text('این قلم غیرقابل استفاده است و به‌عنوان ضایعات ثبت می‌شود (از موجودی سالم جدا می‌شود).', style: TextStyle(fontSize: 11))),
-                    ]),
-                  ),
-                const SizedBox(height: 12),
-              ]);
-            },
-          ),
-        if (widget.eventType != 'انتقال')
-          TextField(controller: _cost, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: widget.eventType == 'خرید جایگزین' ? 'مبلغ خرید (تومان)' : 'هزینه تعمیر/خسارت (تومان)')),
+        TextField(
+          controller: _cost,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+              labelText: widget.eventType == 'خرید جایگزین' ? 'مبلغ خرید (تومان)' : 'هزینه تعمیر/خسارت (تومان)'),
+        ),
         const SizedBox(height: 12),
         TextField(controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد')),
         const SizedBox(height: 12),
         TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات / شرح رویداد')),
         const SizedBox(height: 16),
         if (widget.eventType == 'خرید جایگزین')
-          OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ToolFormScreen(presetPurchasePrice: int.tryParse(_cost.text)))), icon: const Icon(Icons.add), label: const Text('ثبت ابزار جدید')),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => ToolFormScreen(presetPurchasePrice: int.tryParse(_cost.text)))),
+            icon: const Icon(Icons.add),
+            label: const Text('ثبت ابزار جدید'),
+          ),
         const SizedBox(height: 16),
-        SizedBox(height: 50, child: ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('ثبت رویداد'))),
+        SizedBox(
+          height: 50,
+          child: ElevatedButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const CircularProgressIndicator(color: Colors.white)
+                : const Text('ثبت رویداد'),
+          ),
+        ),
       ]),
     );
   }
 
   Future<void> _save() async {
-    if (_toolId == null) { showAppSnack(context, 'ابزار را انتخاب کنید', isError: true); return; }
+    if (_toolId == null) {
+      showAppSnack(context, 'ابزار را انتخاب کنید', isError: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final now = DateTime.now().toIso8601String();
       final cost = int.tryParse(_cost.text.replaceAll(RegExp(r'\D'), ''));
-      final current = (await AppDatabase.query('tools', where: 'id = ?', whereArgs: [_toolId])).first;
-      final currentLocation = (current['location'] as String?) ?? 'انبار مرکزی';
-      final targetLocation = widget.eventType == 'انتقال'
-          ? _toLocation
-          : (widget.eventType == 'بازگشت به انبار' ? 'انبار مرکزی' : currentLocation);
-      await AppDatabase.insert('tool_events', {
-        'id': uid('tev'),
-        'tool_id': _toolId,
-        'event_type': widget.eventType,
-        'quantity': int.tryParse(_qty.text) ?? 1,
-        'from_location': currentLocation,
-        'from_type': (current['location_type'] as String?) ?? 'انبار',
-        'to_location': targetLocation,
-        'to_type': widget.eventType == 'انتقال' ? (_toProjectId == null ? 'انبار' : 'پروژه') : (widget.eventType == 'بازگشت به انبار' ? 'انبار' : (current['location_type'] as String?) ?? 'انبار'),
-        'date': now,
-        'cost': cost,
-        'description': _desc.text,
-        'created_at': now,
-      });
-      // به‌روزرسانی وضعیت ابزار
       final updates = <String, dynamic>{'updated_at': now};
       switch (widget.eventType) {
-        case 'انتقال':
-          updates['location'] = targetLocation;
-          updates['location_type'] = _toProjectId == null ? 'انبار' : 'پروژه';
-          updates['current_project_id'] = _toProjectId;
-          break;
-        case 'بازگشت به انبار':
-          updates['location'] = 'انبار مرکزی';
-          updates['location_type'] = 'انبار';
-          updates['current_project_id'] = null;
-          break;
-        case 'ضایعات':
-          updates['health_status'] = 'ضایعات';
-          updates['location_type'] = 'ضایعات';
-          updates['current_project_id'] = null;
-          break;
         case 'خرابی':
           updates['health_status'] = 'خراب';
           break;
@@ -519,15 +1048,37 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
           break;
       }
       await AppDatabase.update('tools', updates, where: 'id = ?', whereArgs: [_toolId]);
+      await AppDatabase.insert('tool_events', {
+        'id': uid('tev'),
+        'tool_id': _toolId,
+        'event_type': widget.eventType,
+        'quantity': int.tryParse(_qty.text) ?? 1,
+        'date': now,
+        'cost': cost,
+        'description': _desc.text,
+        'created_at': now,
+      });
       if (widget.eventType == 'تعمیر' && cost != null && cost > 0) {
         await AppDatabase.insert('transactions', {
-          'id': uid('tx'), 'type': 'پرداخت', 'title': 'هزینه تعمیر ابزار', 'amount': cost,
-          'date': now, 'category': 'تعمیرات', 'method': 'واریز', 'description': _desc.text, 'created_at': now, 'updated_at': now,
+          'id': uid('tx'),
+          'type': 'پرداخت',
+          'title': 'هزینه تعمیر ابزار',
+          'amount': cost,
+          'date': now,
+          'category': 'تعمیرات',
+          'method': 'واریز',
+          'description': _desc.text,
+          'created_at': now,
+          'updated_at': now,
         });
       }
       await AppDatabase.logAudit('tool_event', _toolId, widget.eventType, _desc.text);
       ref.invalidate(toolsProvider);
-      if (mounted) { showAppSnack(context, 'رویداد ثبت شد'); Navigator.pop(context); }
+      ref.invalidate(accountingProvider);
+      if (mounted) {
+        showAppSnack(context, 'رویداد ثبت شد');
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
     } finally {
@@ -536,26 +1087,73 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// تاریخچه گردش
+// ---------------------------------------------------------------------------
 class ToolEventsScreen extends StatelessWidget {
-  const ToolEventsScreen({super.key});
+  final String? toolId;
+  const ToolEventsScreen({super.key, this.toolId});
+
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     return Scaffold(
-      appBar: AppBar(title: const Text('تاریخچه رویدادهای ابزار')),
+      appBar: AppBar(title: Text(toolId == null ? 'تاریخچه گردش ابزار' : 'تاریخچه این ابزار')),
       body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: AppDatabase.query('tool_events', orderBy: 'date DESC', limit: 200),
+        future: AppDatabase.query('tool_events',
+            where: toolId == null ? null : 'tool_id = ?', whereArgs: toolId == null ? null : [toolId], orderBy: 'date DESC', limit: 300),
         builder: (c, snap) {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           if (snap.data!.isEmpty) return const EmptyState(icon: Icons.history, message: 'رویدادی ثبت نشده است');
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: snap.data!.length,
-            itemBuilder: (c, i) {
-              final e = snap.data![i];
-              return ListTile(
-                leading: Icon(Icons.history, color: e['event_type'] == 'خرابی' || e['event_type'] == 'مفقودی' ? AppColors.danger : AppColors.secondary),
-                title: Text(e['event_type'] as String),
-                subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(e['date'] as String) ?? DateTime.now())} — ${e['description'] ?? ''}'),
+          return FutureBuilder<List<Map<String, dynamic>>>(
+            future: AppDatabase.query('tools'),
+            builder: (c2, s2) {
+              final names = <String, String>{for (final t in (s2.data ?? [])) t['id'] as String: t['name'] as String};
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: snap.data!.length,
+                itemBuilder: (c, i) {
+                  final e = snap.data![i];
+                  final type = (e['event_type'] as String?) ?? '';
+                  final color = type == 'ضایعات' || type == 'خرابی' || type == 'مفقودی'
+                      ? AppColors.danger
+                      : (type == 'تعمیر' || type == 'بازگشت به انبار' ? AppColors.success : AppColors.primary);
+                  final from = e['from_location'] as String?;
+                  final to = e['to_location'] as String?;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(12)),
+                          child: Icon(
+                              type == 'انتقال'
+                                  ? Icons.swap_horiz
+                                  : (type == 'بازگشت به انبار'
+                                      ? Icons.warehouse
+                                      : (type == 'تعمیر' ? Icons.build : Icons.history)),
+                              size: 18,
+                              color: color),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('$type${e['quantity'] != null ? ' • ${PersianUtils.toFaNum((e['quantity'] as int?) ?? 1)} عدد' : ''}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                            if (from != null && to != null)
+                              Text('$from ← $to', style: TextStyle(fontSize: 11, color: AppColors.textSecondary(brightness))),
+                            if (toolId == null)
+                              Text(names[e['tool_id']] ?? 'ابزار', style: TextStyle(fontSize: 11, color: AppColors.textMuted(brightness))),
+                            Text(PersianUtils.formatDate(DateTime.tryParse(e['date'] as String? ?? '') ?? DateTime.now()),
+                                style: TextStyle(fontSize: 10, color: AppColors.textMuted(brightness))),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  );
+                },
               );
             },
           );
