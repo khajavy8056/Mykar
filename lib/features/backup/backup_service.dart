@@ -117,6 +117,19 @@ class BackupService {
     return Uint8List.fromList(utf8.encode(buf.toString()).sublist(0, 32));
   }
 
+  /// افزودن فایل بکاپ از حافظه گوشی به پوشه نسخه‌ها (برای بازیابی فایل دریافتی)
+  static Future<String> importFile(String fileName, List<int> bytes) async {
+    final dir = await _backupDir();
+    final raw = fileName.split(RegExp(r"[/\\]")).last.trim();
+    var safe = raw.replaceAll(RegExp(r"[^\w\u0600-\u06FF.\-]+"), '_');
+    if (safe.isEmpty) safe = 'imported_backup';
+    if (!safe.endsWith('.mkb') && !safe.endsWith('.zip')) safe = '$safe.mkb';
+    final target = p.join(dir.path, safe);
+    await File(target).writeAsBytes(bytes, flush: true);
+    await AppDatabase.logAudit('backup', null, 'import', safe);
+    return target;
+  }
+
   /// لیست پشتیبان‌های موجود
   static Future<List<Map<String, dynamic>>> listBackups() async {
     final dir = await _backupDir();

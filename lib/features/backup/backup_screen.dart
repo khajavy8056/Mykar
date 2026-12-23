@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -266,7 +267,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             label: Text(_busy ? 'در حال پشتیبان‌گیری...' : 'ایجاد نسخه پشتیبان'),
           )),
           const SizedBox(height: 16),
-          const Text('نسخه‌های موجود', style: TextStyle(fontWeight: FontWeight.bold)),
+          Row(children: [
+            const Expanded(child: Text('نسخه‌های موجود', style: TextStyle(fontWeight: FontWeight.bold))),
+            TextButton.icon(
+              onPressed: _importBackup,
+              icon: const Icon(Icons.file_open_outlined, size: 16),
+              label: const Text('افزودن فایل بکاپ', style: TextStyle(fontSize: 11)),
+            ),
+          ]),
           const SizedBox(height: 8),
           if (_backups.isEmpty) const EmptyState(icon: Icons.cloud_off, message: 'نسخه پشتیبانی موجود نیست'),
           ..._backups.map((b) => Padding(
@@ -310,6 +318,29 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       showAppSnack(context, 'پشتیبان ساخته شد (${(result.sizeBytes / 1024).toStringAsFixed(1)} کیلوبایت)');
     } else {
       showAppSnack(context, 'خطا: ${result.error}', isError: true);
+    }
+  }
+
+  /// افزودن فایل بکاپ از حافظه گوشی (مثلاً فایل دموی کارفرما)
+  Future<void> _importBackup() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(withData: true, type: FileType.any);
+      if (picked == null || picked.files.isEmpty) return;
+      final f = picked.files.first;
+      final bytes = f.bytes ?? (f.path != null ? await File(f.path!).readAsBytes() : null);
+      if (bytes == null) {
+        if (mounted) showAppSnack(context, 'خواندن فایل ممکن نشد', isError: true);
+        return;
+      }
+      final target = await BackupService.importFile(f.name, bytes);
+      await _load();
+      if (!mounted) return;
+      showAppSnack(context, 'فایل بکاپ افزوده شد — برای بازگردانی روی آیکون بازیابی بزنید');
+      final check = await BackupService.validateBackup(target);
+      if (!mounted) return;
+      showAppSnack(context, check.ok ? 'فایل سالم است؛ آماده بازیابی' : 'هشدار: ${check.message}', isError: !check.ok);
+    } catch (e) {
+      if (mounted) showAppSnack(context, 'خطا در افزودن فایل: $e', isError: true);
     }
   }
 
