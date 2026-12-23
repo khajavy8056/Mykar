@@ -14,6 +14,8 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.provider.Telephony
 import androidx.core.app.ActivityCompat
@@ -74,32 +76,95 @@ class MainActivity : FlutterFragmentActivity() {
         soundPool = pool
     }
 
+    /** جلوگیری از پخش پشت سر هم/هم‌زمان (حداقل ۲۵۰ms فاصله برای صدای تکراری) */
+    private fun throttleAllows(name: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (name == lastSoundName && now - lastSoundAt < 250) return false
+        lastSoundAt = now
+        lastSoundName = name
+        return true
+    }
+
+    /** لرزش کوتاه اختصاصی هر رویداد — وقتی گوشی بی‌صدا یا لرزان است */
+    @Suppress("DEPRECATION")
+    private fun vibrateFor(name: String) {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                getSystemService(VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            // الگوی کوتاه متفاوت برای هر خانوادهٔ رویداد
+            val pattern: LongArray = when (name) {
+                "checkin" -> longArrayOf(0, 40)
+                "checkout" -> longArrayOf(0, 25, 60, 25)
+                "income" -> longArrayOf(0, 30, 45, 30)
+                "expense" -> longArrayOf(0, 60)
+                "salary" -> longArrayOf(0, 45, 60, 45)
+                else -> longArrayOf(0, 35)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                vibrator.vibrate(pattern, -1)
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun playSound(name: String, volume: Float, result: MethodChannel.Result) {
         try {
-            ensureSounds()
-            val pool = soundPool ?: run { result.success(false); return }
-            val id = soundIds[name] ?: run { result.success(false); return }
-
-            // احترام به حالت بی‌صدا/لرزان دستگاه
+            if (!throttleAllows(name)) {
+                result.success(false)
+                return
+            }
+            // صداها در برنامه همیشه فعال هستند؛ فقط اگر گوشی بی‌صدا/لرزان باشد ویبره می‌زنیم
             val am = getSystemService(AUDIO_SERVICE) as? AudioManager
             val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
             if (mode != AudioManager.RINGER_MODE_NORMAL) {
+                vibrateFor(name)
+                result.success(true)
+                return
+            }
+            ensureSounds()
+            val pool = soundPool ?: run { vibrateFor(name); result.success(false); return }
+            val id = soundIds[name]
+            if (id == null || id == 0) {
+                vibrateFor(name)
                 result.success(false)
                 return
             }
-            // جلوگیری از پخش هم‌زمان/تکراری پشت سر هم (حداقل ۲۵۰ میلی‌ثانیه فاصله)
-            val now = System.currentTimeMillis()
-            if (name == lastSoundName && now - lastSoundAt < 250) {
-                result.success(false)
-                return
-            }
-            lastSoundAt = now
-            lastSoundName = name
             val vol = volume.coerceIn(0f, 1f)
             pool.play(id, vol, vol, 1, 0, 1f)
             result.success(true)
         } catch (e: Exception) {
             result.success(false)
+        }
+    }
+
+    /** باز کردن لینک بیرونی: تماس، ایمیل، تلگرام، وب */
+    private fun openExternalUrl(url: String): Boolean {
+        return try {
+            val intent = when {
+                url.startsWith("tel:") -> Intent(Intent.ACTION_DIAL, Uri.parse(url))
+                url.startsWith("mailto:") -> Intent(Intent.ACTION_SENDTO, Uri.parse(url))
+                else -> Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (e: Exception) {
+            // برای تلگرام: اگر لینک وب باز نشد، تلاش با اسکیم tg
+            try {
+                if (url.contains("t.me/")) {
+                    val user = url.substringAfter("t.me/").trim('/')
+                    val tg = Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=$user"))
+                    tg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(tg)
+                    return true
+                }
+            } catch (_: Exception) {}
+            false
         }
     }
 
@@ -201,8 +266,55 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "playSound" -> {
                     val name = call.argument<String>("name") ?: "success"
-                    val volume = (call.argument<Double>("volume") ?: 0.8).toFloat()
+                    val volume = (call.argument<Double>("volume") ?: 1.0).toFloat()
                     playSound(name, volume, result)
+                }
+
+                "openUrl" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    result.success(if (url.isEmpty()) false else openExternalUrl(url))
+                }
+
+                "requestNotificationPermission" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            ActivityCompat.requestPermissions(this, arrayOf("android.permission.POST_NOTIFICATIONS"), 4812)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "isIgnoringBatteryOptimizations" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            val pm = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+                            result.success(pm?.isIgnoringBatteryOptimizations(packageName) ?: true)
+                        } else {
+                            result.success(true)
+                        }
+                    } catch (e: Exception) {
+                        result.success(true)
+                    }
+                }
+
+                "requestIgnoreBatteryOptimizations" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            val pm = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+                            if (pm?.isIgnoringBatteryOptimizations(packageName) != true) {
+                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                intent.data = Uri.parse("package:$packageName")
+                                startActivity(intent)
+                            }
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 }
 
                 "stopSounds" -> {
