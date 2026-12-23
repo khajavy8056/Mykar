@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -240,10 +241,22 @@ class EmployeeAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
       child: hasAsset
-          ? Image.asset(assetKey!, fit: BoxFit.cover, width: size, height: size,
-              errorBuilder: (c, e, s) => Text(initial, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: size * 0.4)))
+          ? _imageOf(assetKey!, initial, size)
           : Text(initial, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: size * 0.4)),
     );
+  }
+
+  /// تصویر واقعی از فایل/شبکه، یا asset قدیمی، با بازگشت به حرف اول نام
+  Widget _imageOf(String key, String initial, double size) {
+    final fallback = Text(initial, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: size * 0.4));
+    if (key.startsWith('file:') || key.startsWith('/')) {
+      final path = key.startsWith('file:') ? key.substring(5) : key;
+      return Image.file(File(path), fit: BoxFit.cover, width: size, height: size, errorBuilder: (c, e, s) => fallback);
+    }
+    if (key.startsWith('http://') || key.startsWith('https://')) {
+      return Image.network(key, fit: BoxFit.cover, width: size, height: size, errorBuilder: (c, e, s) => fallback);
+    }
+    return Image.asset(key, fit: BoxFit.cover, width: size, height: size, errorBuilder: (c, e, s) => fallback);
   }
 }
 
@@ -384,4 +397,56 @@ class AvatarPickerSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// تصویر کوچک یک رکورد (ابزار/قطعه/پروژه): اگر عکس واقعی دارد همان، وگرنه آیکون
+class EntityThumb extends StatelessWidget {
+  final String? photoKey;
+  final IconData icon;
+  final Color color;
+  final double size;
+  final double radius;
+  const EntityThumb({
+    super.key,
+    this.photoKey,
+    required this.icon,
+    required this.color,
+    this.size = 44,
+    this.radius = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final path = (photoKey ?? '').startsWith('file:')
+        ? photoKey!.substring(5)
+        : ((photoKey ?? '').startsWith('/') ? photoKey : null);
+    final net = PhotoServiceKey.isNetwork(photoKey) ? photoKey : null;
+    Widget fallback = Icon(icon, color: Colors.white, size: size * 0.5);
+    Widget? image;
+    if (path != null) {
+      image = Image.file(File(path), fit: BoxFit.cover, width: size, height: size,
+          errorBuilder: (c, e, s) => fallback);
+    } else if (net != null) {
+      image = Image.network(net, fit: BoxFit.cover, width: size, height: size,
+          errorBuilder: (c, e, s) => fallback);
+    }
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: image == null ? LinearGradient(colors: [color.withOpacity(0.95), color.withOpacity(0.55)]) : null,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: image ?? fallback,
+    );
+  }
+}
+
+/// بررسی نوع کلید تصویر بدون وابستگی به سرویس‌ها
+class PhotoServiceKey {
+  PhotoServiceKey._();
+  static bool isNetwork(String? key) => key != null && (key.startsWith('http://') || key.startsWith('https://'));
 }

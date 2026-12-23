@@ -13,6 +13,9 @@
     <!-- برای نصب نسخه جدید از داخل خود برنامه (به‌روزرسانی درون‌برنامه‌ای) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- خواندن پیامک‌های بانکی برای ثبت خودکار تراکنش‌ها (اختیاری، با اجازه کاربر) -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application

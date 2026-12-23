@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/media/stock_image_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../finance/finance_screen.dart';
@@ -15,8 +20,31 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  StreamSubscription<List<ConnectivityResult>>? _netSub;
+  Timer? _startupTimer;
 
   void _go(int i) => setState(() => _index = i);
+
+  @override
+  void initState() {
+    super.initState();
+    // تصویر ابزارهایی که هنوز عکس ندارند: کمی بعد از بالا آمدن برنامه
+    _startupTimer = Timer(const Duration(seconds: 6), () => StockImageService.retryPending());
+    // هر بار اینترنت وصل شد، تلاش دوباره (بدون معطل کردن کاربر)
+    try {
+      _netSub = Connectivity().onConnectivityChanged.listen((results) {
+        final online = results.any((r) => r != ConnectivityResult.none);
+        if (online) StockImageService.retryPending();
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _netSub?.cancel();
+    _startupTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

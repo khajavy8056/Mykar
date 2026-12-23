@@ -5,6 +5,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import 'sms_sync_screen.dart';
 
 class AccountsScreen extends ConsumerWidget {
   const AccountsScreen({super.key});
@@ -14,6 +15,15 @@ class AccountsScreen extends ConsumerWidget {
     final accounts = ref.watch(accountsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('حساب‌ها'), actions: [
+        IconButton(
+          tooltip: 'پیامک بانکی',
+          icon: const Icon(Icons.sms_outlined),
+          onPressed: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsSyncScreen()));
+            ref.invalidate(accountsProvider);
+            ref.invalidate(totalBalanceProvider);
+          },
+        ),
         IconButton(icon: const Icon(Icons.add), onPressed: () async {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountFormScreen()));
           ref.invalidate(accountsProvider);
@@ -100,6 +110,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
   final _sheba = TextEditingController();
   final _owner = TextEditingController();
   final _initial = TextEditingController();
+  final _smsKeywords = TextEditingController();
+  bool _smsEnabled = false;
 
   @override
   void initState() {
@@ -113,6 +125,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       _sheba.text = e['sheba'] ?? '';
       _owner.text = e['owner_name'] ?? '';
       _initial.text = (e['initial_balance'] ?? 0).toString();
+      _smsKeywords.text = (e['sms_keywords'] ?? '').toString();
+      _smsEnabled = ((e['sms_enabled'] as int?) ?? 0) == 1;
     }
   }
 
@@ -136,6 +150,25 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         TextField(controller: _owner, decoration: const InputDecoration(labelText: 'نام صاحب حساب')),
         const SizedBox(height: 12),
         TextField(controller: _initial, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'موجودی اولیه (تومان)')),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          value: _smsEnabled,
+          onChanged: (v) => setState(() => _smsEnabled = v),
+          title: const Text('اتصال این حساب به پیامک بانک', style: TextStyle(fontSize: 13)),
+          subtitle: const Text('واریز و برداشت‌های همین حساب از پیامک‌ها خودکار ثبت می‌شود', style: TextStyle(fontSize: 10.5)),
+          activeColor: AppColors.primary,
+        ),
+        if (_smsEnabled) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _smsKeywords,
+            decoration: const InputDecoration(
+              labelText: 'کلیدواژه‌های پیامک (اختیاری)',
+              helperText: 'اگر شمارهٔ کارت در پیامک نیست، عبارتی که تکرار می‌شود را با کاما بنویسید',
+              helperMaxLines: 2,
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         SizedBox(height: 50, child: ElevatedButton(onPressed: _save, child: const Text('ذخیره'))),
       ]),
@@ -159,6 +192,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       'owner_name': _owner.text.trim(),
       'last4': last4,
       'initial_balance': int.tryParse(_initial.text.replaceAll(',', '')) ?? 0,
+      'sms_enabled': _smsEnabled ? 1 : 0,
+      'sms_keywords': _smsKeywords.text.trim(),
       'updated_at': now,
     };
     try {

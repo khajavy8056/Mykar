@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 4;
+  static const int dbVersion = 5;
   static Database? _db;
 
   /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
@@ -515,6 +515,14 @@ class AppDatabase {
 
     await db.insert('settings', {'key': 'app_name', 'value': 'کار و کاسبی من'});
     await db.insert('settings', {'key': 'theme_mode', 'value': 'system'});
+    await db.insert('settings', {'key': 'currency', 'value': 'تومان'});
+    await db.insert('settings', {'key': 'work_hours', 'value': '8'});
+    await db.insert('settings', {'key': 'overtime_rate_default', 'value': '0'});
+    await db.insert('settings', {'key': 'owner_name', 'value': ''});
+    await db.insert('settings', {'key': 'company_name', 'value': ''});
+    await db.insert('settings', {'key': 'onboarding_done', 'value': '0'});
+    await db.insert('settings', {'key': 'sms_enabled', 'value': '0'});
+    await db.insert('settings', {'key': 'sms_reminder', 'value': '1'});
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -622,6 +630,49 @@ class AppDatabase {
         await db.rawUpdate("UPDATE settings SET value = 'کار و کاسبی من' WHERE key = 'app_name' AND value = 'مدیریت پروژه‌ها'");
       } catch (_) {}
     }
+    if (oldVersion < 5) {
+      // ۵: تصویر واقعی پروفایل، تصویر خودکار ابزار/قطعه و اتصال پیامک بانکی
+      // همه با «افزودن در صورت نبود» انجام می‌شود؛ هیچ داده‌ای حذف یا بازنویسی نمی‌شود.
+      await _addColumnIfMissing(db, 'employees', 'photo_path', 'TEXT');
+      await _addColumnIfMissing(db, 'tools', 'photo_path', 'TEXT');
+      await _addColumnIfMissing(db, 'tools', 'photo_url', 'TEXT');
+      await _addColumnIfMissing(db, 'tools', 'kind', 'TEXT');
+      await _addColumnIfMissing(db, 'projects', 'photo_path', 'TEXT');
+      await _addColumnIfMissing(db, 'accounts', 'sms_enabled', 'INTEGER NOT NULL DEFAULT 0');
+      await _addColumnIfMissing(db, 'accounts', 'sms_keywords', 'TEXT');
+      await _addColumnIfMissing(db, 'accounts', 'sms_last_sync', 'TEXT');
+      await db.execute('''CREATE TABLE IF NOT EXISTS bank_sms (
+        id TEXT PRIMARY KEY,
+        sms_id TEXT,
+        sender TEXT,
+        body TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        account_id TEXT,
+        amount INTEGER NOT NULL DEFAULT 0,
+        direction TEXT,
+        balance_after INTEGER,
+        category TEXT,
+        status TEXT NOT NULL DEFAULT 'جدید',
+        transaction_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_bank_sms_received ON bank_sms(received_at)');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_bank_sms_status ON bank_sms(status)');
+      await db.execute('''CREATE TABLE IF NOT EXISTS image_cache (
+        id TEXT PRIMARY KEY,
+        query TEXT NOT NULL,
+        url TEXT,
+        local_path TEXT,
+        source TEXT,
+        created_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_image_cache_query ON image_cache(query)');
+    }
+    // ترمیم نهایی ساختار پس از هر ارتقا (ایمن و تکرارپذیر)
+    try {
+      await _repairSchema(db);
+    } catch (_) {}
   }
 
   /// تکمیل ساختار جدول‌ها در هر بار باز شدن دیتابیس (ایمن و تکرارپذیر)
@@ -642,6 +693,14 @@ class AppDatabase {
       ['attendance', 'status', "TEXT NOT NULL DEFAULT 'بسته'"],
       ['transactions', 'employee_id', 'TEXT'],
       ['transactions', 'source', 'TEXT'],
+      ['employees', 'photo_path', 'TEXT'],
+      ['tools', 'photo_path', 'TEXT'],
+      ['tools', 'photo_url', 'TEXT'],
+      ['tools', 'kind', 'TEXT'],
+      ['projects', 'photo_path', 'TEXT'],
+      ['accounts', 'sms_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+      ['accounts', 'sms_keywords', 'TEXT'],
+      ['accounts', 'sms_last_sync', 'TEXT'],
     ];
     for (final c in columns) {
       // شکست یک ستون نباید بقیه ترمیم را متوقف کند
@@ -671,6 +730,35 @@ class AppDatabase {
       updated_at TEXT NOT NULL
     )''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_adj_emp ON employee_adjustments(employee_id)');
+    // پیامک‌های بانکی (اتصال حساب به پیامک) — ساخت ایمن و تکرارپذیر
+    await db.execute('''CREATE TABLE IF NOT EXISTS bank_sms (
+      id TEXT PRIMARY KEY,
+      sms_id TEXT,
+      sender TEXT,
+      body TEXT NOT NULL,
+      received_at TEXT NOT NULL,
+      account_id TEXT,
+      amount INTEGER NOT NULL DEFAULT 0,
+      direction TEXT,
+      balance_after INTEGER,
+      category TEXT,
+      status TEXT NOT NULL DEFAULT 'جدید',
+      transaction_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_bank_sms_received ON bank_sms(received_at)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_bank_sms_status ON bank_sms(status)');
+    // کش تصاویر اینترنتی ابزار/قطعه — جلوگیری از دانلود دوباره
+    await db.execute('''CREATE TABLE IF NOT EXISTS image_cache (
+      id TEXT PRIMARY KEY,
+      query TEXT NOT NULL,
+      url TEXT,
+      local_path TEXT,
+      source TEXT,
+      created_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_image_cache_query ON image_cache(query)');
   }
 
   /// تبدیل ارقام فارسی/عربی ساعت‌ها به لاتین تا محاسبات کارکرد و حقوق درست شود

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/media/photo_service.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
@@ -106,6 +107,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   String _status = 'فعال';
   String? _avatarKey;
   String? _colorKey;
+  bool _pickingPhoto = false;
 
   @override
   void initState() {
@@ -152,7 +154,10 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('تصویر پروفایل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                Text('برای تغییر تصویر ضربه بزنید', style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
+                Text(
+                  _pickingPhoto ? 'در حال آماده‌سازی تصویر…' : 'با دوربین یا گالری عکس واقعی بگیرید — یا ضربه بزنید',
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness)),
+                ),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, children: Decor.palette.map((c) {
                   final active = _colorKey == Decor.colorKey(c);
@@ -242,6 +247,26 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   }
 
   Future<void> _pickAvatar() async {
+    final choice = await showPhotoSourceSheet(context, title: 'تصویر پروفایل کارمند');
+    if (!mounted || choice == null) return;
+    if (choice == 'remove') {
+      await PhotoService.deleteKey(_avatarKey);
+      setState(() => _avatarKey = null);
+      return;
+    }
+    if (choice == 'gallery' || choice == 'camera') {
+      setState(() => _pickingPhoto = true);
+      final key = await PhotoService.pick(folder: 'employees', fromCamera: choice == 'camera');
+      if (!mounted) return;
+      setState(() {
+        _pickingPhoto = false;
+        if (key != null) _avatarKey = key;
+      });
+      if (key == null) showAppSnack(context, 'تصویری انتخاب نشد', isError: true);
+      return;
+    }
+    // تصاویر پیش‌فرض آمادهٔ برنامه
+    if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       showDragHandle: true,

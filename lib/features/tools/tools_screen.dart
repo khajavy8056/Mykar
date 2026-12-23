@@ -9,6 +9,8 @@ import '../../core/theme/decor.dart';
 import '../../core/tools/tool_stock.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/media/photo_service.dart';
+import '../../core/media/stock_image_service.dart';
 
 /// ابزار و تجهیزات — با انبار چندمحلی
 /// هر ابزار می‌تواند هم‌زمان در چند محل باشد (۲ در انبار، ۲ در پروژه الف، …)
@@ -224,6 +226,10 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
   Widget _iconBox(Map<String, dynamic> t) {
     final color = Decor.resolveColor(t['color_key'] as String?, fallback: AppColors.moduleTools);
     final icon = Decor.resolveIcon(t['icon_key'] as String?, tool: true);
+    final photo = t['photo_path'] as String?;
+    if (photo != null && photo.isNotEmpty) {
+      return EntityThumb(photoKey: photo, icon: icon, color: color, size: 46, radius: 14);
+    }
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
@@ -280,6 +286,10 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
   String? _iconKey;
   String? _colorKey;
   bool _createExpense = false;
+  String? _photoPath;
+  String? _photoUrl;
+  bool _fetchingPhoto = false;
+  String _kind = 'ابزار';
 
   @override
   void initState() {
@@ -298,6 +308,9 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       _health = e['health_status'] ?? _health;
       _iconKey = e['icon_key'] as String?;
       _colorKey = e['color_key'] as String?;
+      _photoPath = e['photo_path'] as String?;
+      _photoUrl = e['photo_url'] as String?;
+      _kind = (e['kind'] as String?) ?? 'ابزار';
     } else if (widget.presetPurchasePrice != null) {
       _price.text = widget.presetPurchasePrice.toString();
     }
@@ -351,6 +364,47 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
           ]),
         ),
         const SizedBox(height: 12),
+        GlassCard(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              EntityThumb(
+                photoKey: _photoPath,
+                icon: Decor.resolveIcon(_iconKey, tool: true),
+                color: color,
+                size: 64,
+                radius: 18,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('تصویر ابزار / قطعه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 2),
+                  Text(
+                    _fetchingPhoto
+                        ? 'در حال جستجوی تصویر در اینترنت…'
+                        : 'خودکار از اینترنت، از گالری یا با دوربین',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness)),
+                  ),
+                ]),
+              ),
+              if (_fetchingPhoto) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+            ]),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _photoChip(Icons.auto_awesome, 'خودکار از اینترنت', _autoFetchPhoto),
+              _photoChip(Icons.photo_library_outlined, 'گالری', () => _pickPhoto(false)),
+              _photoChip(Icons.photo_camera_outlined, 'دوربین', () => _pickPhoto(true)),
+              if ((_photoPath ?? '').isNotEmpty) _photoChip(Icons.delete_outline, 'حذف', _removePhoto, danger: true),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+              'نام ابزار را بنویسید (مثلاً دریل، دستگاه جوش، پنل خورشیدی، کابل) و «خودکار» را بزنید؛ تصویر مرتبط از اینترنت آورده و ذخیره می‌شود و دیگر دوباره دانلود نمی‌شود.',
+              style: TextStyle(fontSize: 10, height: 1.6, color: AppColors.textMuted(Theme.of(context).brightness)),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
         TextField(controller: _name, decoration: const InputDecoration(labelText: 'نام ابزار *')),
         const SizedBox(height: 12),
         Row(children: [
@@ -373,12 +427,25 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
           Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)'))),
         ]),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          value: _health,
-          decoration: const InputDecoration(labelText: 'وضعیت سلامت'),
-          items: ['سالم', 'نیازمند تعمیر', 'خراب', 'مفقود', 'اسقاط‌شده'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-          onChanged: (v) => setState(() => _health = v ?? _health),
-        ),
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              value: _health,
+              decoration: const InputDecoration(labelText: 'وضعیت سلامت'),
+              items: ['سالم', 'نیازمند تعمیر', 'خراب', 'مفقود', 'اسقاط‌شده'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+              onChanged: (v) => setState(() => _health = v ?? _health),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              value: _kind,
+              decoration: const InputDecoration(labelText: 'نوع'),
+              items: ['ابزار', 'قطعه'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+              onChanged: (v) => setState(() => _kind = v ?? _kind),
+            ),
+          ),
+        ]),
         const SizedBox(height: 12),
         if (widget.existing == null)
           GlassCard(
@@ -415,6 +482,58 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
     );
   }
 
+  Widget _photoChip(IconData icon, String label, VoidCallback onTap, {bool danger = false}) {
+    final color = danger ? AppColors.danger : AppColors.primary;
+    return ActionChip(
+      avatar: Icon(icon, size: 16, color: color),
+      label: Text(label, style: TextStyle(fontSize: 11, color: color)),
+      onPressed: onTap,
+    );
+  }
+
+  /// تصویر خودکار از اینترنت بر اساس نام و دسته‌بندی
+  Future<void> _autoFetchPhoto() async {
+    if (_name.text.trim().isEmpty) {
+      showAppSnack(context, 'اول نام ابزار یا قطعه را بنویسید', isError: true);
+      return;
+    }
+    setState(() => _fetchingPhoto = true);
+    final query = StockImageService.queryFor(_name.text.trim(), category: _category.text.trim(), kind: _kind);
+    final path = await StockImageService.forQuery(query, folder: 'tools');
+    if (!mounted) return;
+    setState(() {
+      _fetchingPhoto = false;
+      if (path != null) {
+        _photoPath = path;
+        _photoUrl = null;
+      }
+    });
+    if (path == null) {
+      showAppSnack(context, 'تصویری پیدا نشد (اینترنت یا نتیجه جستجو) — می‌توانید از گالری انتخاب کنید', isError: true);
+    } else {
+      showAppSnack(context, 'تصویر «$query» ذخیره شد');
+    }
+  }
+
+  Future<void> _pickPhoto(bool camera) async {
+    final key = await PhotoService.pick(folder: 'tools', fromCamera: camera);
+    if (!mounted) return;
+    if (key == null) {
+      showAppSnack(context, 'تصویری انتخاب نشد', isError: true);
+      return;
+    }
+    setState(() {
+      _photoPath = key;
+      _photoUrl = null;
+    });
+  }
+
+  Future<void> _removePhoto() async {
+    final old = _photoPath;
+    setState(() => _photoPath = null);
+    if (old != null && old.startsWith('file:')) await PhotoService.deleteKey(old);
+  }
+
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) {
       showAppSnack(context, 'نام ابزار الزامی است', isError: true);
@@ -435,6 +554,9 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       'health_status': _health,
       'icon_key': _iconKey,
       'color_key': _colorKey,
+      'kind': _kind,
+      'photo_path': _photoPath,
+      'photo_url': _photoUrl,
       'location': 'انبار مرکزی',
       'location_type': 'انبار',
       'description': _desc.text.trim(),
@@ -481,6 +603,15 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
           });
         }
         await AppDatabase.logAudit('tool', id, 'create', _name.text.trim());
+        // تصویر خودکار برای ابزار تازه (بعد از ذخیره، در پس‌زمینه)
+        if ((_photoPath ?? '').isEmpty) {
+          StockImageService.autoAssignTool(
+            id,
+            name: _name.text.trim(),
+            category: _category.text.trim(),
+            kind: _kind,
+          );
+        }
       } else {
         await AppDatabase.update('tools', data, where: 'id = ?', whereArgs: [widget.existing!['id']]);
         await AppDatabase.logAudit('tool', widget.existing!['id'] as String, 'update', _name.text.trim());
