@@ -193,4 +193,67 @@ void main() {
       expect(r.referenceNumber, '11223344');
     });
   });
+
+  group('رسید واقعی کاربر — ارقام فارسی با جداکننده «٬»', () {
+    const sample1 = '''
+‏امید کاری
+مبلغ :۱۰۰٬۰۰۰٬۰۰۰ ریال
+زمان : سه‌شنبه، ۱ دی ۱۴۰۵ ۲۲:۵۸
+واریز به کارت : ‎۶۲۱۹  ۸۶۱۹  ۱۹۸۷  ۹۵۴۳
+شماره پیگیری : ۹۴۹۰۷۶
+شماره مرجع : ۶۳۵۶۲۲۹۴۹۰۷۶
+''';
+
+    test('مبلغ ۱۰۰٬۰۰۰٬۰۰۰ ریال = ۱۰٬۰۰۰٬۰۰۰ تومان (نه ۱۰ تومان)', () {
+      final r = ReceiptParser.parse(sample1);
+      expect(r.amount, 10000000);
+      expect(r.amountUnit, 'ریال');
+      expect(r.amountOriginal, 100000000);
+      expect(r.amountText, '10,000,000 تومان');
+    });
+
+    test('تاریخ، ساعت، پیگیری، مرجع و کارت مقصد', () {
+      final r = ReceiptParser.parse(sample1);
+      expect(r.date, '1405/10/01');
+      expect(r.time, '22:58');
+      expect(r.trackingNumber, '949076');
+      expect(r.referenceNumber, '635622949076');
+      expect(r.destCard, '6219861919879543');
+      expect(r.transactionType, contains('دریافت'));
+    });
+
+    const sample2 = '''
+‏بلو
+انتقال محمدصدیق خواجوی کارت به کارت
+سپرده: ‎۶۲۱۹  ۸۶** **** ۹۵۴۳
+مبلغ: ۶٬۲۸۰٬۰۰۰ ریال
+تاریخ: ۱:۵۶ چهارشنبه، ۲ دی ۱۴۰۵
+واریز به: ‎۶۰۳۷  ۶۹۱۵  ۶۸۳۹  ۴۱۵۹
+به نام حسین کجینی
+شماره پیگیری: ۱۷۴۱۷۸
+شماره مرجع: ۷۹۷۸۳۸۷۳۰۱۰۶
+''';
+
+    test('کارت به کارت با کارت نیمه‌مخفی و نام‌های دو طرف', () {
+      final r = ReceiptParser.parse(sample2);
+      expect(r.amount, 628000);
+      expect(r.date, '1405/10/02');
+      expect(r.time, '01:56');
+      expect(r.destCard, '6037691568394159');
+      expect(r.sourceCard, isNotNull);
+      expect(r.sourceCard!.endsWith('9543'), isTrue);
+      expect(r.sourceName, contains('محمدصدیق'));
+      expect(r.destName, contains('حسین'));
+      expect(r.trackingNumber, '174178');
+      expect(r.referenceNumber, '797838730106');
+      expect(r.transactionType, contains('انتقال'));
+      expect(r.bankName, contains('بلو'));
+    });
+
+    test('جداکننده فارسی در مبلغ تومانی هم درست خوانده می‌شود', () {
+      final r = ReceiptParser.parse('مبلغ: ۲٬۵۰۰٬۰۰۰ تومان');
+      expect(r.amount, 2500000);
+      expect(r.amountUnit, 'تومان');
+    });
+  });
 }

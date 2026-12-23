@@ -86,8 +86,8 @@ class ReceiptParser {
       'نام دریافت کننده', 'نام دریافت‌کننده', 'دریافت کننده', 'دریافت‌کننده', 'نام گیرنده', 'گیرنده',
       'ذینفع', 'به نام', 'نام مقصد', 'مقصد', 'صاحب حساب مقصد', 'credited to', 'beneficiary',
     ],
-    _Field.sourceCard: ['کارت مبدأ', 'شماره کارت مبدأ', 'از کارت', 'کارت برداشت', 'حساب مبدأ', 'شماره حساب مبدأ', 'از حساب', 'مبدأ'],
-    _Field.destCard: ['کارت مقصد', 'شماره کارت مقصد', 'به کارت', 'کارت واریز', 'حساب مقصد', 'شماره حساب مقصد', 'به حساب', 'واریز به کارت', 'واریز به حساب', 'مقصد'],
+    _Field.sourceCard: ['کارت مبدأ', 'شماره کارت مبدأ', 'از کارت', 'کارت برداشت', 'حساب مبدأ', 'شماره حساب مبدأ', 'از حساب', 'سپرده', 'مبدأ'],
+    _Field.destCard: ['کارت مقصد', 'شماره کارت مقصد', 'به کارت', 'کارت واریز', 'حساب مقصد', 'شماره حساب مقصد', 'به حساب', 'واریز به کارت', 'واریز به حساب', 'واریز به', 'مقصد'],
     _Field.account: ['شماره حساب', 'حساب', 'account number', 'account'],
     _Field.description: ['بابت', 'شرح تراکنش', 'شرح', 'توضیحات', 'دلیل', 'description'],
     _Field.issuer: ['صادرکننده', 'نام صادرکننده', 'issuer'],
@@ -167,14 +167,16 @@ class ReceiptParser {
     s = s
         .replaceAll('ي', 'ی')
         .replaceAll('ك', 'ک')
-        .replaceAll('ٔ', '')
         .replaceAll('\u200f', ' ')
         .replaceAll('\u200e', ' ')
         .replaceAll('\u200c', ' ')
         .replaceAll('：', ':')
         .replaceAll('︰', ':')
         .replaceAll('﷼', ' ریال ')
-        .replaceAll('٫', '.');
+        .replaceAll('٫', '.')
+        // جداکنندهٔ هزارگان فارسی/عربی → کاما (وگرنه مبلغ «۱۰۰٬۰۰۰٬۰۰۰» به قطعات شکسته می‌شود)
+        .replaceAll('٬', ',')
+        .replaceAll('،', ',');
     // یکسان‌سازی فاصله‌های تکراری داخل هر خط
     return s.split('\n').map((l) => l.replaceAll(RegExp(r'[ \t]+'), ' ').trim()).join('\n');
   }
@@ -249,7 +251,7 @@ class ReceiptParser {
   /// استخراج اولین عدد قابل‌قبول پولی از یک مقدار
   static (int, String?)? _moneyCandidate(String value, String? defaultUnit) {
     final unit = _unitOf(value) ?? defaultUnit;
-    final matches = RegExp(r'\d[\d,.\s]*\d|\d').allMatches(value);
+    final matches = RegExp(r'\d[\d,.\s٬٬،]*\d|\d').allMatches(value);
     for (final m in matches) {
       final raw = m.group(0)!;
       if (_looksLikeCard(raw) || _looksLikeShaba(raw)) continue;
@@ -269,7 +271,7 @@ class ReceiptParser {
 
   /// جست‌وجوی «عدد + تومان/ریال» در کل متن (مطمئن‌ترین حالت)
   static (int, String)? _moneyWithUnit(String text) {
-    final re = RegExp(r'(\d[\d,.\s]{2,18})\s*(تومان|ریال)');
+    final re = RegExp(r'(\d[\d,.\s٬٬،]{2,18})\s*(تومان|ریال)');
     for (final m in re.allMatches(text)) {
       final raw = m.group(1)!.trim();
       if (_looksLikeCard(raw)) continue;
@@ -439,7 +441,14 @@ class ReceiptParser {
   static String? _firstCardIn(String? value) {
     if (value == null) return null;
     final m = RegExp(r'(?<!\d)(\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})(?!\d)').firstMatch(value);
-    return m?.group(1)?.replaceAll(RegExp(r'[\s-]'), '');
+    if (m != null) return m.group(1)!.replaceAll(RegExp(r'[\s-]'), '');
+    // کارت نیمه‌مخفی مثل «۶۲۱۹ ۸۶** **** ۹۵۴۳» — چهار رقم اول و چهار رقم آخر
+    final masked = RegExp(r'(\d{4})[\s-]+(\d{2})[\s*-]*\**[\s*-]*\**(?:[\s-]*\*{4})?[\s-]*(\d{4})').firstMatch(value);
+    if (masked != null) {
+      final parts = '${masked.group(1)}${masked.group(2)}${masked.group(3)}';
+      if (parts.length >= 10) return parts;
+    }
+    return null;
   }
 
   static String? _cardAfterLabel(String text, List<String> labels) {
@@ -462,7 +471,30 @@ class ReceiptParser {
     r.destName = _cleanName(found[_Field.destName]) ?? _nameAfterLabels(text, const [
       'دریافت کننده', 'دریافت‌کننده', 'گیرنده', 'ذینفع', 'به نام', 'مقصد',
     ]);
+    // نمونه: «انتقال محمدصدیق خواجوی کارت به کارت» — نام بعد از کلمه انتقال
+    r.sourceName ??= _nameFromTransferHeading(text);
     if (r.sourceName != null && r.sourceName == r.destName) r.destName = null;
+  }
+
+  /// استخراج نام از سرصفحهٔ «انتقال <نام> کارت به کارت»
+  static String? _nameFromTransferHeading(String text) {
+    for (final line in text.split('\n')) {
+      final l = line.trim();
+      if (!l.startsWith('انتقال')) continue;
+      final rest = l.substring('انتقال'.length).trim();
+      if (rest.isEmpty || rest.contains(':')) continue;
+      var name = rest;
+      for (final stop in [' کارت به کارت', ' کارت‌به‌کارت', ' از کارت', ' به کارت', ' به حساب', ' از حساب']) {
+        final i = name.indexOf(stop);
+        if (i > 0) name = name.substring(0, i);
+      }
+      name = name.replaceAll(RegExp(r'^\s*به\s+'), '').trim();
+      if (name.isEmpty) continue;
+      if (name.split(' ').length > 5) continue;
+      if (RegExp(r'[0-9]').hasMatch(name)) continue;
+      return name;
+    }
+    return null;
   }
 
   static String? _cleanName(String? value) {
@@ -533,13 +565,12 @@ class ReceiptParser {
 
   static String? _typeKeyword(String text) {
     final t = text.toLowerCase();
+    // «انتقال» صریح، برچسب قوی‌تری از «واریز به» است (رسید کارت‌به‌کارت)
+    if (t.contains('انتقال') || t.contains('کارت به کارت') || t.contains('transfer')) return 'انتقال';
     final hasCredit = t.contains('واریز') || t.contains('دریافت') || t.contains('deposit') || t.contains('credit');
     final hasDebit = t.contains('برداشت') || t.contains('پرداخت') || t.contains('withdraw') || t.contains('debit');
     if (hasCredit && !hasDebit) return 'دریافت';
     if (hasDebit && !hasCredit) return 'پرداخت';
-    if (t.contains('انتقال') || t.contains('transfer')) {
-      return hasCredit ? 'دریافت' : (hasDebit ? 'پرداخت' : 'انتقال');
-    }
     return null;
   }
 

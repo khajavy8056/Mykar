@@ -149,16 +149,20 @@ class _SplashScreen extends StatelessWidget {
             builder: (c, v, child) => Transform.scale(scale: v, child: child),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Container(
-                width: 108,
-                height: 108,
+                width: 112,
+                height: 112,
                 decoration: BoxDecoration(
-                  gradient: AppColors.primaryGradient,
                   borderRadius: BorderRadius.circular(30),
                   boxShadow: [
                     BoxShadow(color: AppColors.primary.withOpacity(0.35), blurRadius: 28, offset: const Offset(0, 12)),
                   ],
                 ),
-                child: const Icon(Icons.handyman_rounded, color: Colors.white, size: 52),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset('assets/branding/app_icon.png', fit: BoxFit.cover,
+                    errorBuilder: (c, e, s) => Container(
+                          decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
+                          child: const Icon(Icons.handyman_rounded, color: Colors.white, size: 52),
+                        )),
               ),
               const SizedBox(height: 22),
               Text('کار و کاسبی من',
