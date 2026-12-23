@@ -325,8 +325,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final amount = IntegrityRules.parseAmount(_amount.text);
     if (amount <= 0) return;
     final rows = await AppDatabase.query('transactions', where: 'amount = ?', whereArgs: [amount], limit: 8);
-    String? title = _title.text.trim();
-    if (title.isEmpty && _category.isNotEmpty) title = _category;
+    final titleText = _title.text.trim();
+    final title = titleText.isEmpty ? _category : titleText;
     var dup = false;
     for (final row in rows) {
       // شمارهٔ پیگیری یکسان همیشه نشانهٔ تکرار است
