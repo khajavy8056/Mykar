@@ -263,9 +263,13 @@ class _ExcessCard extends StatelessWidget {
           Expanded(child: _line(context, 'پرداخت‌شده', account.paid, AppColors.primary)),
         ]),
         const SizedBox(height: 6),
-        Text('نرخ معتبر امروز: ${PersianUtils.formatMoneyToman(data.engine.rateAt(data.employeeId, DateTime.now()))}'
-            '${isHourly ? ' در ساعت' : ' در روز'}',
-            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+        MoneyValue(
+          data.engine.rateAt(data.employeeId, DateTime.now()),
+          withToman: true,
+          prefix: 'نرخ معتبر امروز: ',
+          suffix: isHourly ? ' در ساعت' : ' در روز',
+          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness)),
+        ),
       ]),
     );
   }
@@ -309,9 +313,10 @@ class _SummaryCard extends StatelessWidget {
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          _stat(context, 'دستمزد تحقق‌یافته', PersianUtils.formatMoney(data.earned), Icons.workspace_premium, AppColors.info),
-          _stat(context, 'مانده حساب', PersianUtils.formatMoney(account.balance.abs()),
-              account.balance < 0 ? Icons.south_west : Icons.north_east, account.balance > 0 ? AppColors.success : (account.balance < 0 ? AppColors.danger : Colors.grey)),
+          _stat(context, 'دستمزد تحقق‌یافته', null, Icons.workspace_premium, AppColors.info, amount: data.earned),
+          _stat(context, 'مانده حساب', null, account.balance < 0 ? Icons.south_west : Icons.north_east,
+              account.balance > 0 ? AppColors.success : (account.balance < 0 ? AppColors.danger : Colors.grey),
+              amount: account.balance.abs()),
         ]),
         const SizedBox(height: 8),
         Text(
@@ -326,7 +331,7 @@ class _SummaryCard extends StatelessWidget {
     );
   }
 
-  Widget _stat(BuildContext context, String title, String value, IconData icon, Color color) {
+  Widget _stat(BuildContext context, String title, String? value, IconData icon, Color color, {int? amount}) {
     return Expanded(
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -339,7 +344,11 @@ class _SummaryCard extends StatelessWidget {
         child: Column(children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(height: 4),
-          FittedBox(child: Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color))),
+          FittedBox(
+            child: amount != null
+                ? MoneyText(amount, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color))
+                : Text(value ?? '', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color)),
+          ),
           const SizedBox(height: 2),
           Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 9, color: AppColors.textMuted(Theme.of(context).brightness))),
         ]),
@@ -392,7 +401,7 @@ class _ProjectWorkCard extends StatelessWidget {
               style: TextStyle(fontSize: 10.5, color: muted),
             ),
             trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(PersianUtils.formatMoney(group.earned), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color)),
+              MoneyText(group.earned, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color)),
               Text('دستمزد پروژه', style: TextStyle(fontSize: 9, color: muted)),
             ]),
             children: [
@@ -415,7 +424,7 @@ class _ProjectWorkCard extends StatelessWidget {
                       Icon(isBonus ? Icons.card_giftcard : Icons.gavel, size: 14, color: isBonus ? AppColors.success : AppColors.danger),
                       const SizedBox(width: 6),
                       Expanded(child: Text('${r['kind']}${(r['reason'] as String?)?.isNotEmpty == true ? ' — ${r['reason']}' : ''}', style: const TextStyle(fontSize: 10.5))),
-                      Text(PersianUtils.formatMoney(r['amount'] as int? ?? 0), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                      MoneyText(r['amount'] as int? ?? 0, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
                     ]),
                   );
                 }),
@@ -429,7 +438,7 @@ class _ProjectWorkCard extends StatelessWidget {
                         Icon(t['type'] == 'دریافت' ? Icons.south_west : Icons.north_east, size: 14, color: t['type'] == 'دریافت' ? AppColors.success : AppColors.danger),
                         const SizedBox(width: 6),
                         Expanded(child: Text('${t['title']} • ${_shortDate(t['date'])}', style: const TextStyle(fontSize: 10.5))),
-                        Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                        MoneyText(t['amount'] as int? ?? 0, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
                       ]),
                     )),
               ],
@@ -531,16 +540,16 @@ class _PaymentsSection extends StatelessWidget {
         const Icon(Icons.payments, size: 18, color: AppColors.secondary),
         const SizedBox(width: 6),
         const Expanded(child: Text('حقوق و پرداخت‌ها', style: TextStyle(fontWeight: FontWeight.bold))),
-        Text('جمع: ${PersianUtils.formatMoneyToman(data.paidTotal)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.success)),
+        MoneyValue(data.paidTotal, withToman: true, prefix: 'جمع: ', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.success)),
       ]),
       const SizedBox(height: 8),
       GlassCard(
         padding: const EdgeInsets.all(12),
         child: Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            _cell(context, 'دستمزد تحقق‌یافته', PersianUtils.formatMoney(account.accrued), AppColors.info),
-            _cell(context, 'پرداخت‌شده', PersianUtils.formatMoney(account.paid), AppColors.success),
-            _cell(context, 'مانده', PersianUtils.formatMoney(account.balance.abs()), account.balance >= 0 ? AppColors.primary : AppColors.danger),
+            _cell(context, 'دستمزد تحقق‌یافته', null, AppColors.info, amount: account.accrued),
+            _cell(context, 'پرداخت‌شده', null, AppColors.success, amount: account.paid),
+            _cell(context, 'مانده', null, account.balance >= 0 ? AppColors.primary : AppColors.danger, amount: account.balance.abs()),
           ]),
           if (data.payments.isEmpty) ...[
             const SizedBox(height: 10),
@@ -568,7 +577,7 @@ class _PaymentsSection extends StatelessWidget {
                         Text('${date == null ? '' : PersianUtils.formatDate(date)} • ${(p['method'] as String?) ?? 'واریز'}', style: TextStyle(fontSize: 10, color: muted)),
                       ]),
                     ),
-                    Text(PersianUtils.formatMoney(p['amount'] as int? ?? 0), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
+                    MoneyText(p['amount'] as int? ?? 0, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
                   ]),
                   details: [
                     DetailLine(label: 'مبلغ', amount: p['amount'] as int? ?? 0, withToman: true, icon: Icons.payments_outlined, color: AppColors.success),
@@ -589,10 +598,14 @@ class _PaymentsSection extends StatelessWidget {
     ]);
   }
 
-  Widget _cell(BuildContext context, String t, String v, Color color) => Column(children: [
+  Widget _cell(BuildContext context, String t, String? v, Color color, {int? amount}) => Column(children: [
         Text(t, style: TextStyle(fontSize: 9.5, color: AppColors.textMuted(Theme.of(context).brightness))),
         const SizedBox(height: 2),
-        FittedBox(child: Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: color))),
+        FittedBox(
+          child: amount != null
+              ? MoneyText(amount, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: color))
+              : Text(v ?? '', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: color)),
+        ),
       ]);
 }
 
@@ -645,11 +658,10 @@ class _LedgerSection extends StatelessWidget {
                         ]),
                       ),
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text(
-                          isPaid ? '- ${PersianUtils.formatMoney(r.paid)}' : (r.earned >= 0 ? '+ ${PersianUtils.formatMoney(r.earned)}' : '- ${PersianUtils.formatMoney(r.earned.abs())}'),
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
-                        ),
-                        Text('مانده ${PersianUtils.formatMoney(r.running)}', style: TextStyle(fontSize: 9, color: muted)),
+                        isPaid
+                            ? MoneyText(r.paid, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color))
+                            : MoneyValue(r.earned.abs(), prefix: r.earned >= 0 ? '+ ' : '- ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
+                        MoneyValue(r.running, prefix: 'مانده ', style: TextStyle(fontSize: 9, color: muted)),
                       ]),
                     ]),
                     details: [
