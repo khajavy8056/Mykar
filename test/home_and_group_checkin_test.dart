@@ -89,7 +89,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('••••••'), findsNothing);
-      expect(find.textContaining('۱٬۲۳۴٬۵۶۷'), findsOneWidget);
+      expect(find.textContaining('۱,۲۳۴,۵۶۷'), findsOneWidget);
     });
 
     testWidgets('StatCard با amount از همان قاعدهٔ چشم استفاده می‌کند', (tester) async {
