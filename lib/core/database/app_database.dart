@@ -66,6 +66,11 @@ class AppDatabase {
         try {
           await db.rawQuery('PRAGMA journal_mode = WAL');
         } catch (_) {}
+        // ترمیم ساختار: اگر نسخه‌ای از برنامه جدول/ستون تازه‌ای اضافه کرده باشد،
+        // بدون حذف داده و بدون خطا در ذخیره‌سازی، ساختار کامل می‌شود.
+        try {
+          await _repairSchema(db);
+        } catch (_) {}
       },
     ).timeout(const Duration(seconds: 25), onTimeout: () => throw TimeoutException('باز کردن دیتابیس بیش از حد طول کشید'));
   }
@@ -142,6 +147,9 @@ class AppDatabase {
         description TEXT,
         status TEXT NOT NULL DEFAULT 'در حال برنامه‌ریزی',
         progress INTEGER NOT NULL DEFAULT 0,
+        icon_key TEXT,
+        backdrop_key TEXT,
+        color_key TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -166,6 +174,8 @@ class AppDatabase {
         description TEXT,
         photo_path TEXT,
         status TEXT NOT NULL DEFAULT 'فعال',
+        avatar_key TEXT,
+        color_key TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -267,6 +277,8 @@ class AppDatabase {
         current_project_id TEXT,
         return_due_date TEXT,
         image_path TEXT,
+        icon_key TEXT,
+        color_key TEXT,
         description TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -609,6 +621,55 @@ class AppDatabase {
     }
   }
 
+  /// تکمیل ساختار جدول‌ها در هر بار باز شدن دیتابیس (ایمن و تکرارپذیر)
+  static Future<void> _repairSchema(Database db) async {
+    const columns = <List<String>>[
+      ['projects', 'icon_key', 'TEXT'],
+      ['projects', 'backdrop_key', 'TEXT'],
+      ['projects', 'color_key', 'TEXT'],
+      ['projects', 'budget_amount', 'INTEGER NOT NULL DEFAULT 0'],
+      ['employees', 'avatar_key', 'TEXT'],
+      ['employees', 'color_key', 'TEXT'],
+      ['employees', 'overtime_rate', 'INTEGER NOT NULL DEFAULT 0'],
+      ['employees', 'daily_hours', 'INTEGER NOT NULL DEFAULT 8'],
+      ['tools', 'icon_key', 'TEXT'],
+      ['tools', 'color_key', 'TEXT'],
+      ['tools', 'current_project_id', 'TEXT'],
+      ['tools', 'return_due_date', 'TEXT'],
+      ['attendance', 'status', "TEXT NOT NULL DEFAULT 'بسته'"],
+      ['transactions', 'employee_id', 'TEXT'],
+      ['transactions', 'source', 'TEXT'],
+    ];
+    for (final c in columns) {
+      // شکست یک ستون نباید بقیه ترمیم را متوقف کند
+      try {
+        await _addColumnIfMissing(db, c[0], c[1], c[2]);
+      } catch (_) {}
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS tool_stock (
+      id TEXT PRIMARY KEY,
+      tool_id TEXT NOT NULL,
+      location_type TEXT NOT NULL DEFAULT 'انبار',
+      project_id TEXT,
+      quantity INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_tool_stock_tool ON tool_stock(tool_id)');
+    await db.execute('''CREATE TABLE IF NOT EXISTS employee_adjustments (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      amount INTEGER NOT NULL DEFAULT 0,
+      date TEXT NOT NULL,
+      reason TEXT,
+      project_id TEXT,
+      transaction_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_adj_emp ON employee_adjustments(employee_id)');
+  }
+
   /// افزودن ستون در صورت نبود — مایگریشن ایمن و تکرارپذیر
   static Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
     final info = await db.rawQuery('PRAGMA table_info($table)');
@@ -629,14 +690,36 @@ class AppDatabase {
     return db.query(table, where: where, whereArgs: whereArgs, orderBy: orderBy, limit: limit);
   }
 
+  /// آیا خطای SQLite مربوط به نبود ستون/جدول است؟ (دیتابیس نصب‌شده قدیمی)
+  static bool _isSchemaError(Object e) {
+    final m = e.toString();
+    return m.contains('no column named') ||
+        m.contains('no such column') ||
+        m.contains('no such table') ||
+        m.contains('has no column');
+  }
+
   static Future<int> insert(String table, Map<String, dynamic> values) async {
     final db = await database;
-    return db.insert(table, values);
+    try {
+      return await db.insert(table, values);
+    } on DatabaseException catch (e) {
+      if (!_isSchemaError(e)) rethrow;
+      // ترمیم خودکار ساختار و تلاش دوباره — هیچ داده‌ای گم نمی‌شود
+      await _repairSchema(db);
+      return db.insert(table, values);
+    }
   }
 
   static Future<int> update(String table, Map<String, dynamic> values, {required String where, required List<dynamic> whereArgs}) async {
     final db = await database;
-    return db.update(table, values, where: where, whereArgs: whereArgs);
+    try {
+      return await db.update(table, values, where: where, whereArgs: whereArgs);
+    } on DatabaseException catch (e) {
+      if (!_isSchemaError(e)) rethrow;
+      await _repairSchema(db);
+      return db.update(table, values, where: where, whereArgs: whereArgs);
+    }
   }
 
   static Future<int> delete(String table, {required String where, required List<dynamic> whereArgs}) async {
