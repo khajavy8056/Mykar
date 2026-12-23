@@ -7,6 +7,7 @@ import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_sounds.dart';
 import '../../core/settings/money_visibility.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/error_text.dart';
 import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/money_input.dart';
