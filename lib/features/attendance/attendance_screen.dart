@@ -60,7 +60,18 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 const SizedBox(width: 10),
                 Expanded(child: StatCard(title: 'تکمیل‌شده امروز', value: PersianUtils.toFaNum(closedToday.length), icon: Icons.check_circle, color: AppColors.primary)),
               ]),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
+              Row(children: [
+                const Icon(Icons.info_outline, size: 13, color: AppColors.secondary),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    'گام ۱: ثبت ورود (کارمند + پروژه + تاریخ) • گام ۲: ثبت خروج — کارکرد از لحظه ورود حساب می‌شود، نه از نیمه‌شب',
+                    style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness)),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 12),
 
               // ---------- ۱) ورود ----------
               GlassCard(
@@ -126,7 +137,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   }
 }
 
-String _day(Map<String, dynamic> a) => ((a['date'] as String?) ?? '').substring(0, 10);
+String _day(Map<String, dynamic> a) {
+  final raw = PersianUtils.toEnDigits(((a['date'] as String?) ?? '').trim());
+  return raw.length >= 10 ? raw.substring(0, 10) : '';
+}
 bool _isOpen(Map<String, dynamic> a) => ((a['status'] as String?) ?? 'بسته') == 'باز' || ((a['check_out'] as String?) ?? '').isEmpty;
 
 /// میان‌بر ورود به ثبت خروج رکوردهای باز
@@ -414,7 +428,7 @@ class _AttendanceTile extends StatelessWidget {
                 Text(emp != null ? '${emp['first_name']} ${emp['last_name']}' : 'کارمند',
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 Text(
-                  '${PersianUtils.formatDate(DateTime.tryParse(attendance['date'] as String) ?? ClockService.now())} • '
+                  '${PersianUtils.formatDate(DateTime.tryParse((attendance['date'] as String?) ?? '') ?? ClockService.now())} • '
                   '${PersianUtils.timeText(attendance['check_in'] as String?)} تا ${(attendance['check_out'] as String?)?.isNotEmpty == true ? PersianUtils.timeText(attendance['check_out'] as String) : 'ثبت نشده'}',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
@@ -462,7 +476,7 @@ class CheckInScreen extends ConsumerStatefulWidget {
 class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   String? _employeeId;
   String? _projectId;
-  /// کارکنانی که امروز برای همین پروژه ثبت شده‌اند — دیگر در فهرست نمی‌آیند
+  /// کارکنانی که در همین تاریخ برای همین پروژه ثبت شده‌اند — دیگر در فهرست نمی‌آیند
   Set<String> _registered = {};
   TimeOfDay _in = TimeOfDay.fromDateTime(ClockService.now());
   /// تاریخ کارکرد — پیش‌فرض امروز؛ برای ثبت کارهای گذشته (کاغذی) قابل تغییر است
@@ -545,7 +559,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       _registered = rows
           .where((r) => (r['id'] as String?) != editId)
           .map((r) => r['employee_id'] as String? ?? '')
-          .where((id) => id.isNotEmpty && id != _employeeId)
+          .where((id) => id.isNotEmpty)
           .toSet();
     });
   }
@@ -571,8 +585,9 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         employees.when(
           data: (list) {
             final available = list
-                .where((e) => e['status'] != 'غیرفعال' && !_registered.contains(e['id']))
+                .where((e) => e['status'] != 'غیرفعال' && (!_registered.contains(e['id']) || e['id'] == _employeeId))
                 .toList();
+            final othersCount = _registered.where((id) => id != _employeeId).length;
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               DropdownButtonFormField<String>(
                 value: _employeeId,
@@ -581,8 +596,8 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                   labelText: 'کارمند *',
                   prefixIcon: const Icon(Icons.person),
                   helperText: available.isEmpty
-                      ? 'همه کارکنان برای این پروژه امروز ثبت شده‌اند'
-                      : (_registered.isEmpty ? null : '${PersianUtils.toFaNum(_registered.length)} نفر قبلاً برای این پروژه ثبت شده‌اند'),
+                      ? 'همه کارکنان برای این پروژه در این تاریخ ثبت شده‌اند'
+                      : (othersCount == 0 ? null : '${PersianUtils.toFaNum(othersCount)} نفر قبلاً برای این پروژه در این تاریخ ثبت شده‌اند'),
                 ),
                 items: available.map((e) => DropdownMenuItem(
                       value: e['id'] as String,
@@ -597,7 +612,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                     const Icon(Icons.check_circle, size: 14, color: AppColors.success),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text('همه کارکنان فعال امروز برای این پروژه حضورشان ثبت شده است.',
+                      child: Text('همه کارکنان فعال برای این پروژه در این تاریخ ثبت شده‌اند.',
                           style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
                     ),
                   ]),
