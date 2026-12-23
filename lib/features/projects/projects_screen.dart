@@ -1077,7 +1077,7 @@ Future<void> _openGroupCheckIn(BuildContext context, String projectId, List<Map<
                   if (picked != null) setSheet(() => time = picked);
                 },
                 icon: const Icon(Icons.schedule, size: 16),
-                label: Text(PersianUtils.toFaNum('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}')),
+                label: Text(PersianUtils.toFa('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}')),
               ),
               SizedBox(
                 width: 130,

@@ -45,7 +45,6 @@ flutter:
     - assets/backdrops/
     - assets/avatars/
     - assets/tools/
-    - assets/demo/
     - assets/branding/
   fonts:
     - family: Vazirmatn

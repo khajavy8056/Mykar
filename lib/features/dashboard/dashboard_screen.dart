@@ -13,6 +13,7 @@ import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
+import '../finance/transaction_form_screen.dart';
 import '../attendance/attendance_screen.dart';
 import '../../core/database/app_database.dart';
 import '../../core/utils/attendance_time.dart';

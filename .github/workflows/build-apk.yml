@@ -59,12 +59,18 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
-      - name: Static analysis (non-blocking, full log)
+      - name: Static analysis (errors block the build, warnings logged)
         run: |
-          flutter analyze --no-pub 2>&1 | tee analyze.log || echo "::warning::flutter analyze reported issues — see analyze.log artifact"
+          flutter analyze --no-pub 2>&1 | tee analyze.log || true
           echo "::group::analyze.log"
           cat analyze.log
           echo "::endgroup::"
+          # خطای کامپایل باید همین‌جا متوقف شود، نه بعد از ۷ دقیقه ساخت APK
+          if grep -qE "error •" analyze.log; then
+            echo "::error::flutter analyze خطای کامپایل پیدا کرد — ساخت APK متوقف شد"
+            grep -E "error •" analyze.log | head -20
+            exit 1
+          fi
 
       - name: Run unit tests
         run: |

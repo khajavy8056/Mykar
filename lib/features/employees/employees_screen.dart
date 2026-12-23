@@ -7,7 +7,6 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
-import '../../core/widgets/expandable_row.dart';
 import '../attendance/attendance_screen.dart';
 import '../attendance/salary_screen.dart';
 import '../../core/utils/persian_utils.dart';
@@ -494,7 +493,7 @@ class _BalanceCard extends StatelessWidget {
         final isHourly = engine.wageTypeOf(employeeId) == 'ساعتی';
         final rate = engine.rateAt(employeeId, DateTime.now());
         final equiv = (balance < 0 && rate > 0)
-            ? '${PersianUtils.toFaNum((balance.abs() / rate).toStringAsFixed(1))} ${isHourly ? 'ساعت' : 'روز'} کاری'
+            ? '${PersianUtils.toFa((balance.abs() / rate).toStringAsFixed(1))} ${isHourly ? 'ساعت' : 'روز'} کاری'
             : '';
         return GlassCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

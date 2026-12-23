@@ -160,10 +160,10 @@ class _ProfileData {
     if (rate <= 0) return '';
     if (engine.wageTypeOf(employeeId) == 'ساعتی') {
       final hours = amount / rate;
-      return '${PersianUtils.toFaNum(hours.toStringAsFixed(1))} ساعت کاری';
+      return '${PersianUtils.toFa(hours.toStringAsFixed(1))} ساعت کاری';
     }
     final days = amount / rate;
-    return '${PersianUtils.toFaNum(days.toStringAsFixed(1))} روز کاری';
+    return '${PersianUtils.toFa(days.toStringAsFixed(1))} روز کاری';
   }
 
   /// گروه‌بندی کارکرد بر اساس پروژه (پرشمارترین/پردرآمدترین اول)
