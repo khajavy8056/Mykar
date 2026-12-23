@@ -11,6 +11,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/attendance_time.dart';
 import '../../core/utils/clock_service.dart';
+import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -491,6 +492,9 @@ class CheckInScreen extends ConsumerStatefulWidget {
 
 class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   String? _employeeId;
+  /// انتخاب چندگانه برای «ثبت ورود گروهی» — حالت ثبت (نه ویرایش)
+  final Set<String> _selected = {};
+  final _empQuery = TextEditingController();
   String? _projectId;
   Set<String> _memberIds = {};
   bool _showAll = false;
@@ -526,6 +530,9 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     }
     // پیش‌انتخاب از پروفایل کارمند: شخص دیگر پرسیده نمی‌شود
     _employeeId ??= widget.presetEmployeeId;
+    if (widget.edit == null && widget.presetEmployeeId != null) {
+      _selected.add(widget.presetEmployeeId!);
+    }
     _projectId ??= widget.presetProjectId;
     if (_projectId != null) _loadRegistered();
     if (_projectId != null) _loadMembers();
@@ -535,7 +542,21 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   void dispose() {
     _dateText.dispose();
     _note.dispose();
+    _empQuery.dispose();
     super.dispose();
+  }
+
+  bool get _isEdit => widget.edit != null;
+
+  /// انتخاب/لغو انتخاب یک کارمند در حالت گروهی
+  void _toggleEmployee(String id) {
+    setState(() {
+      if (_selected.contains(id)) {
+        _selected.remove(id);
+      } else {
+        _selected.add(id);
+      }
+    });
   }
 
   /// روزهای میانبر برای ثبت کارکرد گذشته
@@ -740,66 +761,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         ),
         const SizedBox(height: 12),
         employees.when(
-          data: (list) {
-            final active = list.where((e) => e['status'] != 'غیرفعال').toList();
-            // ترتیب درست: فقط نیروهای همین پروژه (با گزینهٔ نمایش همه)
-            final inProject = active.where((e) => _memberIds.contains(e['id'])).toList();
-            final notInProject = active.where((e) => !_memberIds.contains(e['id'])).toList();
-            final scoped = _projectId == null || _showAll ? active : inProject;
-            final available = scoped
-                .where((e) => !_registered.contains(e['id']) || e['id'] == _employeeId)
-                .toList();
-            final othersCount = _registered.where((id) => id != _employeeId).length;
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              DropdownButtonFormField<String>(
-                value: _employeeId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'کارمند *',
-                  prefixIcon: const Icon(Icons.person),
-                  helperText: available.isEmpty
-                      ? 'همه کارکنان برای این پروژه در این تاریخ ثبت شده‌اند'
-                      : (othersCount == 0 ? null : '${PersianUtils.toFaNum(othersCount)} نفر قبلاً برای این پروژه در این تاریخ ثبت شده‌اند'),
-                ),
-                items: available.map((e) => DropdownMenuItem(
-                      value: e['id'] as String,
-                      child: Text('${e['first_name']} ${e['last_name']} — ${e['wage_type']}'),
-                    )).toList(),
-                onChanged: (v) async {
-                  if (v == null) return;
-                  if (_projectId != null && !_memberIds.contains(v)) {
-                    final emp = list.firstWhere((e) => e['id'] == v, orElse: () => {});
-                    final name = '${emp['first_name'] ?? ''} ${emp['last_name'] ?? ''}';
-                    await _confirmAddMember(v, name.trim());
-                    return;
-                  }
-                  setState(() => _employeeId = v);
-                },
-              ),
-              if (_projectId != null && notInProject.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _showAll = !_showAll),
-                    icon: Icon(_showAll ? Icons.filter_alt_off : Icons.filter_alt, size: 14),
-                    label: Text(_showAll ? 'فقط نیروهای این پروژه' : 'نمایش همهٔ کارکنان (${PersianUtils.toFaNum(notInProject.length)} نفر دیگر)',
-                        style: const TextStyle(fontSize: 10.5)),
-                  ),
-                ),
-              if (available.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Row(children: [
-                    const Icon(Icons.check_circle, size: 14, color: AppColors.success),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text('همه کارکنان فعال برای این پروژه در این تاریخ ثبت شده‌اند.',
-                          style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
-                    ),
-                  ]),
-                ),
-            ]);
-          },
+          data: (list) => _buildEmployeePicker(context, list),
           loading: () => const LinearProgressIndicator(),
           error: (e, _) => Text(friendlyError(e, action: 'بارگذاری کارکنان')),
         ),
@@ -878,9 +840,181 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             icon: _saving
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                 : const Icon(Icons.login),
-            label: Text(widget.edit == null ? 'ثبت ورود و باز نگه داشتن رکورد' : 'ذخیره تغییرات'),
+            label: Text(
+              widget.edit != null
+                  ? 'ذخیره تغییرات'
+                  : (_selected.isEmpty ? 'ثبت ورود' : 'ثبت ورود ${PersianUtils.toFaNum(_selected.length)} نفر'),
+            ),
           ),
         ),
+      ]),
+    );
+  }
+
+  /// انتخاب کارمند: در حالت ثبت، چندگانه (ورود گروهی) و در حالت ویرایش، تک‌نفره
+  Widget _buildEmployeePicker(BuildContext context, List<Map<String, dynamic>> list) {
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    final active = list.where((e) => e['status'] != 'غیرفعال').toList();
+    final inProject = active.where((e) => _memberIds.contains(e['id'])).toList();
+    final notInProject = active.where((e) => !_memberIds.contains(e['id'])).toList();
+    final scoped = (_projectId == null || _showAll) ? active : inProject;
+
+    String nameOf(Map<String, dynamic> e) => '${e['first_name'] ?? ''} ${e['last_name'] ?? ''}'.trim();
+    final query = _empQuery.text.trim();
+    final visible = query.isEmpty ? scoped : scoped.where((e) => nameOf(e).contains(query)).toList();
+
+    final alreadyDone = scoped.where((e) => _registered.contains(e['id'])).toList();
+    final selectable = scoped.where((e) => !_registered.contains(e['id'])).toList();
+
+    // ---------- حالت ویرایش: یک رکورد، یک نفر ----------
+    if (_isEdit) {
+      final available = scoped.where((e) => !_registered.contains(e['id']) || e['id'] == _employeeId).toList();
+      return DropdownButtonFormField<String>(
+        value: _employeeId,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: 'کارمند *',
+          prefixIcon: const Icon(Icons.person),
+          helperText: available.isEmpty ? 'همه کارکنان برای این پروژه در این تاریخ ثبت شده‌اند' : 'ویرایش رکورد یک نفر',
+        ),
+        items: available
+            .map((e) => DropdownMenuItem(
+                  value: e['id'] as String,
+                  child: Text('${nameOf(e)} — ${e['wage_type']}'),
+                ))
+            .toList(),
+        onChanged: (v) async {
+          if (v == null) return;
+          if (_projectId != null && !_memberIds.contains(v)) {
+            await _confirmAddMember(v, nameOf(list.firstWhere((e) => e['id'] == v, orElse: () => const {})));
+            return;
+          }
+          setState(() => _employeeId = v);
+        },
+      );
+    }
+
+    // ---------- حالت ثبت: انتخاب چندگانه ----------
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.groups, size: 18, color: AppColors.primary),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text('۲) کارکنان *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: (_selected.isEmpty ? muted : AppColors.success).withOpacity(0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              _selected.isEmpty ? 'انتخاب نشده' : '${PersianUtils.toFaNum(_selected.length)} نفر انتخاب شده',
+              style: TextStyle(fontSize: 10, color: _selected.isEmpty ? muted : AppColors.success, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+          _projectId == null
+              ? 'اول پروژه را انتخاب کنید تا نیروهای همان پروژه نشان داده شوند.'
+              : 'چند نفر را انتخاب کنید؛ ورود همه با همین تاریخ و همین ساعت یک‌جا ثبت می‌شود.',
+          style: TextStyle(fontSize: 10, color: muted),
+        ),
+        if (selectable.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            TextButton.icon(
+              onPressed: () => setState(() => _selected.addAll(selectable.map((e) => e['id'] as String))),
+              icon: const Icon(Icons.done_all, size: 14),
+              label: Text('انتخاب همه (${PersianUtils.toFaNum(selectable.length)})', style: const TextStyle(fontSize: 10.5)),
+            ),
+            if (_selected.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => setState(_selected.clear),
+                icon: const Icon(Icons.clear_all, size: 14),
+                label: const Text('پاک کردن', style: TextStyle(fontSize: 10.5)),
+              ),
+            if (_projectId != null && notInProject.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                icon: Icon(_showAll ? Icons.filter_alt_off : Icons.filter_alt, size: 14),
+                label: Text(_showAll ? 'فقط این پروژه' : 'همهٔ کارکنان (${PersianUtils.toFaNum(notInProject.length)})',
+                    style: const TextStyle(fontSize: 10.5)),
+              ),
+          ]),
+        ],
+        if (visible.length > 8)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: TextField(
+              controller: _empQuery,
+              decoration: const InputDecoration(
+                hintText: 'جست‌وجوی نام کارمند…',
+                prefixIcon: Icon(Icons.search, size: 18),
+                isDense: true,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+        if (visible.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              const Icon(Icons.info_outline, size: 14, color: AppColors.info),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _projectId == null
+                      ? 'ابتدا پروژه را انتخاب کنید.'
+                      : 'همه کارکنان این پروژه برای این تاریخ ثبت شده‌اند.',
+                  style: TextStyle(fontSize: 10.5, color: muted),
+                ),
+              ),
+            ]),
+          )
+        else
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: visible.map((e) {
+              final id = e['id'] as String;
+              final done = _registered.contains(id);
+              final selected = _selected.contains(id);
+              return FilterChip(
+                selected: selected,
+                onSelected: done ? null : (_) => _toggleEmployee(id),
+                avatar: done
+                    ? const Icon(Icons.check_circle, size: 16, color: AppColors.success)
+                    : (selected ? const Icon(Icons.check, size: 16, color: Colors.white) : null),
+                label: Text(
+                  done ? '${nameOf(e)} ✓' : nameOf(e),
+                  style: TextStyle(fontSize: 11, color: done ? muted : null),
+                ),
+                tooltip: done ? 'برای این پروژه در این تاریخ قبلاً ثبت شده' : '${e['wage_type']}',
+                visualDensity: VisualDensity.compact,
+              );
+            }).toList(),
+          ),
+        if (alreadyDone.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('${PersianUtils.toFaNum(alreadyDone.length)} نفر برای این پروژه در این تاریخ قبلاً ثبت شده‌اند.',
+                style: TextStyle(fontSize: 10, color: muted)),
+          ),
+        if (_selected.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ثبت ورود برای: ${_selected.map((id) {
+                final e = active.firstWhere((x) => x['id'] == id, orElse: () => const {});
+                return nameOf(e);
+              }).where((n) => n.isNotEmpty).join('، ')}',
+              style: const TextStyle(fontSize: 10.5, color: AppColors.primary),
+            ),
+          ),
       ]),
     );
   }
@@ -897,8 +1031,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   }
 
   Future<void> _save() async {
-    if (_employeeId == null) {
-      showAppSnack(context, 'کارمند را انتخاب کنید', isError: true);
+    final editMode = _isEdit;
+    if (editMode) {
+      if (_employeeId == null) {
+        showAppSnack(context, 'کارمند را انتخاب کنید', isError: true);
+        return;
+      }
+    } else if (_selected.isEmpty) {
+      showAppSnack(context, 'حداقل یک کارمند را انتخاب کنید', isError: true);
       return;
     }
     if (_projectId == null) {
@@ -926,63 +1066,104 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       final now = clockNow.toIso8601String();
       final dayIso = _dateIso;
       final timeText = PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, _in.hour, _in.minute));
-
-      // جلوگیری از دو رکورد باز برای یک کارمند
-      final openRows = await AppDatabase.query('attendance',
-          where: "employee_id = ? AND (status = 'باز' OR check_out IS NULL OR check_out = '')", whereArgs: [_employeeId]);
-      if (widget.edit == null && openRows.isNotEmpty) {
-        showAppSnack(context, 'برای این کارمند یک رکورد باز وجود دارد؛ ابتدا خروج ثبت کنید', isError: true);
-        return;
-      }
-
-      // جلوگیری از ثبت تکراری همان کارمند در همان روز و همان پروژه
-      final dupRows = await AppDatabase.query('attendance',
-          where: 'employee_id = ? AND date LIKE ? AND project_id = ?',
-          whereArgs: [_employeeId, '$dayIso%', _projectId]);
       final editId = widget.edit?['id'] as String?;
-      if (dupRows.any((r) => (r['id'] as String?) != editId)) {
-        showAppSnack(context, 'برای این کارمند در این تاریخ و این پروژه قبلاً رکورد ثبت شده است', isError: true);
+
+      // نام کارکنان برای پیام نهایی
+      final all = ref.read(employeesProvider).valueOrNull ?? const <Map<String, dynamic>>[];
+      String nameOf(String id) {
+        final e = all.firstWhere((x) => x['id'] == id, orElse: () => const {});
+        final n = '${e['first_name'] ?? ''} ${e['last_name'] ?? ''}'.trim();
+        return n.isEmpty ? 'کارمند' : n;
+      }
+
+      final targets = editMode ? <String>[_employeeId!] : _selected.toList();
+      final added = <String>[];
+      final skipped = <String>[];
+
+      for (final empId in targets) {
+        // ۱) رکورد باز قبلی (در حالت ثبت گروهی: این نفر رد می‌شود، بقیه ادامه می‌یابند)
+        if (!editMode) {
+          final openRows = await AppDatabase.query('attendance',
+              where: "employee_id = ? AND (status = 'باز' OR check_out IS NULL OR check_out = '')",
+              whereArgs: [empId]);
+          if (openRows.isNotEmpty) {
+            skipped.add('${nameOf(empId)} (${IntegrityRules.attendanceBlockReason(hasOpenRecord: true, duplicateSameDay: false)})');
+            continue;
+          }
+        }
+        // ۲) تکرار همان روز/پروژه
+        final dupRows = await AppDatabase.query('attendance',
+            where: 'employee_id = ? AND date LIKE ? AND project_id = ?',
+            whereArgs: [empId, '$dayIso%', _projectId]);
+        if (dupRows.any((r) => (r['id'] as String?) != editId)) {
+          skipped.add('${nameOf(empId)} (${IntegrityRules.attendanceBlockReason(hasOpenRecord: false, duplicateSameDay: true)})');
+          continue;
+        }
+
+        if (editMode) {
+          await AppDatabase.update('attendance', {
+            'employee_id': empId,
+            'project_id': _projectId,
+            'date': '${dayIso}T00:00:00.000',
+            'check_in': timeText,
+            'type': _type,
+            'note': _note.text,
+            'updated_at': now,
+          }, where: 'id = ?', whereArgs: [editId]);
+          await AppDatabase.logAudit('attendance', editId, 'update', timeText);
+          added.add(nameOf(empId));
+        } else {
+          final attId = uid('att');
+          await AppDatabase.insert('attendance', {
+            'id': attId,
+            'employee_id': empId,
+            'project_id': _projectId,
+            'date': '${dayIso}T00:00:00.000',
+            'check_in': timeText,
+            'check_out': null,
+            'break_minutes': 0,
+            'work_minutes': 0,
+            'overtime_minutes': 0,
+            'type': _type,
+            'status': 'باز',
+            'note': _note.text,
+            'created_at': now,
+            'updated_at': now,
+          });
+          await AppDatabase.logAudit('attendance', attId, 'check_in', '$timeText');
+          await ActivityLog.add(
+            entityType: 'attendance',
+            entityId: attId,
+            projectId: _projectId,
+            employeeId: empId,
+            action: 'ثبت ورود${targets.length > 1 ? ' (گروهی)' : ''}',
+            after: '$timeText — $dayIso',
+          );
+          added.add(nameOf(empId));
+        }
+      }
+
+      if (added.isEmpty) {
+        if (mounted) {
+          showAppSnack(context, 'هیچ ورودی ثبت نشد: ${skipped.join('، ')}', isError: true);
+          setState(() => _saving = false);
+        }
         return;
       }
 
-      if (widget.edit != null) {
-        await AppDatabase.update('attendance', {
-          'employee_id': _employeeId,
-          'project_id': _projectId,
-          'date': '${dayIso}T00:00:00.000',
-          'check_in': timeText,
-          'type': _type,
-          'note': _note.text,
-          'updated_at': now,
-        }, where: 'id = ?', whereArgs: [widget.edit!['id']]);
-        await AppDatabase.logAudit('attendance', widget.edit!['id'] as String, 'update', timeText);
-      } else {
-        await AppDatabase.insert('attendance', {
-          'id': uid('att'),
-          'employee_id': _employeeId,
-          'project_id': _projectId,
-          'date': '${dayIso}T00:00:00.000',
-          'check_in': timeText,
-          'check_out': null,
-          'break_minutes': 0,
-          'work_minutes': 0,
-          'overtime_minutes': 0,
-          'type': _type,
-          'status': 'باز',
-          'note': _note.text,
-          'created_at': now,
-          'updated_at': now,
-        });
-        await AppDatabase.logAudit('attendance', null, 'check_in', '$timeText');
-      }
       await NotificationEngine.sync();
       ref.invalidate(attendanceProvider);
       ref.invalidate(accountingProvider);
-      // صدا فقط بعد از ثبت قطعی ورود/ویرایش موفق
+      // صدا فقط بعد از ثبت قطعی (یک‌بار برای کل گروه)
       await AppSounds.play(AppSound.checkin);
+
       if (mounted) {
         final label = _date == todayDate ? '' : ' (${PersianUtils.formatDate(_date)})';
-        showAppSnack(context, widget.edit == null ? 'ورود ثبت شد$label — رکورد باز است' : 'به‌روزرسانی شد$label');
+        final base = editMode
+            ? 'به‌روزرسانی شد$label'
+            : 'ورود ${PersianUtils.toFaNum(added.length)} نفر ثبت شد$label — رکوردها باز هستند';
+        final msg = skipped.isEmpty ? base : '$base • ثبت نشد: ${skipped.join('، ')}';
+        showAppSnack(context, msg, isError: skipped.isNotEmpty && added.isEmpty);
         Navigator.pop(context);
       }
     } catch (e) {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -66,7 +67,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           Text('${PersianUtils.formatDate(dateVal)} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 10.5)),
                         ]),
                       ),
-                      Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+                      MoneyText(t['amount'] as int? ?? 0, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
                     ]),
                     details: [
                       DetailLine(label: 'نوع', value: (t['type'] ?? '').toString(), icon: Icons.swap_vert),

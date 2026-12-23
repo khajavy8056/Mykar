@@ -7,6 +7,7 @@ import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_sounds.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
@@ -52,14 +53,11 @@ class SalaryScreen extends ConsumerWidget {
                 gradient: AppColors.primaryGradient,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('مجموع بدهی به کارکنان', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                  Text(PersianUtils.formatMoneyToman(totalDue), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                  MoneyText(totalDue, withToman: true, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
-                  Text(
-                    totalAdvance > 0
-                        ? 'اضافه‌پرداخت‌ها: ${PersianUtils.formatMoneyToman(totalAdvance)} (طلب مجموعه — درآمد نیست)'
-                        : 'مبنای محاسبه: کارکرد تأییدشده × نرخ معتبر در تاریخ کارکرد',
-                    style: const TextStyle(color: Colors.white70, fontSize: 10),
-                  ),
+                  totalAdvance > 0
+                      ? MoneyValue(totalAdvance, withToman: true, prefix: 'اضافه‌پرداخت‌ها: ', suffix: ' (طلب مجموعه — درآمد نیست)', style: const TextStyle(color: Colors.white70, fontSize: 10))
+                      : const Text('مبنای محاسبه: کارکرد تأییدشده × نرخ معتبر در تاریخ کارکرد', style: TextStyle(color: Colors.white70, fontSize: 10)),
                 ]),
               ),
               const SizedBox(height: 16),
@@ -107,7 +105,7 @@ class SalaryScreen extends ConsumerWidget {
                               style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
                         ])),
                         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(PersianUtils.formatMoney(balance.abs()),
+                          MoneyText(balance.abs(),
                               style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: balance > 0 ? AppColors.danger : (balance < 0 ? AppColors.accent : AppColors.success))),
@@ -117,8 +115,8 @@ class SalaryScreen extends ConsumerWidget {
                       ]),
                       const SizedBox(height: 8),
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Text('دستمزد تحقق‌یافته: ${PersianUtils.formatMoney(acc.accrued)}', style: const TextStyle(fontSize: 11)),
-                        Text('پرداختی: ${PersianUtils.formatMoney(acc.paid)}', style: const TextStyle(fontSize: 11)),
+                        MoneyValue(acc.accrued, prefix: 'دستمزد تحقق‌یافته: ', style: const TextStyle(fontSize: 11)),
+                        MoneyValue(acc.paid, prefix: 'پرداختی: ', style: const TextStyle(fontSize: 11)),
                         const Icon(Icons.chevron_left, size: 18),
                       ]),
                     ]),
@@ -163,7 +161,7 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
             padding: const EdgeInsets.all(16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('پرداخت حقوق / دستمزد', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              Text('مانده فعلی: ${PersianUtils.formatMoneyToman(balance)}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+              MoneyValue(balance, withToman: true, prefix: 'مانده فعلی: ', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
               Text('پرداخت حقوق، تسویه بدهی است و هزینه جدید ایجاد نمی‌کند.', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(

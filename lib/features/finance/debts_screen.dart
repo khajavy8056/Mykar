@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -38,9 +39,9 @@ class _DebtsScreenState extends State<DebtsScreen> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: Row(children: [
-                Expanded(child: StatCard(title: 'مطالبات از کارفرما', value: PersianUtils.formatMoney(totalReceivable), subtitle: 'تومان', icon: Icons.trending_up, color: AppColors.success)),
+                Expanded(child: StatCard(title: 'مطالبات از کارفرما', amount: totalReceivable, subtitle: 'تومان', icon: Icons.trending_up, color: AppColors.success)),
                 const SizedBox(width: 10),
-                Expanded(child: StatCard(title: 'بدهی به کارکنان', value: PersianUtils.formatMoney(totalPayable), subtitle: 'تومان', icon: Icons.trending_down, color: AppColors.danger)),
+                Expanded(child: StatCard(title: 'بدهی به کارکنان', amount: totalPayable, subtitle: 'تومان', icon: Icons.trending_down, color: AppColors.danger)),
               ]),
             ),
             if (totalOverpaid > 0)
@@ -50,7 +51,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                   child: Row(children: [
                     const Icon(Icons.info_outline, color: AppColors.accent),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('اضافه‌پرداخت به کارکنان: ${PersianUtils.formatMoneyToman(totalOverpaid)} — این مبلغ درآمد مجموعه نیست و به‌عنوان طلب از کارمند ثبت می‌شود.', style: const TextStyle(fontSize: 11))),
+                    Expanded(child: MoneyValue(totalOverpaid, withToman: true, prefix: 'اضافه‌پرداخت به کارکنان: ', suffix: ' — این مبلغ درآمد مجموعه نیست و به‌عنوان طلب از کارمند ثبت می‌شود.', style: const TextStyle(fontSize: 11))),
                   ]),
                 ),
               ),
@@ -83,7 +84,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Row(children: [
                                     Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.bold))),
-                                    Text(PersianUtils.formatMoneyToman(r.receivable), style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 12)),
+                                    MoneyText(r.receivable, withToman: true, style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 12)),
                                   ]),
                                   const SizedBox(height: 4),
                                   Text('قرارداد ${PersianUtils.formatMoney(r.contractAmount)} • درآمد شناسایی‌شده ${PersianUtils.formatMoney(r.recognizedRevenue)} • دریافت نقدی ${PersianUtils.formatMoney(r.cashIn)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
@@ -114,7 +115,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                     Text('دستمزد ${PersianUtils.formatMoney(p.accrued)} • پرداختی ${PersianUtils.formatMoney(p.paid)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                                     Text(bal > 0 ? 'مجموعه بدهکار است' : 'کارمند اضافه‌پرداخت دارد (طلب مجموعه)', style: TextStyle(fontSize: 10, color: bal > 0 ? AppColors.danger : AppColors.accent)),
                                   ])),
-                                  Text(PersianUtils.formatMoney(bal.abs()), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? AppColors.danger : AppColors.accent)),
+                                  MoneyText(bal.abs(), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? AppColors.danger : AppColors.accent)),
                                 ]),
                               ),
                             );

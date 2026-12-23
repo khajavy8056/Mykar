@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/accounting/payroll_service.dart';
 import '../../core/database/app_database.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -125,13 +126,13 @@ class _PayrollReportScreenState extends State<PayrollReportScreen> {
                                   style: TextStyle(fontSize: 10, color: muted)),
                             ]),
                           ),
-                          Text(PersianUtils.formatMoney((r['amount'] as int?) ?? 0),
+                          MoneyText((r['amount'] as int?) ?? 0,
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.success)),
                         ]),
                         details: [
-                          DetailLine(label: 'مبلغ قطعی', value: PersianUtils.formatMoneyToman((r['amount'] as int?) ?? 0), icon: Icons.payments_outlined),
+                          DetailLine(label: 'مبلغ قطعی', amount: (r['amount'] as int?) ?? 0, withToman: true, icon: Icons.payments_outlined),
                           DetailLine(label: 'نوع دستمزد', value: (r['wage_type'] ?? '-').toString(), icon: Icons.assignment_ind),
-                          DetailLine(label: 'نرخ استفاده‌شده', value: PersianUtils.formatMoneyToman((r['rate'] as int?) ?? 0), icon: Icons.price_change),
+                          DetailLine(label: 'نرخ استفاده‌شده', amount: (r['rate'] as int?) ?? 0, withToman: true, icon: Icons.price_change),
                           DetailLine(label: 'روزهای کارکرد', value: PersianUtils.toFaNum((r['days'] as int?) ?? 0), icon: Icons.event_available),
                           DetailLine(label: 'دقیقهٔ اضافه‌کاری', value: PersianUtils.toFaNum((r['overtime_minutes'] as int?) ?? 0), icon: Icons.more_time),
                           DetailLine(label: 'ثبت در', value: d == null ? '-' : PersianUtils.formatDate(d), icon: Icons.lock_clock),
@@ -168,10 +169,15 @@ class _PayrollReportScreenState extends State<PayrollReportScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('${PersianUtils.formatMoneyToman((r['rate'] as int?) ?? 0)} ${((r['wage_type'] ?? '').toString().contains('ساعت')) ? 'در ساعت' : 'در روز'}',
+                            MoneyValue((r['rate'] as int?) ?? 0,
+                                withToman: true,
+                                suffix: ' ${((r['wage_type'] ?? '').toString().contains('ساعت')) ? 'در ساعت' : 'در روز'}',
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                             if (changed)
-                              Text('قبلی: ${PersianUtils.formatMoneyToman((r['previous_rate'] as int?) ?? 0)} • ${r['previous_type']}',
+                              MoneyValue((r['previous_rate'] as int?) ?? 0,
+                                  withToman: true,
+                                  prefix: 'قبلی: ',
+                                  suffix: ' • ${r['previous_type']}',
                                   style: TextStyle(fontSize: 10, color: muted)),
                             Text('معتبر از ${d == null ? '-' : PersianUtils.formatDate(d)}${((r['note'] ?? '') as String).isEmpty ? '' : ' • ${r['note']}'}',
                                 style: TextStyle(fontSize: 10, color: muted)),

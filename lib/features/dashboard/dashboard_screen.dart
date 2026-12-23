@@ -94,29 +94,10 @@ class DashboardScreen extends ConsumerWidget {
             stats.when(
               data: (s) => Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GlassCard(
-                  onTap: () => onNavigate(2),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Row(children: [
-                    Expanded(child: _MiniFinanceItem(title: 'درآمد شناسایی‌شده', amount: s['income'] as int, icon: Icons.arrow_upward, color: AppColors.success)),
-                    const SizedBox(width: 10),
-                    Expanded(child: _MiniFinanceItem(title: 'هزینه تحقق‌یافته', amount: s['expense'] as int, icon: Icons.arrow_downward, color: AppColors.danger)),
-                    const SizedBox(width: 4),
-                    const MoneyVisibilityButton(size: 18),
-                  ]),
-                ),
-              ),
-              loading: () => const SizedBox(height: 60, child: Center(child: CircularProgressIndicator())),
-              error: (_, __) => const SizedBox.shrink(),
-            ),
-            const SizedBox(height: 12),
-            stats.when(
-              data: (s) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
-                  Expanded(child: StatCard(title: 'مطالبات', value: PersianUtils.formatMoney(s['receivables'] as int), subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.success)),
+                  Expanded(child: StatCard(title: 'مطالبات', amount: s['receivables'] as int, subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.success)),
                   const SizedBox(width: 12),
-                  Expanded(child: StatCard(title: 'بدهی کارکنان', value: PersianUtils.formatMoney(s['payables'] as int), subtitle: 'تومان', icon: Icons.groups, color: AppColors.danger)),
+                  Expanded(child: StatCard(title: 'بدهی کارکنان', amount: s['payables'] as int, subtitle: 'تومان', icon: Icons.groups, color: AppColors.danger)),
                 ]),
               ),
               loading: () => const SizedBox.shrink(),
@@ -134,7 +115,7 @@ class DashboardScreen extends ConsumerWidget {
                     const SizedBox(width: 10),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const Text('مرکز حسابداری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                      Text('سود واقعی: ${PersianUtils.formatMoneyToman(s['profit'] as int)} • ${PersianUtils.toFaNum(s['issues'] as int)} مورد نیازمند بررسی',
+                      Text('ترازنامه، تناقض‌ها و سندهای نیازمند بررسی • ${PersianUtils.toFaNum(s['issues'] as int)} مورد',
                           style: const TextStyle(color: Colors.white70, fontSize: 10)),
                     ])),
                     const Icon(Icons.chevron_left, color: Colors.white70),
@@ -732,25 +713,3 @@ class _QuickActionButton extends StatelessWidget {
 }
 
 /// خلاصهٔ کوچک درآمد/هزینه با آیکون چشم (مبلغ در صورت مخفی بودن ستاره می‌شود)
-class _MiniFinanceItem extends ConsumerWidget {
-  final String title;
-  final int amount;
-  final IconData icon;
-  final Color color;
-  const _MiniFinanceItem({required this.title, required this.amount, required this.icon, required this.color});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Row(children: [
-      Icon(icon, size: 16, color: color),
-      const SizedBox(width: 6),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
-          const SizedBox(height: 2),
-          MoneyText(amount, withToman: true, compact: true, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
-        ]),
-      ),
-    ]);
-  }
-}

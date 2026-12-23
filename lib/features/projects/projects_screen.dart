@@ -516,9 +516,9 @@ class _FinanceTab extends ConsumerWidget {
 
         return ListView(padding: const EdgeInsets.all(16), children: [
           Row(children: [
-            Expanded(child: StatCard(title: 'دریافتی نقدی', value: PersianUtils.formatMoney(pnl.cashIn), icon: Icons.download, color: AppColors.success)),
+            Expanded(child: StatCard(title: 'دریافتی نقدی', amount: pnl.cashIn, icon: Icons.download, color: AppColors.success)),
             const SizedBox(width: 12),
-            Expanded(child: StatCard(title: 'پرداختی نقدی', value: PersianUtils.formatMoney(pnl.cashOut), icon: Icons.upload, color: AppColors.danger)),
+            Expanded(child: StatCard(title: 'پرداختی نقدی', amount: pnl.cashOut, icon: Icons.upload, color: AppColors.danger)),
           ]),
           const SizedBox(height: 12),
           GlassCard(
@@ -591,7 +591,7 @@ class _FinanceTab extends ConsumerWidget {
                     details: [
                       DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(date), icon: Icons.calendar_month),
                       DetailLine(label: 'ساعت', value: (t['time'] ?? '-').toString(), icon: Icons.schedule),
-                      DetailLine(label: 'مبلغ', value: PersianUtils.formatMoneyToman((t['amount'] as int?) ?? 0), icon: Icons.payments_outlined),
+                      DetailLine(label: 'مبلغ', amount: (t['amount'] as int?) ?? 0, withToman: true, icon: Icons.payments_outlined),
                       DetailLine(label: 'دسته', value: (t['category'] ?? '-').toString(), icon: Icons.label_outline),
                       DetailLine(label: 'روش', value: (t['method'] ?? '-').toString(), icon: Icons.credit_card),
                       DetailLine(label: 'پیگیری', value: (t['tracking_number'] ?? '-').toString(), icon: Icons.confirmation_number_outlined),
@@ -763,7 +763,7 @@ class _StaffTabState extends State<_StaffTab> {
                     DetailLine(label: 'نوع قرارداد', value: type, icon: Icons.assignment_ind),
                     DetailLine(label: 'نرخ توافق‌شده', value: '${PersianUtils.formatMoneyToman(rate)}${type == 'ساعتی' ? ' / ساعت' : ' / روز'}', icon: Icons.payments_outlined),
                     DetailLine(label: 'شروع اعتبار', value: contract == null ? 'ثبت نشده' : PersianUtils.formatDate(DateTime.tryParse((contract['effective_from'] ?? '') as String) ?? DateTime.now()), icon: Icons.event_available),
-                    DetailLine(label: 'مجموع دستمزد این پروژه', value: PersianUtils.formatMoneyToman(stat['cost']!), icon: Icons.attach_money),
+                    DetailLine(label: 'مجموع دستمزد این پروژه', amount: stat['cost']!, withToman: true, icon: Icons.attach_money),
                     if (history.length > 1) ...[
                       const SizedBox(height: 8),
                       const Text('تاریخچهٔ تغییر دستمزد در این پروژه:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),

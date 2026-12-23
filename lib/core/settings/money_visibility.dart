@@ -7,7 +7,8 @@ import '../utils/persian_utils.dart';
 /// مخفی/نمایان کردن مبالغ مالی — در همهٔ صفحاتی که مبلغ نمایش می‌دهند
 /// وضعیت در حافظهٔ دستگاه ذخیره می‌شود تا بین اجراها فراموش نشود.
 class MoneyVisibility extends StateNotifier<bool> {
-  MoneyVisibility() : super(false) {
+  /// پیش‌فرض: مبالغ مخفی هستند (ستاره) تا در نگاه اول در جمع/محیط کار لو نروند
+  MoneyVisibility() : super(true) {
     _load();
   }
 
@@ -16,7 +17,7 @@ class MoneyVisibility extends StateNotifier<bool> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      state = prefs.getBool(_prefsKey) ?? false;
+      state = prefs.getBool(_prefsKey) ?? true;
     } catch (_) {}
   }
 
@@ -61,6 +62,42 @@ class MoneyText extends ConsumerWidget {
         : (withToman ? PersianUtils.formatMoneyToman(amount) : PersianUtils.formatMoney(amount));
     return Text(
       suffix == null ? text : '$text $suffix',
+      style: style,
+      textAlign: align,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+    );
+  }
+}
+
+/// متن ترکیبی با مبلغ مخفی‌شدنی — برای ردیف‌هایی مثل «دستمزد: ۱٬۲۰۰٬۰۰۰»
+class MoneyValue extends ConsumerWidget {
+  final int amount;
+  final bool withToman;
+  final String prefix;
+  final String suffix;
+  final TextStyle? style;
+  final TextAlign? align;
+  final int? maxLines;
+  const MoneyValue(
+    this.amount, {
+    super.key,
+    this.withToman = false,
+    this.prefix = '',
+    this.suffix = '',
+    this.style,
+    this.align,
+    this.maxLines,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hidden = ref.watch(moneyVisibilityProvider);
+    final money = hidden
+        ? '••••••'
+        : (withToman ? PersianUtils.formatMoneyToman(amount) : PersianUtils.formatMoney(amount));
+    return Text(
+      '$prefix$money$suffix',
       style: style,
       textAlign: align,
       maxLines: maxLines,

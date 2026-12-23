@@ -571,7 +571,7 @@ class _PaymentsSection extends StatelessWidget {
                     Text(PersianUtils.formatMoney(p['amount'] as int? ?? 0), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
                   ]),
                   details: [
-                    DetailLine(label: 'مبلغ', value: PersianUtils.formatMoneyToman(p['amount'] as int? ?? 0), icon: Icons.payments_outlined, color: AppColors.success),
+                    DetailLine(label: 'مبلغ', amount: p['amount'] as int? ?? 0, withToman: true, icon: Icons.payments_outlined, color: AppColors.success),
                     DetailLine(label: 'تاریخ', value: date == null ? '-' : PersianUtils.formatDate(date), icon: Icons.calendar_month),
                     DetailLine(label: 'ساعت', value: (p['time'] ?? '-').toString(), icon: Icons.schedule),
                     DetailLine(label: 'دوره', value: period.isEmpty ? 'نامشخص' : period, icon: Icons.event_repeat),
@@ -655,9 +655,9 @@ class _LedgerSection extends StatelessWidget {
                     details: [
                       DetailLine(label: 'شرح رویداد', value: r.description, icon: Icons.notes),
                       DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(r.date), icon: Icons.calendar_month),
-                      DetailLine(label: 'دستمزد تحقق‌یافته', value: PersianUtils.formatMoneyToman(r.earned), icon: Icons.trending_up, color: r.earned < 0 ? AppColors.danger : AppColors.primary),
-                      DetailLine(label: 'پرداخت‌شده', value: PersianUtils.formatMoneyToman(r.paid), icon: Icons.south_west, color: AppColors.success),
-                      DetailLine(label: 'مانده حساب پس از رویداد', value: PersianUtils.formatMoneyToman(r.running), icon: Icons.account_balance_wallet),
+                      DetailLine(label: 'دستمزد تحقق‌یافته', amount: r.earned, withToman: true, icon: Icons.trending_up, color: r.earned < 0 ? AppColors.danger : AppColors.primary),
+                      DetailLine(label: 'پرداخت‌شده', amount: r.paid, withToman: true, icon: Icons.south_west, color: AppColors.success),
+                      DetailLine(label: 'مانده حساب پس از رویداد', amount: r.running, withToman: true, icon: Icons.account_balance_wallet),
                     ],
                   ),
                 );

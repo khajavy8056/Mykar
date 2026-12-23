@@ -66,6 +66,16 @@ class IntegrityRules {
     return sameTitle && sameDate;
   }
 
+  /// دلیل رد شدن ثبت ورود یک نفر در ثبت گروهی (یا null اگر مجاز باشد)
+  static String? attendanceBlockReason({
+    required bool hasOpenRecord,
+    required bool duplicateSameDay,
+  }) {
+    if (hasOpenRecord) return 'رکورد باز';
+    if (duplicateSameDay) return 'قبلاً ثبت شده';
+    return null;
+  }
+
   /// حداقل/حداکثر زمان کارکرد معقول در یک رکورد (۲۴ ساعت منهای استراحت)
   static bool isPlausibleWorkMinutes(int minutes) => minutes > 0 && minutes <= 24 * 60;
 

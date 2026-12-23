@@ -103,15 +103,15 @@ class _SummaryTab extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: StatCard(title: 'نقد و بانک', value: PersianUtils.formatMoney(s.cashAndBank), subtitle: 'تومان', icon: Icons.account_balance_wallet, color: AppColors.primary)),
+        Expanded(child: StatCard(title: 'نقد و بانک', amount: s.cashAndBank, subtitle: 'تومان', icon: Icons.account_balance_wallet, color: AppColors.primary)),
         const SizedBox(width: 10),
-        Expanded(child: StatCard(title: 'مطالبات', value: PersianUtils.formatMoney(s.receivables), subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.success)),
+        Expanded(child: StatCard(title: 'مطالبات', amount: s.receivables, subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.success)),
       ]),
       const SizedBox(height: 10),
       Row(children: [
-        Expanded(child: StatCard(title: 'بدهی به کارکنان', value: PersianUtils.formatMoney(s.employeePayables), subtitle: 'تومان', icon: Icons.groups, color: AppColors.danger)),
+        Expanded(child: StatCard(title: 'بدهی به کارکنان', amount: s.employeePayables, subtitle: 'تومان', icon: Icons.groups, color: AppColors.danger)),
         const SizedBox(width: 10),
-        Expanded(child: StatCard(title: 'ارزش موجودی+ابزار', value: PersianUtils.formatMoney(s.inventoryValue + s.toolsValue), subtitle: 'تومان', icon: Icons.inventory_2, color: AppColors.accent)),
+        Expanded(child: StatCard(title: 'ارزش موجودی+ابزار', amount: s.inventoryValue + s.toolsValue, subtitle: 'تومان', icon: Icons.inventory_2, color: AppColors.accent)),
       ]),
       const SizedBox(height: 12),
       GlassCard(
@@ -177,9 +177,9 @@ class _TrialTab extends StatelessWidget {
     final tb = engine.trialBalance();
     return ListView(padding: const EdgeInsets.all(16), children: [
       Row(children: [
-        Expanded(child: StatCard(title: 'جمع بدهکار', value: PersianUtils.formatMoney(tb.totalDebit), icon: Icons.call_made, color: AppColors.primary)),
+        Expanded(child: StatCard(title: 'جمع بدهکار', amount: tb.totalDebit, icon: Icons.call_made, color: AppColors.primary)),
         const SizedBox(width: 10),
-        Expanded(child: StatCard(title: 'جمع بستانکار', value: PersianUtils.formatMoney(tb.totalCredit), icon: Icons.call_received, color: AppColors.secondary)),
+        Expanded(child: StatCard(title: 'جمع بستانکار', amount: tb.totalCredit, icon: Icons.call_received, color: AppColors.secondary)),
       ]),
       const SizedBox(height: 12),
       if (tb.lines.isEmpty) const EmptyState(icon: Icons.table_chart, message: 'هنوز سندی برای تراز وجود ندارد'),
@@ -268,9 +268,9 @@ class _AccountLedgerTabState extends State<_AccountLedgerTab> {
                 details: [
                   DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(r.date), icon: Icons.calendar_month),
                   DetailLine(label: 'شرح سند', value: r.ref.isEmpty ? '—' : r.ref, icon: Icons.notes),
-                  DetailLine(label: 'بدهکار', value: r.debit > 0 ? PersianUtils.formatMoneyToman(r.debit) : '—', icon: Icons.arrow_downward, color: AppColors.success),
-                  DetailLine(label: 'بستانکار', value: r.credit > 0 ? PersianUtils.formatMoneyToman(r.credit) : '—', icon: Icons.arrow_upward, color: AppColors.danger),
-                  DetailLine(label: 'مانده تجمعی', value: PersianUtils.formatMoneyToman(r.running), icon: Icons.account_balance),
+                  DetailLine(label: 'بدهکار', amount: r.debit, withToman: true, icon: Icons.arrow_downward, color: AppColors.success),
+                  DetailLine(label: 'بستانکار', amount: r.credit, withToman: true, icon: Icons.arrow_upward, color: AppColors.danger),
+                  DetailLine(label: 'مانده تجمعی', amount: r.running, withToman: true, icon: Icons.account_balance),
                   DetailLine(label: 'حساب', value: '${ledger.title} (${_code ?? ''})', icon: Icons.menu_book),
                 ],
               ),
