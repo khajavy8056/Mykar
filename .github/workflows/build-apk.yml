@@ -276,17 +276,19 @@ jobs:
             src="$FLUTTER_APK_DIR/app-$abi-release.apk"
             if [ -f "$src" ]; then cp -v "$src" "artifacts/mykar-$abi-release.apk"; fi
           done
-          if [ -f "$FLUTTER_APK_DIR/app-debug.apk" ]; then cp -v "$FLUTTER_APK_DIR/app-debug.apk" artifacts/mykar-debug.apk || true; fi
           ls -la artifacts || true
           (cd artifacts && sha256sum * > SHA256SUMS.txt) || true
 
-      - name: Build debug APK (fallback artifact)
+      # نسخه debug فقط برای عیب‌یابی نگه داشته می‌شود و در ریلیز عمومی منتشر نمی‌شود
+      - name: Build debug APK (debug-only artifact)
         if: always()
+        continue-on-error: true
         run: |
           set -o pipefail
           flutter build apk --debug --no-pub 2>&1 | tee build_debug.log || true
+          mkdir -p debug-apk
           if [ -f build/app/outputs/flutter-apk/app-debug.apk ]; then
-            cp -f build/app/outputs/flutter-apk/app-debug.apk artifacts/mykar-debug.apk || true
+            cp -f build/app/outputs/flutter-apk/app-debug.apk debug-apk/mykar-debug.apk || true
           fi
         shell: bash
 
@@ -448,6 +450,7 @@ jobs:
           name: mykar-apk-${{ github.run_number }}
           path: |
             artifacts/*.apk
+            debug-apk/*.apk
             artifacts/SHA256SUMS.txt
             artifacts/version.json
             apksigner.txt
