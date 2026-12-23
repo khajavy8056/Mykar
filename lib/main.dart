@@ -178,7 +178,7 @@ class _SplashScreen extends StatelessWidget {
                         )),
               ),
               const SizedBox(height: 22),
-              Text('کار و کاسبی من',
+              Text('کار من',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: isDark ? Colors.white : AppColors.primary)),
               const SizedBox(height: 6),
               Text('پروژه، نیرو، ابزار و حساب‌وکتاب',
@@ -284,7 +284,7 @@ class MykarApp extends ConsumerWidget {
       _ => ThemeMode.system,
     };
     return MaterialApp(
-      title: 'کار و کاسبی من',
+      title: 'کار من',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

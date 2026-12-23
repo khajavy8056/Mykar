@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ساخت «بکاپ نمایشی» (دمو) برای برنامه کار و کاسبی من.
+"""ساخت «بکاپ نمایشی» (دمو) برای برنامه کار من.
 
 خروجی: demo/demo-backup.mkb  — همان قالب واقعی برنامه:
     [IV 16 بایت][AES-256-CBC(PKCS7) روی فایل zip]
@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_DART = os.path.join(ROOT, "lib", "core", "database", "app_database.dart")
 OUT_DIR = os.path.join(ROOT, "demo")
 OUT_FILE = os.path.join(OUT_DIR, "demo-backup.mkb")
-DB_VERSION = 4
+DB_VERSION = 6
 DEFAULT_KEY = b"mykar-default-key" * 3
 KEY = DEFAULT_KEY[:32]
 
@@ -54,6 +54,13 @@ def extract_schema():
                 tables[name].append(c)
                 have.append(key)
     return tables
+
+
+def extra_columns():
+    """ستون‌هایی که در نسخه‌های بعدی با ALTER TABLE اضافه شده‌اند (مثل photo_path)."""
+    src = open(DB_DART, encoding="utf-8").read()
+    block = src[src.index("static Future<void> _repairSchema"):]
+    return re.findall(r"\[\s*'(\w+)'\s*,\s*'(\w+)'\s*,\s*['\"]([^'\"]+)['\"]\s*\]", block)
 
 
 def create_db(tables, path):
@@ -125,13 +132,13 @@ def seed(con):
     # ---- پروژه‌ها
     projects = [
         (1, "برج مسکونی نیلوفر", "PRJ-1401", "شرکت عمران پارس", "تهران", "تهران", "تاسیسات مکانیکی",
-         4800000000, 960000000, 3600000000, "فعال", 62, "pi:0", "assets/backdrops/bd1.jpg", "#2563EB", 165, -70),
+         4800000000, 960000000, 3600000000, "فعال", 62, "pi:0", "assets/backdrops/bd1.jpg", "#1D4ED8", 165, -70),
         (2, "مجتمع تجاری آفتاب", "PRJ-1402", "تعاونی مسکن آفتاب", "خراسان رضوی", "مشهد", "تاسیسات برقی",
-         2950000000, 590000000, 2300000000, "فعال", 38, "pi:10", "assets/backdrops/bd3.jpg", "#0E9B8B", 95, -120),
+         2950000000, 590000000, 2300000000, "فعال", 38, "pi:10", "assets/backdrops/bd3.jpg", "#0EA5E9", 95, -120),
         (3, "ویلاهای ساحلی چالوس", "PRJ-1403", "آقای رضایی", "مازندران", "چالوس", "تاسیسات کامل",
-         1450000000, 300000000, 1100000000, "تکمیل‌شده", 100, "pi:28", "assets/backdrops/bd2.jpg", "#F59E0B", 300, 40),
+         1450000000, 300000000, 1100000000, "تکمیل‌شده", 100, "pi:28", "assets/backdrops/bd7.jpg", "#F59E0B", 300, 40),
         (4, "بیمارستان تخصصی مهر", "PRJ-1404", "بنیاد سلامت مهر", "اصفهان", "اصفهان", "تاسیسات بیمارستانی",
-         6200000000, 1240000000, 4800000000, "در حال برنامه‌ریزی", 8, "pi:13", "assets/backdrops/bd5.jpg", "#7C3AED", 20, -400),
+         6200000000, 1240000000, 4800000000, "در حال برنامه‌ریزی", 8, "pi:13", "assets/backdrops/bd8.jpg", "#7C3AED", 20, -400),
     ]
     for p in projects:
         i, name, code, client, prov, city, act, contract, adv, budget, status, prog, icon, bd, color, st, en = p
@@ -150,12 +157,12 @@ def seed(con):
 
     # ---- کارکنان
     employees = [
-        (1, "محمدصدیق", "خواجوی", "لوله‌کش", "سرپرست تیم", "روزمزد", 1800000, 320000, "assets/avatars/av1.jpg", "#0B3D66"),
-        (2, "حسین", "کجینی", "برقکار", "تکنسین برق", "روزمزد", 1500000, 280000, "assets/avatars/av4.jpg", "#2563EB"),
-        (3, "مریم", "رضایی", "مهندس مکانیک", "ناظر فنی", "ساعتی", 320000, 0, "assets/avatars/av2.jpg", "#7C3AED"),
-        (4, "علی", "محمدی", "جوشکار", "جوشکار درجه یک", "روزمزد", 1350000, 240000, "assets/avatars/av3.jpg", "#0E9B8B"),
-        (5, "رضا", "اکبری", "تاسیسات", "کمک‌کار", "روزمزد", 950000, 180000, "assets/avatars/av1.jpg", "#F59E0B"),
-        (6, "سمانه", "نوری", "حسابداری", "کارشناس مالی", "ساعتی", 210000, 0, "assets/avatars/av2.jpg", "#E11D48"),
+        (1, "محمدصدیق", "خواجوی", "لوله‌کش", "سرپرست تیم", "روزمزد", 1800000, 320000, "assets/avatars/av1.jpg", "#1D4ED8"),
+        (2, "حسین", "کجینی", "برقکار", "تکنسین برق", "روزمزد", 1500000, 280000, "assets/avatars/av4.jpg", "#0EA5E9"),
+        (3, "مریم", "رضایی", "مهندس مکانیک", "ناظر فنی", "ساعتی", 320000, 0, "assets/avatars/av2.jpg", "#1E3A8A"),
+        (4, "علی", "محمدی", "جوشکار", "جوشکار درجه یک", "روزمزد", 1350000, 240000, "assets/avatars/av3.jpg", "#0284C7"),
+        (5, "رضا", "اکبری", "تاسیسات", "کمک‌کار", "روزمزد", 950000, 180000, "assets/avatars/av1.jpg", "#0369A1"),
+        (6, "سمانه", "نوری", "حسابداری", "کارشناس مالی", "ساعتی", 210000, 0, "assets/avatars/av2.jpg", "#1E40AF"),
     ]
     emp = []
     for i, fname, lname, spec, pos, wtype, rate, ot, avatar, color in employees:
@@ -166,7 +173,7 @@ def seed(con):
             "specialty": spec, "position": pos, "hire_date": iso(hire),
             "wage_type": wtype, "wage_rate": rate, "overtime_rate": ot, "daily_hours": 8,
             "bank_info": "%s — 6100 **** %d" % ("بانک ملت" if i % 2 else "بانک صادرات", 2200 + i * 13),
-            "description": "%s — %s" % (spec, pos), "photo_path": None, "status": "فعال",
+            "description": "%s — %s" % (spec, pos), "photo_path": avatar, "status": "فعال",
             "avatar_key": avatar, "color_key": color,
             "created_at": iso(hire), "updated_at": iso(dt(0)),
         })
@@ -211,6 +218,49 @@ def seed(con):
                 "created_at": iso(datetime.combine(cur, datetime.min.time())),
                 "updated_at": iso(datetime.combine(cur, datetime.min.time())),
             })
+    # ---- کارکرد دو نیروی دیگر (کمک‌کار کارگاهی و کارشناس مالی)
+    n2 = 0
+    for ei, pj, prob, start_h, base_work in ((4, 0, 3, 7 * 60 + 45, 480), (5, 1, 4, 8 * 60 + 30, 420)):
+        for d in range(90, -1, -1):
+            cur = TODAY - timedelta(days=d)
+            if cur.weekday() == 4:
+                continue
+            if (d + ei) % 5 >= prob:
+                continue
+            n2 += 1
+            work = base_work + ((d * 13) % 40)
+            total = work + 30
+            overtime = max(0, work - 480)
+            insert("attendance", {
+                "id": pid("att-x%d" % ei, n2), "employee_id": emp[ei], "project_id": prj[pj],
+                "date": day(cur), "check_in": hm(start_h), "check_out": hm(start_h + total),
+                "break_minutes": 30, "work_minutes": work - overtime, "overtime_minutes": overtime,
+                "type": "حضور", "status": "بسته", "note": "",
+                "created_at": iso(datetime.combine(cur, datetime.min.time())),
+                "updated_at": iso(datetime.combine(cur, datetime.min.time())),
+            })
+
+    # ---- یک ماه کاری کامل و منظم برای سرپرست تیم (مبنای «کارمند تصفیه‌شده»)
+    fm = 0
+    for d in range(30, -1, -1):
+        cur = TODAY - timedelta(days=d)
+        if cur.weekday() == 4:  # جمعه تعطیل
+            continue
+        fm += 1
+        start = 7 * 60 + 30
+        work = 510 if d % 3 else 480      # برخی روزها ۳۰ دقیقه بیشتر
+        total = work + 30                  # ۳۰ دقیقه استراحت
+        overtime = max(0, work - 480)
+        insert("attendance", {
+            "id": pid("att-fm", fm), "employee_id": emp[0], "project_id": prj[0],
+            "date": day(cur), "check_in": hm(start), "check_out": hm(start + total),
+            "break_minutes": 30, "work_minutes": work - overtime, "overtime_minutes": overtime,
+            "type": "حضور", "status": "بسته",
+            "note": "ماه کامل کاری — تسویه‌شده" if d == 30 else "",
+            "created_at": iso(datetime.combine(cur, datetime.min.time())),
+            "updated_at": iso(datetime.combine(cur, datetime.min.time())),
+        })
+
     for i in (0, 1):
         insert("attendance", {
             "id": pid("att-open", i + 1), "employee_id": emp[i], "project_id": prj[0],
@@ -275,37 +325,52 @@ def seed(con):
                         method="کارت به کارت" if k % 2 else "واریز",
                         description="%s — %s" % (title, projects[pidx][1] if pidx is not None else "اداری"))
 
-    # ---- دوره‌های حقوق
-    periods = [(1, "دوره ماه اول", 120), (2, "دوره ماه دوم", 90),
-               (3, "دوره ماه سوم", 60), (4, "دوره ماه چهارم", 30)]
-    for i, title, days in periods:
-        insert("salary_periods", {
-            "id": pid("per", i), "title": title,
-            "start_date": iso(dt(days + 29)), "end_date": iso(dt(days)),
-            "created_at": iso(dt(days + 29)),
-        })
+    # ---- قرارداد هر نیرو در هر پروژه (پروژه‌محور، با تاریخ اعتبار)
+    # همهٔ نیروها در پروژه‌هایی که کارکرد دارند قرارداد دارند؛ برای یکی از
+    # نیروها یک «افزایش دستمزد» میان‌راه ثبت می‌شود تا تاریخچه و بی‌اثر بودن آن
+    # روی محاسبات گذشته در دمو دیده شود.
+    contracts = []   # (employee_index, project_index, wage_type, rate, effective_iso)
+    for ei in range(6):
+        wtype = employees[ei][5]
+        base = employees[ei][6]
+        for pj in range(3):
+            # همان شخص، در هر پروژه دستمزد متفاوت دارد (قرارداد پروژه‌محور)
+            step = (pj * (180000 if "ساعت" not in wtype else 30000))
+            contracts.append((ei, pj, wtype, base + step, iso(dt(200 - ei * 10))))
+    # افزایش دستمزد برای «علی محمدی» در پروژهٔ دوم، از ۲۰ روز پیش
+    contracts.append((3, 1, "روزمزد", 1650000, iso(dt(20))))
 
-    pay = 0
-    for m in range(4):
-        for idx in range(6):
-            if idx > 3 and m % 2:
+    def rate_on(ei, pj, cur):
+        """نرخ معتبر همان روز — آخرین قرارداد با تاریخ اعتبار ≤ آن روز"""
+        best = None
+        for c in contracts:
+            if c[0] != ei or c[1] != pj:
                 continue
-            pay += 1
-            amount = 24000000 + (m * 3 + idx) * 500000
-            eid = emp[idx]
-            name = "%s %s" % (employees[idx][1], employees[idx][2])
-            insert("salary_payments", {
-                "id": pid("pay", pay), "employee_id": eid, "period_id": pid("per", m + 1),
-                "amount": amount, "date": iso(dt(118 - m * 30)), "time": hm(600),
-                "account_id": acc[idx % 3], "method": "واریز",
-                "tracking_number": "%06d" % (200000 + pay * 137),
-                "description": "پرداخت حقوق %s" % name,
-                "created_at": iso(dt(118 - m * 30)),
-            })
-            transaction("پرداخت", "پرداخت حقوق %s" % name, amount, 118 - m * 30,
-                        acc[idx % 3], employee=eid, category="حقوق و دستمزد",
-                        source="salary", person=name,
-                        description="تسویه بدهی حقوق — هزینه جدید نیست")
+            if c[4] > day(cur):
+                continue
+            if best is None or c[4] > best[4]:
+                best = c
+        if best is None:
+            return employees[ei][5], employees[ei][6]
+        return best[2], best[3]
+
+    for (ei, pj, wtype, rate, eff) in contracts:
+        insert("project_contracts", {
+            "id": "ctr-%d-%d-%s" % (ei + 1, pj + 1, eff.replace("-", "")),
+            "employee_id": emp[ei], "project_id": prj[pj],
+            "wage_type": wtype, "rate": rate, "daily_hours": 8,
+            "overtime_rate": employees[ei][7], "effective_from": eff,
+            "status": "فعال",
+            "note": "افزایش دستمزد در همین پروژه" if (ei == 3 and pj == 1 and rate == 1650000) else "",
+            "created_at": iso(dt(200 - ei * 10)),
+        })
+        insert("project_assignments", {
+            "id": "pa-%d-%d" % (ei + 1, pj + 1),
+            "employee_id": emp[ei], "project_id": prj[pj], "role": employees[ei][4],
+            "start_date": iso(dt(200 - ei * 10)), "end_date": None,
+            "custom_rate": rate, "description": "عضویت در پروژه",
+            "created_at": iso(dt(200 - ei * 10)),
+        })
 
     # ---- پاداش و جریمه
     for i, (eid, kind, amount, days, reason, pidx) in enumerate([
@@ -319,6 +384,76 @@ def seed(con):
             "project_id": prj[pidx], "transaction_id": None,
             "created_at": iso(dt(days)), "updated_at": iso(dt(days)),
         })
+
+    # ---- محاسبهٔ دستمزد تحقق‌یافته هر نفر (دقیقاً مثل موتور برنامه)
+    def earned_for(ei):
+        total = 0
+        for row in c.execute("SELECT * FROM attendance WHERE employee_id = ?", (emp[ei],)).fetchall():
+            # ستون‌ها: id, employee_id, project_id, date, check_in, check_out, break_minutes,
+            #          work_minutes, overtime_minutes, type, status, note, created_at, updated_at
+            if row[9] == "غیبت":
+                continue
+            pj = [prj[0], prj[1], prj[2], prj[3]].index(row[2]) if row[2] in prj else 0
+            cur = datetime.strptime(row[3][:10], "%Y-%m-%d")
+            wtype, rate = rate_on(ei, pj, cur)
+            regular = row[7] or 0
+            overtime = row[8] or 0
+            mins = regular + overtime
+            if mins <= 0:
+                continue
+            if "ساعت" in wtype:
+                total += round(mins / 60.0 * rate)
+            elif mins <= 480:
+                total += round(rate * mins / 480.0)
+            else:
+                ot_rate = employees[ei][7] or round(rate / 8.0 * 1.4)
+                total += rate + round((mins - 480) / 60.0 * ot_rate)
+        # پاداش/جریمه (مثل موتور: پاداش +، جریمه -)
+        for a in c.execute("SELECT kind, amount FROM employee_adjustments WHERE employee_id = ?", (emp[ei],)).fetchall():
+            total += a[1] if a[0] == "پاداش" else -a[1]
+        return total
+
+    accrued = [earned_for(i) for i in range(6)]
+
+    # ---- دوره‌های حقوق
+    periods = [(1, "دوره ماه اول", 120), (2, "دوره ماه دوم", 90),
+               (3, "دوره ماه سوم", 60), (4, "دوره ماه چهارم", 30)]
+    for i, title, days in periods:
+        insert("salary_periods", {
+            "id": pid("per", i), "title": title,
+            "start_date": iso(dt(days + 29)), "end_date": iso(dt(days)),
+            "created_at": iso(dt(days + 29)),
+        })
+
+    # ماندهٔ هدف هر نفر در دمو:
+    #  ۰) سرپرست تیم  → صفر (کاملاً تصفیه‌شده با یک ماه کارکرد کامل)
+    #  ۱) حسین کجینی → منفی (مازاد/علی‌الحساب گرفته = ۴ روز کاری)
+    #  بقیه            → ماندهٔ کوچک بستانکار
+    targets = {0: 0, 1: -6000000, 2: 4800000, 3: 2500000, 4: 1200000, 5: 900000}
+    pay = 0
+    for idx in range(6):
+        need = accrued[idx] - targets.get(idx, 0)
+        if need <= 0:
+            continue
+        # پرداخت در چهار مرحله (اگر پرداختی لازم بود)
+        splits = [int(need * 0.25)] * 3 + [need - int(need * 0.25) * 3]
+        splits = [x for x in splits if x > 0]
+        for m, amount in enumerate(splits):
+            pay += 1
+            eid = emp[idx]
+            name = "%s %s" % (employees[idx][1], employees[idx][2])
+            insert("salary_payments", {
+                "id": pid("pay", pay), "employee_id": eid, "period_id": pid("per", min(m + 1, 4)),
+                "amount": amount, "date": iso(dt(118 - m * 30)), "time": hm(600),
+                "account_id": acc[idx % 3], "method": "واریز",
+                "tracking_number": "%06d" % (200000 + pay * 137),
+                "description": ("تسویهٔ کامل حقوق %s — مانده صفر" if idx == 0 else "علی‌الحساب/حقوق %s") % name,
+                "created_at": iso(dt(118 - m * 30)),
+            })
+            transaction("پرداخت", "پرداخت حقوق %s" % name, amount, 118 - m * 30,
+                        acc[idx % 3], employee=eid, category="حقوق و دستمزد",
+                        source="salary", person=name,
+                        description="تسویه بدهی حقوق — هزینه جدید نیست")
 
     # ---- ابزارها + موجودی چندمحلی
     tools = [
@@ -340,6 +475,8 @@ def seed(con):
             "health_status": "نیازمند تعمیر" if i == 5 else "سالم",
             "location": "انبار مرکزی", "location_type": "انبار",
             "current_project_id": None, "return_due_date": None, "image_path": None,
+            "photo_path": ("asset:assets/tools/tl1.jpg" if i == 1 else ("asset:assets/tools/tl2.jpg" if i == 2 else None)),
+            "photo_url": None,
             "icon_key": icon, "color_key": color, "description": "%s — %s" % (name, cat),
             "created_at": iso(dt(200 - i * 10)), "updated_at": iso(dt(0)),
         })
@@ -451,8 +588,28 @@ def seed(con):
             "created_at": iso(dt(20)), "updated_at": iso(dt(2)),
         })
 
+    # ---- تاریخچهٔ رویدادها (برای نمایش در پروفایل شخص و پروژه)
+    logs = [
+        ("project", prj[0], emp[0], "افزودن نیرو به پروژه", "روزمزد — ۱٬۸۰۰٬۰۰۰ تومان از ابتدای پروژه", "محمدصدیق خواجوی", 190),
+        ("contract", prj[1], emp[3], "تغییر دستمزد در پروژه", "روزمزد — ۱٬۶۵۰٬۰۰۰ تومان از ۲۰ روز پیش (قبلی: ۱٬۵۰۰٬۰۰۰)", "علی محمدی — افزایش دستمزد بدون تغییر محاسبات گذشته", 20),
+        ("attendance", prj[0], emp[0], "ثبت ورود گروهی", "۵ نفر با ساعت مشترک ۰۷:۳۰", "تیم اجرایی", 3),
+        ("salary", None, emp[0], "تسویهٔ کامل حقوق", "مانده صفر — کارکرد یک ماه کامل پرداخت شد", "سرپرست تیم", 2),
+        ("backup", None, None, "بکاپ خودکار روزانه", "۴ نسخهٔ آخر نگه داشته می‌شود", "", 1),
+    ]
+    for li, (etype, pjx, empid, action, after, note, days) in enumerate(logs):
+        insert("activity_log", {
+            "id": pid("log", li + 1), "entity_type": etype,
+            "entity_id": pjx if etype in ("project", "contract", "attendance") else empid,
+            "project_id": pjx, "employee_id": empid, "action": action,
+            "before_value": None, "after_value": after, "note": note,
+            "actor": "مدیر", "created_at": iso(dt(days)),
+        })
+
     # ---- تنظیمات پایه
-    for key, value in [("app_name", "کار و کاسبی من"), ("theme", "light"), ("currency", "تومان")]:
+    for key, value in [("app_name", "کار من"), ("theme", "light"), ("currency", "تومان"),
+                       ("onboarding_done", "1"), ("owner_name", "محمدصدیق خواجوی"),
+                       ("company_name", "تاسیسات خورشیدی آریا"), ("work_hours", "8"),
+                       ("pin_enabled", "0"), ("sms_enabled", "0")]:
         insert("settings", {"key": key, "value": value})
 
     con.commit()
@@ -490,6 +647,15 @@ def main():
     tmp_db = os.path.join(OUT_DIR, "_build.db")
     tables = extract_schema()
     con = create_db(tables, tmp_db)
+    # ستون‌های افزایشی نسخه‌های بعدی (بدون حذف چیزی)
+    for table, column, ctype in extra_columns():
+        try:
+            existing = [r[1] for r in con.execute("PRAGMA table_info(%s)" % table).fetchall()]
+            if existing and column not in existing:
+                con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, ctype))
+        except Exception:
+            pass
+    con.commit()
     counts = seed(con)
     con.execute("PRAGMA user_version = %d" % DB_VERSION)
     con.commit()

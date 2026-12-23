@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
@@ -47,6 +49,7 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
     final transactions = await AppDatabase.query('transactions', where: 'employee_id = ?', whereArgs: [id], orderBy: 'date DESC');
     final engine = await AccountingRepository.load();
     return _ProfileData(
+      employeeId: id,
       attendance: attendance,
       projects: {for (final p in projects) (p['id'] as String): p},
       payments: payments,
@@ -71,6 +74,10 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
         final account = data.engine.employeeAccount(widget.employeeId);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _SummaryCard(data: data, account: account),
+          if (account.balance < 0) ...[
+            const SizedBox(height: 12),
+            _ExcessCard(data: data, account: account),
+          ],
           const SizedBox(height: 18),
           Row(children: [
             const Icon(Icons.apartment, size: 18, color: AppColors.primary),
@@ -97,6 +104,8 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
           _PaymentsSection(data: data, account: account),
           const SizedBox(height: 18),
           _LedgerSection(account: account),
+          const SizedBox(height: 18),
+          _ActivityHistory(employeeId: widget.employeeId),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
@@ -116,6 +125,7 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
 // داده‌های تجمیعی
 // ---------------------------------------------------------------------------
 class _ProfileData {
+  final String employeeId;
   final List<Map<String, dynamic>> attendance;
   final Map<String, Map<String, dynamic>> projects;
   final List<Map<String, dynamic>> payments;
@@ -125,6 +135,7 @@ class _ProfileData {
   final AccountingEngine engine;
 
   _ProfileData({
+    required this.employeeId,
     required this.attendance,
     required this.projects,
     required this.payments,
@@ -140,6 +151,20 @@ class _ProfileData {
   int get totalOvertime => attendance.fold<int>(0, (s, a) => s + ((a['overtime_minutes'] as int?) ?? 0));
   int get earned => attendance.fold<int>(0, (s, a) => s + engine.attendanceEarning(a));
   int get openCount => attendance.where((a) => (a['check_out'] as String?)?.isNotEmpty != true).length;
+
+  /// معادل کارکردی یک مبلغ (برای نمایش «مازاد دریافتی معادل چند روز کاری»)
+  /// روزمزد → روز کاری، ساعتی → ساعت کاری — با نرخ معتبر امروز همان کارمند.
+  String equivalentWorkText(int amount) {
+    if (amount <= 0) return '';
+    final rate = engine.rateAt(employeeId, DateTime.now());
+    if (rate <= 0) return '';
+    if (engine.wageTypeOf(employeeId) == 'ساعتی') {
+      final hours = amount / rate;
+      return '${PersianUtils.toFaNum(hours.toStringAsFixed(1))} ساعت کاری';
+    }
+    final days = amount / rate;
+    return '${PersianUtils.toFaNum(days.toStringAsFixed(1))} روز کاری';
+  }
 
   /// گروه‌بندی کارکرد بر اساس پروژه (پرشمارترین/پردرآمدترین اول)
   List<_ProjectGroup> get groups {
@@ -190,6 +215,54 @@ class _ProjectGroup {
   _ProjectGroup({required this.id, required this.name, required this.code, this.iconKey, this.colorKey, this.status = ''});
 }
 
+
+/// کارت «مازاد دریافتی» — وقتی کارمند بیشتر از کارکردش پول گرفته است
+/// مبلغ مازاد در همان کارت با معادل روز/ساعت کاری در پرانتز نمایش داده می‌شود.
+class _ExcessCard extends StatelessWidget {
+  final _ProfileData data;
+  final EmployeeAccountView account;
+  const _ExcessCard({required this.data, required this.account});
+
+  @override
+  Widget build(BuildContext context) {
+    final excess = account.balance.abs();
+    final equiv = data.equivalentWorkText(excess);
+    final isHourly = data.engine.wageTypeOf(data.employeeId) == 'ساعتی';
+    return GlassCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.trending_down, size: 18, color: AppColors.danger),
+          const SizedBox(width: 6),
+          const Expanded(child: Text('مازاد دریافتی (طلب مجموعه از این کارمند)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+          MoneyText(excess, withToman: true, compact: true, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.danger)),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          equiv.isEmpty
+              ? 'این مبلغ بیش از دستمزد تحقق‌یافتهٔ اوست و باید در کارکرد آینده جبران شود'
+              : 'یعنی معادل ${equiv} که باید در ${isHourly ? 'ساعت‌های' : 'روزهای'} کاری آینده جبران شود',
+          style: TextStyle(fontSize: 11.5, color: AppColors.textMuted(Theme.of(context).brightness)),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: _line(context, 'دستمزد تحقق‌یافته', account.accrued, AppColors.success)),
+          const SizedBox(width: 8),
+          Expanded(child: _line(context, 'پرداخت‌شده', account.paid, AppColors.primary)),
+        ]),
+        const SizedBox(height: 6),
+        Text('نرخ معتبر امروز: ${PersianUtils.formatMoneyToman(data.engine.rateAt(data.employeeId, DateTime.now()))}'
+            '${isHourly ? ' در ساعت' : ' در روز'}',
+            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+      ]),
+    );
+  }
+
+  Widget _line(BuildContext context, String title, int amount, Color color) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+        MoneyText(amount, withToman: true, compact: true, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+      ]);
+}
+
 // ---------------------------------------------------------------------------
 // خلاصه
 // ---------------------------------------------------------------------------
@@ -231,7 +304,9 @@ class _SummaryCard extends StatelessWidget {
         Text(
           account.balance > 0
               ? 'مجموعه به این کارمند بدهکار است'
-              : (account.balance < 0 ? 'اضافه‌پرداخت — طلب مجموعه از کارمند' : 'حساب تسویه است'),
+              : (account.balance < 0
+                  ? 'اضافه‌پرداخت — طلب مجموعه از کارمند (معادل ${data.equivalentWorkText(account.balance.abs())})'
+                  : 'حساب تسویه است — هیچ طلب یا بدهی باقی نمانده'),
           style: TextStyle(fontSize: 11, color: muted),
         ),
       ]),
@@ -587,4 +662,55 @@ String _shortDate(Object? raw) {
   final d = DateTime.tryParse((raw ?? '').toString());
   if (d == null) return '';
   return PersianUtils.formatDate(d);
+}
+
+/// تاریخچهٔ فعالیت‌های این کارمند — تغییر دستمزد، افزودن به پروژه، حضور، پرداخت
+class _ActivityHistory extends StatelessWidget {
+  final String employeeId;
+  const _ActivityHistory({required this.employeeId});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: ActivityLog.query(employeeId: employeeId, limit: 40),
+      builder: (c, snap) {
+        final rows = snap.data ?? const <Map<String, dynamic>>[];
+        if (snap.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        if (rows.isEmpty) return const SizedBox.shrink();
+        final muted = AppColors.textMuted(Theme.of(context).brightness);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.history, size: 18, color: AppColors.secondary),
+            const SizedBox(width: 6),
+            const Expanded(child: Text('تاریخچهٔ فعالیت‌های این کارمند', style: TextStyle(fontWeight: FontWeight.bold))),
+            Text('${PersianUtils.toFaNum(rows.length)} رویداد', style: TextStyle(fontSize: 10.5, color: muted)),
+          ]),
+          const SizedBox(height: 6),
+          GlassCard(
+            padding: const EdgeInsets.all(12),
+            child: Column(children: rows.take(15).map((r) {
+              final d = DateTime.tryParse((r['created_at'] ?? '') as String);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.circle, size: 7, color: AppColors.secondary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text((r['action'] ?? '').toString(), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                      if (((r['after_value'] ?? '') as String).isNotEmpty)
+                        Text((r['after_value'] ?? '').toString(), style: TextStyle(fontSize: 10.5, color: muted)),
+                      if (((r['note'] ?? '') as String).isNotEmpty)
+                        Text((r['note'] ?? '').toString(), style: TextStyle(fontSize: 10, color: muted)),
+                    ]),
+                  ),
+                  Text(d == null ? '' : PersianUtils.formatDate(d), style: TextStyle(fontSize: 9.5, color: muted)),
+                ]),
+              );
+            }).toList()),
+          ),
+        ]);
+      },
+    );
+  }
 }

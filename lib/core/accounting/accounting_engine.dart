@@ -235,6 +235,9 @@ class AccountingEngine {
   /// پاداش/جریمه کارکنان (اختیاری برای سازگاری با نسخه‌های قبلی)
   final List<Map<String, dynamic>> employeeAdjustments;
 
+  /// قرارداد هر نیرو در هر پروژه — با تاریخ اعتبار (تغییر نرخ، گذشته را عوض نمی‌کند)
+  final List<Map<String, dynamic>> projectContracts;
+
   AccountingEngine({
     required this.accounts,
     required this.transactions,
@@ -248,6 +251,7 @@ class AccountingEngine {
     required this.tools,
     required this.toolEvents,
     this.employeeAdjustments = const [],
+    this.projectContracts = const [],
   });
 
   // کدینگ
@@ -279,8 +283,51 @@ class AccountingEngine {
   Map<String, Map<String, dynamic>> get _projectsById => {for (final p in projects) _str(p['id']): p};
   Map<String, Map<String, dynamic>> get _itemsById => {for (final i in inventoryItems) _str(i['id']): i};
 
-  /// نرخ معتبر دستمزد یک کارمند در یک تاریخ (تغییر نرخ، سوابق گذشته را تغییر نمی‌دهد)
-  int rateAt(String employeeId, DateTime date) {
+  /// قرارداد معتبر یک نیرو در یک پروژه در تاریخ مشخص
+  /// (آخرین قراردادی که تاریخ اعتبارش از آن روز بعدتر نباشد)
+  Map<String, dynamic>? contractAt(String employeeId, DateTime date, {String? projectId}) {
+    if (projectId == null || projectId.isEmpty) return null;
+    final day = _dayKey(date);
+    Map<String, dynamic>? best;
+    DateTime? bestFrom;
+    for (final c in projectContracts) {
+      if (_str(c['employee_id']) != employeeId) continue;
+      if (_str(c['project_id']) != projectId) continue;
+      final from = _date(c['effective_from'], fallback: DateTime(1970));
+      if (_dayKey(from) > day) continue;
+      if (bestFrom == null || from.isAfter(bestFrom)) {
+        bestFrom = from;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /// نوع دستمزد معتبر در تاریخ/پروژه (قرارداد پروژه مقدم است)
+  String wageTypeAt(String employeeId, DateTime date, {String? projectId}) {
+    final c = contractAt(employeeId, date, projectId: projectId);
+    if (c != null) {
+      final t = _str(c['wage_type']);
+      if (t.contains('ساعت')) return 'ساعتی';
+      if (t.isNotEmpty) return 'روزمزد';
+    }
+    final scoped = rates.where((r) => _str(r['employee_id']) == employeeId && _str(r['project_id']) == (projectId ?? '')).toList();
+    if (scoped.isNotEmpty) {
+      final t = _str(scoped.last['wage_type']);
+      if (t.contains('ساعت')) return 'ساعتی';
+      if (t.isNotEmpty) return 'روزمزد';
+    }
+    return wageTypeOf(employeeId);
+  }
+
+  /// نرخ معتبر دستمزد یک کارمند در یک تاریخ و (در صورت وجود) یک پروژه.
+  /// تغییر نرخ، سوابق گذشته را تغییر نمی‌دهد چون هر رکورد نرخ، تاریخ اعتبار دارد.
+  int rateAt(String employeeId, DateTime date, {String? projectId}) {
+    final contract = contractAt(employeeId, date, projectId: projectId);
+    if (contract != null) {
+      final r = _int(contract['rate']);
+      if (r > 0) return r;
+    }
     final list = rates.where((r) => _str(r['employee_id']) == employeeId).toList();
     if (list.isEmpty) return _int(_employeesById[employeeId]?['wage_rate']);
     final day = _dayKey(date);
@@ -298,6 +345,13 @@ class AccountingEngine {
       }
     }
     if (best != null) return _int(best['amount']);
+    if (projectId != null && projectId.isNotEmpty) {
+      final scoped = list.where((r) => _str(r['project_id']) == projectId).toList();
+      if (scoped.isNotEmpty) {
+        scoped.sort((a, b) => _date(b['valid_from']).compareTo(_date(a['valid_from'])));
+        return _int(scoped.first['amount']);
+      }
+    }
     // اگر هیچ نرخی در آن تاریخ معتبر نبود، قدیمی‌ترین نرخ را مبنا می‌گیریم
     list.sort((a, b) => _date(a['valid_from']).compareTo(_date(b['valid_from'])));
     return _int(list.first['amount']);
@@ -313,14 +367,22 @@ class AccountingEngine {
   }
 
   /// نرخ اضافه‌کاری ساعتی؛ اگر تعیین نشده باشد ۱.۴ برابر نرخ ساعتی عادی
-  int overtimeRateOf(String employeeId, DateTime date, int dailyRate) {
+  int overtimeRateOf(String employeeId, DateTime date, int dailyRate, {String? projectId}) {
+    final c = contractAt(employeeId, date, projectId: projectId);
+    final cv = c == null ? 0 : _int(c['overtime_rate']);
+    if (cv > 0) return cv;
     final v = _int(_employeesById[employeeId]?['overtime_rate']);
     if (v > 0) return v;
     return (dailyRate / 8.0 * 1.4).round();
   }
 
-  /// ساعات استاندارد روزانه (پیش‌فرض ۸)
-  int dailyHoursOf(String employeeId) {
+  /// ساعات استاندارد روزانه (پیش‌فرض ۸) — با احترام به قرارداد پروژه
+  int dailyHoursOf(String employeeId, {DateTime? date, String? projectId}) {
+    if (date != null) {
+      final c = contractAt(employeeId, date, projectId: projectId);
+      final cv = c == null ? 0 : _int(c['daily_hours']);
+      if (cv > 0) return cv;
+    }
     final v = _int(_employeesById[employeeId]?['daily_hours']);
     return v > 0 ? v : 8;
   }
@@ -331,12 +393,13 @@ class AccountingEngine {
   Map<String, int> earningBreakdown(Map<String, dynamic> a) {
     final empId = _str(a['employee_id']);
     final date = _date(a['date']);
-    final rate = rateAt(empId, date);
+    final projectId = _str(a['project_id']);
+    final rate = rateAt(empId, date, projectId: projectId);
     final regularMinutes = _int(a['work_minutes']);
     final overtimeMinutes = _int(a['overtime_minutes']);
     final totalMinutes = regularMinutes + overtimeMinutes;
 
-    if (wageTypeOf(empId) == 'ساعتی') {
+    if (wageTypeAt(empId, date, projectId: projectId) == 'ساعتی') {
       final normal = ((totalMinutes.clamp(0, 1 << 30)) / 60.0 * rate).round();
       return {
         'normal_minutes': totalMinutes,
@@ -347,9 +410,9 @@ class AccountingEngine {
     }
 
     // روزمزد
-    final dailyHours = dailyHoursOf(empId);
+    final dailyHours = dailyHoursOf(empId, date: date, projectId: projectId);
     final standardMinutes = dailyHours * 60;
-    final otRate = overtimeRateOf(empId, date, rate);
+    final otRate = overtimeRateOf(empId, date, rate, projectId: projectId);
     if (totalMinutes <= standardMinutes) {
       return {
         'normal_minutes': totalMinutes,
@@ -370,6 +433,15 @@ class AccountingEngine {
 
   /// دستمزد تحقق‌یافته یک رکورد کارکرد
   int attendanceEarning(Map<String, dynamic> a) => earningBreakdown(a)['amount']!;
+
+  /// تاریخچهٔ قراردادهای یک نیرو (همه پروژه‌ها) از قدیم به جدید
+  List<Map<String, dynamic>> contractsOf(String employeeId, {String? projectId}) {
+    final list = projectContracts
+        .where((c) => _str(c['employee_id']) == employeeId && (projectId == null || _str(c['project_id']) == projectId))
+        .toList();
+    list.sort((a, b) => _date(a['effective_from']).compareTo(_date(b['effective_from'])));
+    return list;
+  }
 
   // -------------------------------------------------------------------------
   // ساخت دفتر

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
+import '../../core/utils/clock_service.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
+import '../attendance/attendance_screen.dart';
 import '../finance/transactions_screen.dart';
 
 class ProjectsScreen extends ConsumerStatefulWidget {
@@ -487,6 +491,8 @@ class _SummaryTab extends StatelessWidget {
         Text('پیشرفت پروژه: ${PersianUtils.percentText(((project['progress'] as int?) ?? 0).toDouble())}', style: const TextStyle(fontSize: 12)),
         if ((project['description'] as String?)?.isNotEmpty ?? false) ...[const SizedBox(height: 8), Text(project['description'] as String)],
       ])),
+      const SizedBox(height: 12),
+      _ProjectActivity(projectId: project['id'] as String),
     ]);
   }
 }
@@ -622,17 +628,28 @@ class _FinanceTab extends ConsumerWidget {
 
 /// نیروی انسانی پروژه — بر پایه سوابق واقعی حضور و غیاب
 /// (بخش تخصیص دستی حذف شد؛ حضور در هر پروژه، خودش سابقه فعالیت است)
-class _StaffTab extends StatelessWidget {
+class _StaffTab extends StatefulWidget {
   final String projectId;
   const _StaffTab({required this.projectId});
 
   @override
+  State<_StaffTab> createState() => _StaffTabState();
+}
+
+class _StaffTabState extends State<_StaffTab> {
+  late Future<void> _reload = Future.value();
+
+  void _refresh() => setState(() => _reload = Future.value());
+
+  @override
   Widget build(BuildContext context) {
+    final projectId = widget.projectId;
     return FutureBuilder(
-      future: AccountingRepository.load(),
+      future: Future.wait([AccountingRepository.load(), _reload]),
       builder: (c, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        final engine = snap.data!;
+        final engine = (snap.data as List).first as AccountingEngine;
+        // --- تجمیع کارکرد واقعی هر نیرو در همین پروژه
         final rows = <String, Map<String, int>>{};
         for (final a in engine.attendance) {
           if ((a['project_id'] as String?) != projectId) continue;
@@ -643,15 +660,20 @@ class _StaffTab extends StatelessWidget {
           entry['cost'] = entry['cost']! + engine.attendanceEarning(a);
           entry['days'] = entry['days']! + 1;
         }
-        if (rows.isEmpty) {
-          return const EmptyState(
-            icon: Icons.groups,
-            message: 'هنوز کارکردی برای این پروژه ثبت نشده است — از صفحه حضور و غیاب، ورود کارمند را با انتخاب این پروژه ثبت کنید',
-          );
+        // --- اعضای پروژه: قرارداد، تخصیص یا کارکرد ثبت‌شده
+        final memberIds = <String>{};
+        memberIds.addAll(engine.projectContracts.where((x) => (x['project_id'] as String?) == projectId).map((x) => x['employee_id'] as String));
+        memberIds.addAll(rows.keys);
+        for (final a in engine.attendance) {
+          if ((a['project_id'] as String?) == projectId) memberIds.add(a['employee_id'] as String);
         }
-        final totalCost = rows.values.fold<int>(0, (s, r) => s + (r['cost'] ?? 0));
-        final items = rows.entries.toList()..sort((a, b) => (b.value['cost'] ?? 0).compareTo(a.value['cost'] ?? 0));
-        // کارکرد روزبه‌روز هر نیرو در همین پروژه
+        final members = engine.employees.where((e) => memberIds.contains(e['id'])).toList();
+        final openByMember = <String, Map<String, dynamic>>{};
+        for (final a in engine.attendance) {
+          if ((a['project_id'] as String?) != projectId) continue;
+          final out = (a['check_out'] as String?) ?? '';
+          if (out.isEmpty) openByMember[a['employee_id'] as String] = a;
+        }
         final byEmployee = <String, List<Map<String, dynamic>>>{};
         for (final a in engine.attendance) {
           if ((a['project_id'] as String?) != projectId) continue;
@@ -660,65 +682,474 @@ class _StaffTab extends StatelessWidget {
         for (final list in byEmployee.values) {
           list.sort((x, y) => ((y['date'] ?? '') as String).compareTo((x['date'] ?? '') as String));
         }
+        final totalCost = rows.values.fold<int>(0, (s, r) => s + (r['cost'] ?? 0));
+
         return ListView(padding: const EdgeInsets.all(16), children: [
           GlassCard(
             gradient: AppColors.primaryGradient,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('هزینه نیروی انسانی این پروژه', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              const Row(children: [
+                Icon(Icons.groups, color: Colors.white, size: 18),
+                SizedBox(width: 6),
+                Text('نیروی انسانی این پروژه', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              ]),
+              const SizedBox(height: 6),
               Text(PersianUtils.formatMoneyToman(totalCost), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text('محاسبه از ${PersianUtils.toFaNum(items.length)} نیرو بر پایه کارکرد واقعی و نرخ معتبر هر روز',
+              const SizedBox(height: 2),
+              Text('${PersianUtils.toFaNum(members.length)} نیرو • نرخ هر نفر در همین پروژه، جدا از پروژه‌های دیگر',
                   style: const TextStyle(color: Colors.white70, fontSize: 10)),
             ]),
           ),
-          const SizedBox(height: 12),
-          ...items.map((e) {
-            final emp = engine.employees.firstWhere((x) => x['id'] == e.key, orElse: () => {});
-            final name = emp.isEmpty ? 'کارمند' : '${emp['first_name']} ${emp['last_name']}';
-            final days = byEmployee[e.key] ?? const <Map<String, dynamic>>[];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ExpandableRow(
-                hint: 'کارکرد روزبه‌روز همین نیرو در این پروژه',
-                summary: Row(children: [
-                  EmployeeAvatar(assetKey: emp['avatar_key'] as String?, name: name, size: 38),
-                  const SizedBox(width: 10),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                    Text('${PersianUtils.toFaNum(e.value['days']!)} روز • ${PersianUtils.durationText(Duration(minutes: e.value['minutes']!))} • ${emp['wage_type'] ?? ''}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                  ])),
-                  Text(PersianUtils.formatMoney(e.value['cost']!),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                ]),
-                details: [
-                  DetailLine(label: 'مجموع دستمزد این پروژه', value: PersianUtils.formatMoneyToman(e.value['cost']!), icon: Icons.payments_outlined),
-                  DetailLine(label: 'مجموع کارکرد', value: PersianUtils.durationText(Duration(minutes: e.value['minutes']!)), icon: Icons.timelapse),
-                  DetailLine(label: 'تعداد روز', value: PersianUtils.toFaNum(e.value['days']!), icon: Icons.calendar_month),
-                  const SizedBox(height: 8),
-                  const Text('روزهای حضور:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  ...days.take(30).map((a) {
-                    final d = DateTime.tryParse((a['date'] ?? '') as String);
-                    final mins = ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(children: [
-                        SizedBox(width: 78, child: Text(d == null ? '-' : PersianUtils.formatDate(d), style: const TextStyle(fontSize: 10))),
-                        Text('${PersianUtils.timeText(a['check_in'] as String?)} → ${PersianUtils.timeText(a['check_out'] as String?)}', style: const TextStyle(fontSize: 10)),
-                        const Spacer(),
-                        Text(PersianUtils.durationText(Duration(minutes: mins)), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
-                      ]),
-                    );
-                  }),
-                ],
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => _openAddMembers(context, projectId, engine),
+                icon: const Icon(Icons.person_add_alt, size: 18),
+                label: const Text('افزودن نیرو', style: TextStyle(fontSize: 12)),
               ),
-            );
-          }),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: members.isEmpty ? null : () => _openGroupCheckIn(context, projectId, members, openByMember),
+                icon: const Icon(Icons.login, size: 18),
+                label: const Text('ورود گروهی', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          if (members.isEmpty)
+            const EmptyState(icon: Icons.groups, message: 'هنوز نیرویی به این پروژه اضافه نشده — با دکمهٔ «افزودن نیرو» چند نفر را هم‌زمان اضافه کنید')
+          else
+            ...members.map((emp) {
+              final id = emp['id'] as String;
+              final name = '${emp['first_name']} ${emp['last_name']}';
+              final stat = rows[id] ?? const {'minutes': 0, 'cost': 0, 'days': 0};
+              final contract = engine.contractAt(id, ClockService.now(), projectId: projectId);
+              final history = engine.contractsOf(id, projectId: projectId);
+              final rate = engine.rateAt(id, ClockService.now(), projectId: projectId);
+              final type = engine.wageTypeAt(id, ClockService.now(), projectId: projectId);
+              final open = openByMember[id];
+              final days = byEmployee[id] ?? const <Map<String, dynamic>>[];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ExpandableRow(
+                  hint: 'قرارداد، نرخ و روزهای حضور این نیرو در پروژه',
+                  summary: Row(children: [
+                    EmployeeAvatar(assetKey: emp['avatar_key'] as String?, name: name, size: 38),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      Text('${type} • ${PersianUtils.formatMoneyToman(rate)}${type == 'ساعتی' ? ' در ساعت' : ' در روز'}',
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+                      Text('${PersianUtils.toFaNum(stat['days']!)} روز • ${PersianUtils.durationText(Duration(minutes: stat['minutes']!))}',
+                          style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                    ])),
+                    Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(PersianUtils.formatMoney(stat['cost']!), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      if (open != null)
+                        Container(
+                          margin: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.16), borderRadius: BorderRadius.circular(8)),
+                          child: Text('از ${PersianUtils.timeText(open['check_in'] as String?)}', style: const TextStyle(fontSize: 9, color: AppColors.warning, fontWeight: FontWeight.bold)),
+                        ),
+                    ]),
+                  ]),
+                  details: [
+                    DetailLine(label: 'نوع قرارداد', value: type, icon: Icons.assignment_ind),
+                    DetailLine(label: 'نرخ توافق‌شده', value: '${PersianUtils.formatMoneyToman(rate)}${type == 'ساعتی' ? ' / ساعت' : ' / روز'}', icon: Icons.payments_outlined),
+                    DetailLine(label: 'شروع اعتبار', value: contract == null ? 'ثبت نشده' : PersianUtils.formatDate(DateTime.tryParse((contract['effective_from'] ?? '') as String) ?? DateTime.now()), icon: Icons.event_available),
+                    DetailLine(label: 'مجموع دستمزد این پروژه', value: PersianUtils.formatMoneyToman(stat['cost']!), icon: Icons.attach_money),
+                    if (history.length > 1) ...[
+                      const SizedBox(height: 8),
+                      const Text('تاریخچهٔ تغییر دستمزد در این پروژه:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      ...history.reversed.skip(1).take(5).map((h) {
+                        final d = DateTime.tryParse((h['effective_from'] ?? '') as String);
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Text('از ${d == null ? '-' : PersianUtils.formatDate(d)}: ${PersianUtils.formatMoneyToman((h['rate'] as int?) ?? 0)} ${((h['wage_type'] ?? '').toString().contains('ساعت')) ? 'در ساعت' : 'در روز'}',
+                              style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                        );
+                      }),
+                    ],
+                    const SizedBox(height: 8),
+                    const Text('روزهای حضور:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    if (days.isEmpty)
+                      Text('کارکردی ثبت نشده است', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness)))
+                    else
+                      ...days.take(30).map((a) {
+                        final d = DateTime.tryParse((a['date'] ?? '') as String);
+                        final mins = ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(children: [
+                            SizedBox(width: 78, child: Text(d == null ? '-' : PersianUtils.formatDate(d), style: const TextStyle(fontSize: 10))),
+                            Text('${PersianUtils.timeText(a['check_in'] as String?)} → ${PersianUtils.timeText(a['check_out'] as String?)}', style: const TextStyle(fontSize: 10)),
+                            const Spacer(),
+                            Text(PersianUtils.durationText(Duration(minutes: mins)), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                          ]),
+                        );
+                      }),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _openContract(context, projectId, emp, contract, engine),
+                        icon: const Icon(Icons.edit, size: 14),
+                        label: const Text('تغییر دستمزد این پروژه', style: TextStyle(fontSize: 10.5)),
+                      ),
+                      if (open == null)
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CheckInScreen(presetEmployeeId: id, presetProjectId: projectId))).then((_) => _refresh()),
+                          icon: const Icon(Icons.login, size: 14),
+                          label: const Text('ثبت ورود امروز', style: TextStyle(fontSize: 10.5)),
+                        )
+                      else
+                        OutlinedButton.icon(
+                          onPressed: () => showCheckOutSheet(context, open).then((_) => _refresh()),
+                          icon: const Icon(Icons.logout, size: 14),
+                          label: const Text('ثبت خروج', style: TextStyle(fontSize: 10.5)),
+                        ),
+                    ]),
+                  ],
+                ),
+              );
+            }),
         ]);
       },
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// افزودن گروهی نیرو به پروژه + تعیین دستمزد مشترک
+// ---------------------------------------------------------------------------
+Future<void> _openAddMembers(BuildContext context, String projectId, AccountingEngine engine) async {
+  final existing = engine.projectContracts.where((c) => (c['project_id'] as String?) == projectId).map((c) => c['employee_id']).toSet();
+  final candidates = engine.employees.where((e) => !existing.contains(e['id']) && (e['status'] ?? 'فعال') != 'غیرفعال').toList();
+  if (candidates.isEmpty) {
+    _toast(context, 'همهٔ کارکنان فعال، قبلاً به این پروژه اضافه شده‌اند');
+    return;
+  }
+  final selected = <String>{};
+  var type = 'روزمزد';
+  final rate = TextEditingController(text: '1500000');
+  final effective = TextEditingController(text: PersianUtils.todayJalali());
+  final note = TextEditingController();
+
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(builder: (c, setSheet) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(c).viewInsets.bottom + 16),
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('افزودن نیرو به پروژه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text('چند نفر را تیک بزنید؛ دستمزد مشترک برای همه ثبت می‌شود و بعداً برای هر نفر جداگانه قابل تغییر است',
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(c).brightness))),
+            const SizedBox(height: 8),
+            ...candidates.map((e) {
+              final id = e['id'] as String;
+              final name = '${e['first_name']} ${e['last_name']}';
+              return CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: selected.contains(id),
+                onChanged: (v) => setSheet(() => v == true ? selected.add(id) : selected.remove(id)),
+                secondary: EmployeeAvatar(assetKey: e['avatar_key'] as String?, name: name, size: 34),
+                title: Text(name, style: const TextStyle(fontSize: 12.5)),
+                subtitle: Text('${e['position'] ?? ''} • ${e['wage_type'] ?? ''}', style: const TextStyle(fontSize: 10)),
+              );
+            }),
+            const Divider(height: 20),
+            Row(children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: type,
+                  decoration: const InputDecoration(labelText: 'نوع دستمزد'),
+                  items: const [
+                    DropdownMenuItem(value: 'روزمزد', child: Text('روزمزد', style: TextStyle(fontSize: 12))),
+                    DropdownMenuItem(value: 'ساعتی', child: Text('ساعتی', style: TextStyle(fontSize: 12))),
+                  ],
+                  onChanged: (v) => setSheet(() => type = v ?? 'روزمزد'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: rate,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            TextField(controller: effective, decoration: const InputDecoration(labelText: 'تاریخ شروع اعتبار (شمسی)')),
+            const SizedBox(height: 8),
+            TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیح (اختیاری)')),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () async {
+                      final amount = int.tryParse(PersianUtils.toEnDigits(rate.text).replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+                      if (amount <= 0) {
+                        _toast(context, 'مبلغ دستمزد را درست وارد کنید');
+                        return;
+                      }
+                      final from = PersianUtils.parseJalali(effective.text);
+                      final iso = from.toIso8601String().substring(0, 10);
+                      final now = DateTime.now().toIso8601String();
+                      for (final id in selected) {
+                        final contractId = 'ctr-${DateTime.now().microsecondsSinceEpoch}-$id';
+                        await AppDatabase.insert('project_contracts', {
+                          'id': contractId,
+                          'employee_id': id,
+                          'project_id': projectId,
+                          'wage_type': type,
+                          'rate': amount,
+                          'daily_hours': 8,
+                          'overtime_rate': 0,
+                          'effective_from': iso,
+                          'status': 'فعال',
+                          'note': note.text.trim(),
+                          'created_at': now,
+                        });
+                        await AppDatabase.insert('project_assignments', {
+                          'id': 'pa-${DateTime.now().microsecondsSinceEpoch}-$id',
+                          'employee_id': id,
+                          'project_id': projectId,
+                          'role': null,
+                          'start_date': iso,
+                          'end_date': null,
+                          'custom_rate': amount,
+                          'description': 'افزودن گروهی به پروژه',
+                          'created_at': now,
+                        });
+                        final emp = engine.employees.firstWhere((e) => e['id'] == id, orElse: () => {});
+                        await ActivityLog.add(
+                          entityType: 'project',
+                          entityId: projectId,
+                          projectId: projectId,
+                          employeeId: id,
+                          action: 'افزودن نیرو به پروژه',
+                          after: '$type — ${PersianUtils.formatMoneyToman(amount)} از $iso',
+                          note: '${emp['first_name'] ?? ''} ${emp['last_name'] ?? ''}',
+                        );
+                      }
+                      if (context.mounted) Navigator.pop(context);
+                      _toast(context, '${PersianUtils.toFaNum(selected.length)} نیرو به پروژه اضافه شد');
+                    },
+              icon: const Icon(Icons.check, size: 18),
+              label: Text('افزودن ${selected.isEmpty ? '' : '${PersianUtils.toFaNum(selected.length)} نفر'}', style: const TextStyle(fontSize: 12)),
+            ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// تغییر دستمزد یک نیرو در همین پروژه (بدون دست زدن به محاسبات گذشته)
+// ---------------------------------------------------------------------------
+Future<void> _openContract(BuildContext context, String projectId, Map<String, dynamic> emp, Map<String, dynamic>? current, AccountingEngine engine) async {
+  final id = emp['id'] as String;
+  final name = '${emp['first_name']} ${emp['last_name']}';
+  var type = current == null ? engine.wageTypeOf(id) : ((current['wage_type'] ?? '').toString().contains('ساعت') ? 'ساعتی' : 'روزمزد');
+  final rate = TextEditingController(text: current == null ? '' : ((current['rate'] as int?) ?? 0).toString());
+  final effective = TextEditingController(text: PersianUtils.todayJalali());
+  final note = TextEditingController();
+
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(c).viewInsets.bottom + 16),
+      child: StatefulBuilder(builder: (c, setSheet) {
+        return SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('قرارداد $name در این پروژه', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const SizedBox(height: 4),
+            Text('دستمزد جدید از تاریخ انتخاب‌شده معتبر می‌شود؛ کارکرد و پرداخت‌های گذشته بازنویسی نمی‌شوند',
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(c).brightness))),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: type,
+              decoration: const InputDecoration(labelText: 'نوع دستمزد'),
+              items: const [
+                DropdownMenuItem(value: 'روزمزد', child: Text('روزمزد', style: TextStyle(fontSize: 12))),
+                DropdownMenuItem(value: 'ساعتی', child: Text('ساعتی', style: TextStyle(fontSize: 12))),
+              ],
+              onChanged: (v) => setSheet(() => type = v ?? 'روزمزد'),
+            ),
+            const SizedBox(height: 8),
+            TextField(controller: rate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)')),
+            const SizedBox(height: 8),
+            TextField(controller: effective, decoration: const InputDecoration(labelText: 'معتبر از تاریخ (شمسی)')),
+            const SizedBox(height: 8),
+            TextField(controller: note, decoration: const InputDecoration(labelText: 'دلیل/توضیح تغییر')),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () async {
+                final amount = int.tryParse(PersianUtils.toEnDigits(rate.text).replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+                if (amount <= 0) {
+                  _toast(context, 'مبلغ را درست وارد کنید');
+                  return;
+                }
+                final from = PersianUtils.parseJalali(effective.text);
+                final iso = from.toIso8601String().substring(0, 10);
+                await AppDatabase.insert('project_contracts', {
+                  'id': 'ctr-${DateTime.now().microsecondsSinceEpoch}-$id',
+                  'employee_id': id,
+                  'project_id': projectId,
+                  'wage_type': type,
+                  'rate': amount,
+                  'daily_hours': 8,
+                  'overtime_rate': 0,
+                  'effective_from': iso,
+                  'status': 'فعال',
+                  'note': note.text.trim(),
+                  'created_at': DateTime.now().toIso8601String(),
+                });
+                await ActivityLog.add(
+                  entityType: 'contract',
+                  entityId: id,
+                  projectId: projectId,
+                  employeeId: id,
+                  action: 'تغییر دستمزد در پروژه',
+                  before: current == null ? 'بدون قرارداد' : '${current['wage_type']} — ${PersianUtils.formatMoneyToman((current['rate'] as int?) ?? 0)}',
+                  after: '$type — ${PersianUtils.formatMoneyToman(amount)} از $iso',
+                  note: note.text.trim(),
+                );
+                if (context.mounted) Navigator.pop(context);
+                _toast(context, 'قرارداد جدید ثبت شد — محاسبات گذشته تغییری نکرد');
+              },
+              icon: const Icon(Icons.save, size: 18),
+              label: const Text('ثبت قرارداد جدید', style: TextStyle(fontSize: 12)),
+            ),
+            const SizedBox(height: 8),
+          ]),
+        );
+      }),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ثبت گروهی ورود برای چند نیروی همان پروژه با یک زمان مشترک
+// ---------------------------------------------------------------------------
+Future<void> _openGroupCheckIn(BuildContext context, String projectId, List<Map<String, dynamic>> members, Map<String, Map<String, dynamic>> openByMember) async {
+  final available = members.where((m) => !openByMember.containsKey(m['id'])).toList();
+  if (available.isEmpty) {
+    _toast(context, 'همهٔ نیروهای این پروژه، حضور باز دارند — ابتدا خروج ثبت کنید');
+    return;
+  }
+  final selected = <String>{};
+  var time = TimeOfDay.fromDateTime(ClockService.now());
+  final date = TextEditingController(text: PersianUtils.todayJalali());
+
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(builder: (c, setSheet) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(c).viewInsets.bottom + 16),
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('ثبت گروهی ورود', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            Text('همه با یک ساعت مشترک ثبت می‌شوند؛ خروج هر نفر جداگانه ثبت می‌شود',
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(c).brightness))),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final picked = await showTimePicker(context: context, initialTime: time);
+                  if (picked != null) setSheet(() => time = picked);
+                },
+                icon: const Icon(Icons.schedule, size: 16),
+                label: Text(PersianUtils.toFaNum('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}')),
+              ),
+              SizedBox(
+                width: 130,
+                child: TextField(controller: date, decoration: const InputDecoration(labelText: 'تاریخ', isDense: true)),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            ...available.map((m) {
+              final id = m['id'] as String;
+              final name = '${m['first_name']} ${m['last_name']}';
+              return CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: selected.contains(id),
+                onChanged: (v) => setSheet(() => v == true ? selected.add(id) : selected.remove(id)),
+                secondary: EmployeeAvatar(assetKey: m['avatar_key'] as String?, name: name, size: 32),
+                title: Text(name, style: const TextStyle(fontSize: 12.5)),
+              );
+            }),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () async {
+                      final day = PersianUtils.parseJalali(date.text);
+                      final isoDay = day.toIso8601String().substring(0, 10);
+                      final hh = time.hour.toString().padLeft(2, '0');
+                      final mm = time.minute.toString().padLeft(2, '0');
+                      final now = DateTime.now().toIso8601String();
+                      for (final id in selected) {
+                        await AppDatabase.insert('attendance', {
+                          'id': 'att-${DateTime.now().microsecondsSinceEpoch}-$id',
+                          'employee_id': id,
+                          'project_id': projectId,
+                          'date': isoDay,
+                          'check_in': '$hh:$mm',
+                          'check_out': null,
+                          'break_minutes': 0,
+                          'work_minutes': 0,
+                          'overtime_minutes': 0,
+                          'type': 'حضور',
+                          'status': 'باز',
+                          'note': 'ثبت گروهی ورود',
+                          'created_at': now,
+                          'updated_at': now,
+                        });
+                        await ActivityLog.add(
+                          entityType: 'attendance',
+                          entityId: projectId,
+                          projectId: projectId,
+                          employeeId: id,
+                          action: 'ثبت ورود گروهی',
+                          after: '$isoDay $hh:$mm',
+                        );
+                      }
+                      if (context.mounted) Navigator.pop(context);
+                      _toast(context, 'ورود ${PersianUtils.toFaNum(selected.length)} نفر ثبت شد');
+                    },
+              icon: const Icon(Icons.login, size: 18),
+              label: Text('ثبت ورود ${selected.isEmpty ? '' : '${PersianUtils.toFaNum(selected.length)} نفر'}', style: const TextStyle(fontSize: 12)),
+            ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+    }),
+  );
+}
+
+void _toast(BuildContext context, String message) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message, style: const TextStyle(fontSize: 12))));
 }
 
 class _TasksTab extends StatelessWidget {
@@ -736,6 +1167,58 @@ class _TasksTab extends StatelessWidget {
           final t = list[i];
           return ListTile(leading: Icon(t['status'] == 'تکمیل‌شده' ? Icons.check_circle : Icons.radio_button_unchecked, color: t['status'] == 'تکمیل‌شده' ? AppColors.success : Colors.grey), title: Text(t['title'] as String), subtitle: Text('وضعیت: ${t['status']} — مهلت: ${t['due_date'] ?? '-'}'));
         });
+      },
+    );
+  }
+}
+
+/// تاریخچهٔ فعالیت‌های پروژه — افزودن نیرو، تغییر دستمزد، ورود/خروج و پرداخت
+class _ProjectActivity extends StatelessWidget {
+  final String projectId;
+  const _ProjectActivity({required this.projectId});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: ActivityLog.query(projectId: projectId, limit: 40),
+      builder: (c, snap) {
+        final rows = snap.data ?? const <Map<String, dynamic>>[];
+        if (snap.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        final muted = AppColors.textMuted(Theme.of(context).brightness);
+        return GlassCard(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.history, size: 16, color: AppColors.secondary),
+              const SizedBox(width: 6),
+              const Expanded(child: Text('تاریخچهٔ فعالیت‌های پروژه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5))),
+              Text('${PersianUtils.toFaNum(rows.length)} رویداد', style: TextStyle(fontSize: 10, color: muted)),
+            ]),
+            const SizedBox(height: 6),
+            if (rows.isEmpty)
+              Text('رویدادی ثبت نشده است — افزودن نیرو و تغییر دستمزد از این پس اینجا ثبت می‌شود',
+                  style: TextStyle(fontSize: 10.5, color: muted))
+            else
+              ...rows.take(12).map((r) {
+                final d = DateTime.tryParse((r['created_at'] ?? '') as String);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.circle, size: 6, color: AppColors.secondary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text((r['action'] ?? '').toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        if (((r['after_value'] ?? '') as String).isNotEmpty)
+                          Text((r['after_value'] ?? '').toString(), style: TextStyle(fontSize: 10, color: muted)),
+                      ]),
+                    ),
+                    Text(d == null ? '' : PersianUtils.formatDate(d), style: TextStyle(fontSize: 9, color: muted)),
+                  ]),
+                );
+              }),
+          ]),
+        );
       },
     );
   }

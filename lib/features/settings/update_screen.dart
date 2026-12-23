@@ -56,7 +56,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('اجازه نصب لازم است'),
-          content: const Text('برای نصب نسخه جدید داخل همین برنامه، اجازه «نصب برنامه‌های ناشناس» را برای «کار و کاسبی من» فعال کنید.'),
+          content: const Text('برای نصب نسخه جدید داخل همین برنامه، اجازه «نصب برنامه‌های ناشناس» را برای «کار من» فعال کنید.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('بعداً')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('باز کردن تنظیمات')),

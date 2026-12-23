@@ -15,6 +15,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../finance/cheques_screen.dart';
 import '../notifications/notification_center_screen.dart';
+import '../../core/backup/auto_backup.dart';
 import 'backup_service.dart';
 import 'webdav_service.dart';
 
@@ -169,6 +170,30 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
+          FutureBuilder<String?>(
+            future: AutoBackup.lastRunDay(),
+            builder: (c, snap) {
+              final last = snap.data;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: GlassCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(children: [
+                    const Icon(Icons.schedule, size: 16, color: AppColors.secondary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        last == null
+                            ? 'پشتیبان خودکار روزانه فعال است — اولین نسخه امروز ساخته می‌شود و ۴ نسخهٔ آخر نگه داشته می‌شود'
+                            : 'آخرین پشتیبان خودکار: ${PersianUtils.toFa(last)} — ۴ نسخهٔ آخر نگه داشته می‌شود',
+                        style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary(Theme.of(context).brightness)),
+                      ),
+                    ),
+                  ]),
+                ),
+              );
+            },
+          ),
           GlassCard(gradient: AppColors.primaryGradient, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [Icon(Icons.cloud_upload, color: Colors.white), SizedBox(width: 8), Text('وضعیت پشتیبان‌گیری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))]),
             const SizedBox(height: 10),
@@ -221,7 +246,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 onPressed: () async {
                   final list = await BackupService.listBackups();
                   if (list.isEmpty) { if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true); return; }
-                  await Share.shareXFiles([XFile(list.first['path'] as String)], text: 'نسخه پشتیبان کار و کاسبی من — برای آپلود در Google Drive انتخاب کنید');
+                  await Share.shareXFiles([XFile(list.first['path'] as String)], text: 'نسخه پشتیبان کار من — برای آپلود در Google Drive انتخاب کنید');
                 },
                 icon: const Icon(Icons.cloud_upload_outlined),
                 label: const Text('ارسال آخرین نسخه به Google Drive'),
@@ -286,7 +311,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 Text(b['name'] as String, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 Text('${((b['size'] as int) / 1024).toStringAsFixed(1)} کیلوبایت • ${PersianUtils.formatDateTime(DateTime.parse(b['modified'] as String))}', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
               ])),
-              IconButton(icon: const Icon(Icons.ios_share, size: 18), onPressed: () => Share.shareXFiles([XFile(b['path'] as String)], text: 'نسخه پشتیبان کار و کاسبی من'), tooltip: 'اشتراک‌گذاری'),
+              IconButton(icon: const Icon(Icons.ios_share, size: 18), onPressed: () => Share.shareXFiles([XFile(b['path'] as String)], text: 'نسخه پشتیبان کار من'), tooltip: 'اشتراک‌گذاری'),
               IconButton(icon: const Icon(Icons.restore, size: 18, color: AppColors.accent), onPressed: () => _restore(b['path'] as String), tooltip: 'بازیابی'),
             ])),
           )),

@@ -1,6 +1,9 @@
 import 'dart:math';
 
+import '../accounting/accounting_repository.dart';
+import '../database/activity_log.dart';
 import '../database/app_database.dart';
+import '../utils/persian_utils.dart';
 import '../notifications/notification_engine.dart';
 
 /// داده نمایشی (دمو) — شبیه‌سازی چند ماه استفاده واقعی از برنامه
@@ -251,7 +254,7 @@ class DemoData {
         'daily_hours': 8,
         'bank_info': '${i % 2 == 0 ? 'بانک ملت' : 'بانک صادرات'} — ${6100 + i * 111} **** ${2200 + i * 13}',
         'description': '${e['spec']} — ${e['pos']}',
-        'photo_path': null,
+        'photo_path': e['avatar'],
         'status': 'فعال',
         'avatar_key': e['avatar'],
         'color_key': e['color'],
@@ -730,11 +733,147 @@ class DemoData {
 
     await batch.commit(noResult: true);
 
+    // قرارداد هر نیرو در هر پروژه (دستمزد مستقل در هر پروژه) + تاریخچهٔ نمونه
+    try {
+      await _seedProjectContracts(empIds, prjIds, employees, now);
+    } catch (_) {}
+
+    // متعادل‌سازی مانده‌ها: یک کارمند کاملاً تصفیه‌شده و یک کارمند با مازاد دریافتی
+    try {
+      await _balanceDemo(empIds, prjIds, accIds, employees, now);
+    } catch (_) {}
+
     // موتور اعلان‌ها بر پایه داده نمایشی دوباره اجرا می‌شود
     try {
       await NotificationEngine.sync();
     } catch (_) {}
 
     return rows;
+  }
+
+  /// قرارداد هر نیرو در هر پروژه — یک نفر دستمزد بالاتری در پروژهٔ دوم دارد
+  /// و یک افزایش دستمزد میان‌راه هم ثبت می‌شود تا تاریخچه دیده شود.
+  static Future<void> _seedProjectContracts(
+    List<String> empIds,
+    List<String> prjIds,
+    List<Map<String, Object>> employees,
+    DateTime now,
+  ) async {
+    for (var e = 0; e < empIds.length; e++) {
+      final isHourly = (employees[e]['type'] as String).contains('ساعت');
+      final base = employees[e]['rate'] as int;
+      for (var p = 0; p < 3; p++) {
+        final rate = base + p * (isHourly ? 30000 : 180000);
+        await AppDatabase.insert('project_contracts', {
+          'id': _id('ctr', e * 10 + p),
+          'employee_id': empIds[e],
+          'project_id': prjIds[p],
+          'wage_type': employees[e]['type'],
+          'rate': rate,
+          'daily_hours': 8,
+          'overtime_rate': employees[e]['ot'],
+          'effective_from': _iso(now.subtract(Duration(days: 200 - e * 10))),
+          'status': 'فعال',
+          'note': '',
+          'created_at': _iso(now.subtract(Duration(days: 200 - e * 10))),
+        });
+        await AppDatabase.insert('project_assignments', {
+          'id': _id('pa', e * 10 + p),
+          'employee_id': empIds[e],
+          'project_id': prjIds[p],
+          'role': employees[e]['pos'],
+          'start_date': _iso(now.subtract(Duration(days: 200 - e * 10))),
+          'end_date': null,
+          'custom_rate': rate,
+          'description': 'عضویت در پروژه',
+          'created_at': _iso(now.subtract(Duration(days: 200 - e * 10))),
+        });
+      }
+      // افزایش دستمزد یک نفر در پروژهٔ دوم از ۲۰ روز پیش (گذشته دست نمی‌خورد)
+      if (e == 3) {
+        await AppDatabase.insert('project_contracts', {
+          'id': _id('ctr', 900 + e),
+          'employee_id': empIds[e],
+          'project_id': prjIds[1],
+          'wage_type': 'روزمزد',
+          'rate': base + 300000,
+          'daily_hours': 8,
+          'overtime_rate': employees[e]['ot'],
+          'effective_from': _iso(now.subtract(const Duration(days: 20))),
+          'status': 'فعال',
+          'note': 'افزایش دستمزد در همین پروژه',
+          'created_at': _iso(now.subtract(const Duration(days: 20))),
+        });
+        await ActivityLog.add(
+          entityType: 'contract',
+          entityId: prjIds[1],
+          projectId: prjIds[1],
+          employeeId: empIds[e],
+          action: 'تغییر دستمزد در پروژه',
+          before: 'روزمزد — ${PersianUtils.formatMoneyToman(base + 180000)}',
+          after: 'روزمزد — ${PersianUtils.formatMoneyToman(base + 300000)} از ${PersianUtils.formatDate(now.subtract(const Duration(days: 20)))}',
+          note: 'افزایش دستمزد، بدون تغییر محاسبات گذشته',
+        );
+      }
+    }
+  }
+
+  /// ماندهٔ هدف: نفر اول صفر (تصفیه‌شده با یک ماه کامل کارکرد)، نفر دوم
+  /// ۶ میلیون تومان مازاد (معادل ۴ روز کاری ۱٫۵ میلیونی) و بقیه بستانکار.
+  static Future<void> _balanceDemo(
+    List<String> empIds,
+    List<String> prjIds,
+    List<String> accIds,
+    List<Map<String, Object>> employees,
+    DateTime now,
+  ) async {
+    final engine = await AccountingRepository.load();
+    final targets = <int, int>{0: 0, 1: -6000000};
+    for (var i = 0; i < empIds.length && i < 2; i++) {
+      final target = targets[i] ?? 0;
+      final balance = engine.employeeAccount(empIds[i]).balance;
+      final needed = balance - target;
+      if (needed <= 0) continue;
+      final name = '${employees[i]['first']} ${employees[i]['last']}';
+      final id = _id('paybal', i + 1);
+      await AppDatabase.insert('salary_payments', {
+        'id': id,
+        'employee_id': empIds[i],
+        'period_id': null,
+        'amount': needed,
+        'date': _iso(now),
+        'time': _hm(10 * 60),
+        'account_id': accIds[i % accIds.length],
+        'method': 'واریز',
+        'tracking_number': '9${(100000 + i * 137).toString()}',
+        'description': i == 0 ? 'تسویهٔ کامل حقوق $name — مانده صفر' : 'علی‌الحساب $name — مازاد دریافتی',
+        'created_at': _iso(now),
+      });
+      await AppDatabase.insert('transactions', {
+        'id': _id('txbal', i + 1),
+        'type': 'پرداخت',
+        'title': 'پرداخت حقوق $name',
+        'amount': needed,
+        'date': _iso(now),
+        'time': _hm(10 * 60),
+        'account_id': accIds[i % accIds.length],
+        'project_id': null,
+        'person_name': name,
+        'category': 'حقوق و دستمزد',
+        'method': 'واریز',
+        'employee_id': empIds[i],
+        'source': 'salary',
+        'description': 'تسویه بدهی حقوق — هزینه جدید نیست',
+        'created_at': _iso(now),
+        'updated_at': _iso(now),
+      });
+      await ActivityLog.add(
+        entityType: 'salary',
+        entityId: empIds[i],
+        employeeId: empIds[i],
+        action: i == 0 ? 'تسویهٔ کامل حقوق' : 'پرداخت علی‌الحساب (مازاد)',
+        after: '${PersianUtils.formatMoneyToman(needed)} — ${PersianUtils.formatDate(now)}',
+      );
+    }
   }
 }
