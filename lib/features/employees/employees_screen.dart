@@ -8,6 +8,7 @@ import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import 'employee_profile.dart';
 
 class EmployeesScreen extends ConsumerStatefulWidget {
   const EmployeesScreen({super.key});
@@ -398,9 +399,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             const SizedBox(height: 6),
             AdjustmentList(employeeId: widget.employeeId),
             const SizedBox(height: 16),
-            const Text('تخصیص به پروژه', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _Assignments(employeeId: widget.employeeId),
+            EmployeeWorkAndFinance(employeeId: widget.employeeId),
           ]),
         );
       },
@@ -450,53 +449,4 @@ class _BalanceCard extends StatelessWidget {
         Text(t, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
         Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color)),
       ]);
-}
-
-/// سابقه فعالیت کارمند در پروژه‌ها — از روی حضور و غیاب واقعی
-class _Assignments extends StatelessWidget {
-  final String employeeId;
-  const _Assignments({required this.employeeId});
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: AccountingRepository.load(),
-      builder: (c, snap) {
-        if (!snap.hasData) return const SizedBox.shrink();
-        final engine = snap.data!;
-        final rows = <String, Map<String, int>>{};
-        for (final a in engine.attendance) {
-          if ((a['employee_id'] as String?) != employeeId) continue;
-          final pid = (a['project_id'] as String?) ?? '';
-          if (pid.isEmpty) continue;
-          final minutes = ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
-          final e = rows.putIfAbsent(pid, () => {'minutes': 0, 'cost': 0, 'days': 0});
-          e['minutes'] = e['minutes']! + minutes;
-          e['cost'] = e['cost']! + engine.attendanceEarning(a);
-          e['days'] = e['days']! + 1;
-        }
-        if (rows.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('هنوز کارکردی برای این کارمند در پروژه‌ها ثبت نشده است', style: TextStyle(fontSize: 12)),
-          );
-        }
-        final items = rows.entries.toList()..sort((a, b) => (b.value['cost'] ?? 0).compareTo(a.value['cost'] ?? 0));
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('فعالیت در پروژه‌ها (بر پایه حضور و غیاب)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-          const SizedBox(height: 8),
-          ...items.map((e) => ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.apartment, size: 18, color: AppColors.primary),
-                title: Text(engine.projectName(e.key), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                subtitle: Text('${PersianUtils.toFaNum(e.value['days']!)} روز • ${PersianUtils.durationText(Duration(minutes: e.value['minutes']!))}',
-                    style: const TextStyle(fontSize: 11)),
-                trailing: Text(PersianUtils.formatMoney(e.value['cost']!),
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-              )),
-        ]);
-      },
-    );
-  }
 }

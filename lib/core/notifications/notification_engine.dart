@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import '../accounting/accounting_engine.dart';
 import '../accounting/accounting_repository.dart';
 import '../database/app_database.dart';
+import '../utils/persian_utils.dart';
 
 /// دسته‌بندی اعلان‌ها
 enum NotificationCategory { attendance, finance, project, inventory, tool, system }
@@ -578,15 +579,7 @@ class NotificationEngine {
   }
 
   // ---------- ابزارهای کمکی ----------
-  static int? _minutes(String? hhmm) {
-    if (hhmm == null || hhmm.isEmpty) return null;
-    final p = hhmm.split(':');
-    if (p.length < 2) return null;
-    final h = int.tryParse(p[0]);
-    final m = int.tryParse(p[1]);
-    if (h == null || m == null) return null;
-    return h * 60 + m;
-  }
+  static int? _minutes(String? hhmm) => PersianUtils.parseMinutes(hhmm);
 
   static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
   static String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';

@@ -21,6 +21,8 @@
 ///  - درآمد تعهدی از پیشرفت پروژه شناسایی می‌شود؛ تفاوت با نقد = مطالبات
 library;
 
+import '../utils/persian_utils.dart';
+
 // ---------------------------------------------------------------------------
 // مدل‌ها
 // ---------------------------------------------------------------------------
@@ -1030,13 +1032,8 @@ class AccountingEngine {
     return findings;
   }
 
-  int _minutesOfDay(String hhmm) {
-    final parts = hhmm.split(':');
-    if (parts.length < 2) return 0;
-    final h = int.tryParse(parts[0]) ?? 0;
-    final m = int.tryParse(parts[1]) ?? 0;
-    return h * 60 + m;
-  }
+  /// دقیقه از نیمه‌شب — ارقام فارسی/عربی و ساعت ISO هم پشتیبانی می‌شوند
+  int _minutesOfDay(String hhmm) => PersianUtils.parseMinutes(hhmm) ?? 0;
 }
 
 class _TbAcc {

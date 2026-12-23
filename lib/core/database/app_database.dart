@@ -606,6 +606,9 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )''');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_adj_emp ON employee_adjustments(employee_id)');
+    // یکسان‌سازی ارقام ساعت‌های ذخیره‌شده (نسخه‌های قدیمی ارقام فارسی ذخیره می‌کردند
+    // و همین باعث محاسبه اشتباه کارکرد/حقوق می‌شد)
+    await _normalizeTimeDigits(db);
       // مقادیر پیش‌فرض تصویری برای رکوردهای موجود (بدون تغییر داده مالی)
       try {
         await db.rawUpdate("UPDATE employees SET avatar_key = 'assets/avatars/av' || (((random() % 4) + 4) % 4 + 1) || '.jpg' WHERE avatar_key IS NULL");
@@ -668,6 +671,34 @@ class AppDatabase {
       updated_at TEXT NOT NULL
     )''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_adj_emp ON employee_adjustments(employee_id)');
+  }
+
+  /// تبدیل ارقام فارسی/عربی ساعت‌ها به لاتین تا محاسبات کارکرد و حقوق درست شود
+  static Future<void> _normalizeTimeDigits(Database db) async {
+    const faDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+    const arDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    const targets = <List<String>>[
+      ['attendance', 'check_in'],
+      ['attendance', 'check_out'],
+      ['transactions', 'time'],
+      ['salary_payments', 'time'],
+    ];
+    for (final t in targets) {
+      final table = t[0];
+      final column = t[1];
+      var expr = column;
+      for (var i = 0; i < 10; i++) {
+        expr = "replace($expr, '${faDigits[i]}', '$i')";
+        expr = "replace($expr, '${arDigits[i]}', '$i')";
+      }
+      final cond = [
+        ...faDigits.map((d) => "$column LIKE '%$d%'"),
+        ...arDigits.map((d) => "$column LIKE '%$d%'"),
+      ].join(' OR ');
+      try {
+        await db.rawUpdate('UPDATE $table SET $column = $expr WHERE $cond');
+      } catch (_) {}
+    }
   }
 
   /// افزودن ستون در صورت نبود — مایگریشن ایمن و تکرارپذیر

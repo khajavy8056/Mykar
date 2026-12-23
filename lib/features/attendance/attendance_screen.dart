@@ -166,7 +166,7 @@ class _OpenRecordCard extends StatelessWidget {
         final emp = (snap.data?.isNotEmpty ?? false) ? snap.data!.first : null;
         final name = emp == null ? 'کارمند' : '${emp['first_name']} ${emp['last_name']}';
         final inText = (attendance['check_in'] as String?) ?? '';
-        final elapsed = _elapsedMinutes(inText);
+        final elapsed = _elapsedMinutes(attendance);
         final isToday = _day(attendance) == DateTime.now().toIso8601String().substring(0, 10);
         final over = isToday && elapsed >= 8 * 60;
         return Padding(
@@ -181,7 +181,7 @@ class _OpenRecordCard extends StatelessWidget {
                   Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   FutureBuilder<String>(
                     future: _projectName(attendance['project_id'] as String?),
-                    builder: (c, s) => Text('ورود ${PersianUtils.toFa(inText)} • ${s.data ?? ''}',
+                    builder: (c, s) => Text('ورود ${PersianUtils.timeText(inText)} • ${s.data ?? ''}',
                         style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                   ),
                 ])),
@@ -254,16 +254,17 @@ Future<String> _projectName(String? id) async {
   return rows.isEmpty ? 'بدون پروژه' : (rows.first['name'] as String);
 }
 
-int _elapsedMinutes(String? checkIn) {
-  if (checkIn == null || checkIn.isEmpty) return 0;
-  final p = checkIn.split(':');
-  if (p.length < 2) return 0;
-  final h = int.tryParse(p[0]) ?? 0;
-  final m = int.tryParse(p[1]) ?? 0;
-  final now = DateTime.now();
-  var diff = (now.hour * 60 + now.minute) - (h * 60 + m);
-  if (diff < 0) diff += 24 * 60;
-  return diff;
+/// زمان سپری‌شده از ورود تا الان — با تاریخ واقعی رکورد و تحمل ارقام فارسی
+int _elapsedMinutes(Map<String, dynamic> attendance, {DateTime? nowInput}) {
+  final now = nowInput ?? DateTime.now();
+  final inMin = PersianUtils.parseMinutes(attendance['check_in'] as String?);
+  if (inMin == null) return 0;
+  final parsed = DateTime.tryParse(_day(attendance));
+  final base = parsed == null ? DateTime(now.year, now.month, now.day) : DateTime(parsed.year, parsed.month, parsed.day);
+  final start = DateTime(base.year, base.month, base.day, inMin ~/ 60, inMin % 60);
+  var diff = now.difference(start).inMinutes;
+  if (diff < 0) diff += 24 * 60; // ساعت گوشی عقب‌تر از ساعت ثبت ورود
+  return diff < 0 ? 0 : diff;
 }
 
 /// شیت ثبت خروج: ساعت خودکار، قابل ویرایش، با پیش‌نمایش محاسبه
@@ -345,9 +346,16 @@ Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attend
                       return;
                     }
                     final nowIso = DateTime.now().toIso8601String();
+                    // تفکیک کارکرد عادی و اضافه‌کاری بر پایه ساعت کاری روزانه کارمند
+                    final empRows = await AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]);
+                    final dailyHours = (empRows.isNotEmpty ? (empRows.first['daily_hours'] as int?) : null) ?? 8;
+                    final standard = (dailyHours <= 0 ? 8 : dailyHours) * 60;
+                    final normalMinutes = minutes > standard ? standard : minutes;
+                    final overtimeMinutes = minutes > standard ? minutes - standard : 0;
                     await AppDatabase.update('attendance', {
-                      'check_out': PersianUtils.formatTime(DateTime(2000, 1, 1, out.hour, out.minute)),
-                      'work_minutes': minutes,
+                      'check_out': PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, out.hour, out.minute)),
+                      'work_minutes': normalMinutes,
+                      'overtime_minutes': overtimeMinutes,
                       'break_minutes': breakMinutes,
                       'status': 'بسته',
                       'note': note,
@@ -373,11 +381,10 @@ Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attend
 }
 
 int _workedMinutes(String inText, TimeOfDay out, int breakMinutes) {
-  final p = inText.split(':');
-  if (p.length < 2) return 0;
-  final inMin = (int.tryParse(p[0]) ?? 0) * 60 + (int.tryParse(p[1]) ?? 0);
+  final inMin = PersianUtils.parseMinutes(inText);
+  if (inMin == null) return 0;
   var outMin = out.hour * 60 + out.minute;
-  if (outMin < inMin) outMin += 24 * 60;
+  if (outMin < inMin) outMin += 24 * 60; // شیفت شبانه
   return (outMin - inMin - breakMinutes).clamp(0, 24 * 60);
 }
 
@@ -410,7 +417,7 @@ class _AttendanceTile extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 Text(
                   '${PersianUtils.formatDate(DateTime.tryParse(attendance['date'] as String) ?? DateTime.now())} • '
-                  '${PersianUtils.toFa((attendance['check_in'] as String?) ?? '-')} تا ${(attendance['check_out'] as String?)?.isNotEmpty == true ? PersianUtils.toFa(attendance['check_out'] as String) : 'ثبت نشده'}',
+                  '${PersianUtils.timeText(attendance['check_in'] as String?)} تا ${(attendance['check_out'] as String?)?.isNotEmpty == true ? PersianUtils.timeText(attendance['check_out'] as String) : 'ثبت نشده'}',
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ])),
@@ -471,10 +478,9 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     if (e != null) {
       _employeeId = e['employee_id'] as String?;
       _projectId = e['project_id'] as String?;
-      final ci = (e['check_in'] as String?) ?? '';
-      final p = ci.split(':');
-      if (p.length >= 2) {
-        _in = TimeOfDay(hour: int.tryParse(p[0]) ?? _in.hour, minute: int.tryParse(p[1]) ?? _in.minute);
+      final ciMin = PersianUtils.parseMinutes(e['check_in'] as String?);
+      if (ciMin != null) {
+        _in = TimeOfDay(hour: ciMin ~/ 60, minute: ciMin % 60);
       }
       _type = (e['type'] as String?) ?? _type;
       _note.text = (e['note'] as String?) ?? '';
@@ -632,7 +638,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     try {
       final now = DateTime.now().toIso8601String();
       final today = now.substring(0, 10);
-      final timeText = PersianUtils.formatTime(DateTime(2000, 1, 1, _in.hour, _in.minute));
+      final timeText = PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, _in.hour, _in.minute));
 
       // جلوگیری از دو رکورد باز برای یک کارمند
       final openRows = await AppDatabase.query('attendance',

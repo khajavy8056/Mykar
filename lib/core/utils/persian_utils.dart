@@ -12,6 +12,43 @@ class PersianUtils {
 
   static String toFaNum(num n) => toFa(n.toString());
 
+  /// تبدیل ارقام فارسی/عربی به لاتین — برای ذخیره و محاسبه یکسان
+  static String toEnDigits(String input) {
+    var out = input.replaceAllMapped(RegExp(r'[۰-۹]'), (m) => '${_faDigits.indexOf(m.group(0)!)}');
+    out = out.replaceAllMapped(RegExp(r'[٠-٩]'), (m) => '${m.group(0)!.codeUnitAt(0) - 0x0660}');
+    return out;
+  }
+
+  /// ساعت به قالب ماشینی `HH:mm` (لاتین) — همین قالب در دیتابیس ذخیره می‌شود
+  static String formatTimeRaw(DateTime date) {
+    final time = TimeOfDay.fromDateTime(date);
+    return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// تبدیل رشته ساعت (HH:mm یا ISO) به دقیقه از نیمه‌شب — تحمل ارقام فارسی
+  static int? parseMinutes(String? raw) {
+    if (raw == null) return null;
+    final value = toEnDigits(raw.trim());
+    if (value.isEmpty) return null;
+    if (value.contains('T')) {
+      final iso = DateTime.tryParse(value);
+      if (iso != null) return iso.hour * 60 + iso.minute;
+    }
+    final parts = value.split(':');
+    if (parts.length < 2) return null;
+    final h = int.tryParse(parts[0].trim());
+    final m = int.tryParse(parts[1].trim());
+    if (h == null || m == null) return null;
+    return h * 60 + m;
+  }
+
+  /// نمایش ساعت برای کاربر (ارقام فارسی)
+  static String timeText(String? raw) {
+    final minutes = parseMinutes(raw);
+    if (minutes == null) return (raw ?? '').isEmpty ? '-' : raw!;
+    return toFa('${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}');
+  }
+
   static String formatMoney(num amount) {
     final f = NumberFormat('#,###');
     return toFa(f.format(amount));

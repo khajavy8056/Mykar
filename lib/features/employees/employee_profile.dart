@@ -1,0 +1,559 @@
+import 'package:flutter/material.dart';
+
+import '../../core/accounting/accounting_engine.dart';
+import '../../core/accounting/accounting_repository.dart';
+import '../../core/database/app_database.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/decor.dart';
+import '../../core/utils/persian_utils.dart';
+import '../../core/widgets/common_widgets.dart';
+
+/// پروفایل کاری و مالی یک کارمند:
+///  - خلاصه کارکرد (روز، ساعت، اضافه‌کاری، دستمزد)
+///  - کارکرد به تفکیک پروژه؛ با باز شدن هر پروژه، ساعت ورود/خروج و مدت هر روز
+///  - حقوق‌ها و پرداخت‌های واریزی
+///  - دفتر حساب کارمند (کارکرد/پاداش/جریمه/پرداخت با مانده جاری)
+class EmployeeWorkAndFinance extends StatefulWidget {
+  final String employeeId;
+  const EmployeeWorkAndFinance({super.key, required this.employeeId});
+
+  @override
+  State<EmployeeWorkAndFinance> createState() => _EmployeeWorkAndFinanceState();
+}
+
+class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
+  late Future<_ProfileData> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant EmployeeWorkAndFinance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.employeeId != widget.employeeId) _future = _load();
+  }
+
+  Future<_ProfileData> _load() async {
+    final id = widget.employeeId;
+    final attendance = await AppDatabase.query('attendance', where: 'employee_id = ?', whereArgs: [id], orderBy: 'date DESC');
+    final projects = await AppDatabase.query('projects');
+    final payments = await AppDatabase.query('salary_payments', where: 'employee_id = ?', whereArgs: [id], orderBy: 'date DESC');
+    final periods = await AppDatabase.query('salary_periods');
+    final adjustments = await AppDatabase.query('employee_adjustments', where: 'employee_id = ?', whereArgs: [id], orderBy: 'date DESC');
+    final transactions = await AppDatabase.query('transactions', where: 'employee_id = ?', whereArgs: [id], orderBy: 'date DESC');
+    final engine = await AccountingRepository.load();
+    return _ProfileData(
+      attendance: attendance,
+      projects: {for (final p in projects) (p['id'] as String): p},
+      payments: payments,
+      periodTitles: {for (final p in periods) (p['id'] as String): (p['title'] as String? ?? '')},
+      adjustments: adjustments,
+      transactions: transactions,
+      engine: engine,
+    );
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_ProfileData>(
+      future: _future,
+      builder: (c, snap) {
+        if (!snap.hasData) {
+          return const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator()));
+        }
+        final data = snap.data!;
+        final account = data.engine.employeeAccount(widget.employeeId);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _SummaryCard(data: data, account: account),
+          const SizedBox(height: 18),
+          Row(children: [
+            const Icon(Icons.apartment, size: 18, color: AppColors.primary),
+            const SizedBox(width: 6),
+            const Expanded(child: Text('کارکرد به تفکیک پروژه', style: TextStyle(fontWeight: FontWeight.bold))),
+            Text('${PersianUtils.toFaNum(data.groups.length)} پروژه', style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
+          ]),
+          const SizedBox(height: 4),
+          Text('برای دیدن ساعت ورود و خروج هر روز، روی پروژه بزنید',
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+          const SizedBox(height: 10),
+          if (data.groups.isEmpty)
+            GlassCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                const Icon(Icons.hourglass_empty, color: AppColors.accent, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text('هنوز کارکردی برای این کارمند ثبت نشده است', style: TextStyle(fontSize: 12, color: AppColors.textMuted(Theme.of(context).brightness)))),
+              ]),
+            )
+          else
+            ...data.groups.map((g) => _ProjectWorkCard(group: g, adjustments: data.adjustments, transactions: data.transactions)),
+          const SizedBox(height: 18),
+          _PaymentsSection(data: data, account: account),
+          const SizedBox(height: 18),
+          _LedgerSection(account: account),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('به‌روزرسانی اطلاعات', style: TextStyle(fontSize: 11)),
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// داده‌های تجمیعی
+// ---------------------------------------------------------------------------
+class _ProfileData {
+  final List<Map<String, dynamic>> attendance;
+  final Map<String, Map<String, dynamic>> projects;
+  final List<Map<String, dynamic>> payments;
+  final Map<String, String> periodTitles;
+  final List<Map<String, dynamic>> adjustments;
+  final List<Map<String, dynamic>> transactions;
+  final AccountingEngine engine;
+
+  _ProfileData({
+    required this.attendance,
+    required this.projects,
+    required this.payments,
+    required this.periodTitles,
+    required this.adjustments,
+    required this.transactions,
+    required this.engine,
+  });
+
+  int get totalDays => attendance.where((a) => (a['type'] as String?) != 'غیبت').length;
+
+  int get totalMinutes => attendance.fold<int>(0, (s, a) => s + ((a['work_minutes'] as int?) ?? 0));
+  int get totalOvertime => attendance.fold<int>(0, (s, a) => s + ((a['overtime_minutes'] as int?) ?? 0));
+  int get earned => attendance.fold<int>(0, (s, a) => s + engine.attendanceEarning(a));
+  int get openCount => attendance.where((a) => (a['check_out'] as String?)?.isNotEmpty != true).length;
+
+  /// گروه‌بندی کارکرد بر اساس پروژه (پرشمارترین/پردرآمدترین اول)
+  List<_ProjectGroup> get groups {
+    final map = <String, _ProjectGroup>{};
+    for (final a in attendance) {
+      final pid = (a['project_id'] as String?) ?? '';
+      final key = pid.isEmpty ? 'no-project' : pid;
+      final g = map.putIfAbsent(key, () {
+        final p = projects[pid];
+        return _ProjectGroup(
+          id: key,
+          name: p == null ? 'بدون پروژه' : (p['name'] as String? ?? 'بدون پروژه'),
+          code: (p?['code'] as String?) ?? '',
+          iconKey: (p?['icon_key'] as String?) ?? (p?['iconKey'] as String?),
+          colorKey: (p?['color_key'] as String?) ?? (p?['colorKey'] as String?),
+          status: (p?['status'] as String?) ?? '',
+        );
+      });
+      g.rows.add(a);
+      g.minutes += (a['work_minutes'] as int?) ?? 0;
+      g.overtime += (a['overtime_minutes'] as int?) ?? 0;
+      g.earned += engine.attendanceEarning(a);
+      if ((a['type'] as String?) != 'غیبت') g.days += 1;
+    }
+    final list = map.values.toList()..sort((a, b) => b.earned.compareTo(a.earned));
+    for (final g in list) {
+      g.rows.sort((a, b) => ((b['date'] as String?) ?? '').compareTo((a['date'] as String?) ?? ''));
+    }
+    return list;
+  }
+
+  int get paidTotal => payments.fold<int>(0, (s, p) => s + ((p['amount'] as int?) ?? 0));
+}
+
+class _ProjectGroup {
+  final String id;
+  final String name;
+  final String code;
+  final String? iconKey;
+  final String? colorKey;
+  final String status;
+  final List<Map<String, dynamic>> rows = [];
+  int minutes = 0;
+  int overtime = 0;
+  int earned = 0;
+  int days = 0;
+
+  _ProjectGroup({required this.id, required this.name, required this.code, this.iconKey, this.colorKey, this.status});
+}
+
+// ---------------------------------------------------------------------------
+// خلاصه
+// ---------------------------------------------------------------------------
+class _SummaryCard extends StatelessWidget {
+  final _ProfileData data;
+  final EmployeeAccountView account;
+  const _SummaryCard({required this.data, required this.account});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    return GlassCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.insights, size: 18, color: AppColors.secondary),
+          const SizedBox(width: 6),
+          const Text('خلاصه کارکرد و حساب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const Spacer(),
+          if (data.openCount > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.14), borderRadius: BorderRadius.circular(20)),
+              child: Text('${PersianUtils.toFaNum(data.openCount)} رکورد باز', style: const TextStyle(fontSize: 10, color: AppColors.warning, fontWeight: FontWeight.bold)),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          _stat(context, 'روز کارکرد', PersianUtils.toFaNum(data.totalDays), Icons.event_available, AppColors.primary),
+          _stat(context, 'ساعت کارکرد', PersianUtils.toFaNum((data.totalMinutes / 60).round()), Icons.schedule, AppColors.secondary),
+          _stat(context, 'اضافه‌کاری', PersianUtils.toFaNum((data.totalOvertime / 60).round()), Icons.more_time, AppColors.accent),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          _stat(context, 'دستمزد تحقق‌یافته', PersianUtils.formatMoney(data.earned), Icons.workspace_premium, AppColors.info),
+          _stat(context, 'مانده حساب', PersianUtils.formatMoney(account.balance.abs()),
+              account.balance < 0 ? Icons.south_west : Icons.north_east, account.balance > 0 ? AppColors.success : (account.balance < 0 ? AppColors.danger : Colors.grey)),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          account.balance > 0
+              ? 'مجموعه به این کارمند بدهکار است'
+              : (account.balance < 0 ? 'اضافه‌پرداخت — طلب مجموعه از کارمند' : 'حساب تسویه است'),
+          style: TextStyle(fontSize: 11, color: muted),
+        ),
+      ]),
+    );
+  }
+
+  Widget _stat(BuildContext context, String title, String value, IconData icon, Color color) {
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.16)),
+        ),
+        child: Column(children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(height: 4),
+          FittedBox(child: Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color))),
+          const SizedBox(height: 2),
+          Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 9, color: AppColors.textMuted(Theme.of(context).brightness))),
+        ]),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// کارت پروژه با جزئیات روزانه
+// ---------------------------------------------------------------------------
+class _ProjectWorkCard extends StatelessWidget {
+  final _ProjectGroup group;
+  final List<Map<String, dynamic>> adjustments;
+  final List<Map<String, dynamic>> transactions;
+  const _ProjectWorkCard({required this.group, required this.adjustments, required this.transactions});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Decor.resolveColor(group.colorKey, fallback: AppColors.primary);
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    final projectAdjustments = adjustments.where((a) => (a['project_id'] as String?) == group.id).toList();
+    final projectTransactions = transactions.where((t) => (t['project_id'] as String?) == group.id).toList();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).brightness == Brightness.dark ? AppColors.cardDark : AppColors.cardLight,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withOpacity(0.18)),
+          boxShadow: [BoxShadow(color: color.withOpacity(0.08), blurRadius: 14, offset: const Offset(0, 6))],
+        ),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(gradient: Decor.gradientOf(group.colorKey), borderRadius: BorderRadius.circular(12)),
+              child: Icon(Decor.resolveIcon(group.iconKey), color: Colors.white, size: 20),
+            ),
+            title: Text(group.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+            subtitle: Text(
+              '${PersianUtils.toFaNum(group.days)} روز • ${PersianUtils.durationText(Duration(minutes: group.minutes + group.overtime))}${group.status.isEmpty ? '' : ' • ${group.status}'}',
+              style: TextStyle(fontSize: 10.5, color: muted),
+            ),
+            trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(PersianUtils.formatMoney(group.earned), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color)),
+              Text('دستمزد پروژه', style: TextStyle(fontSize: 9, color: muted)),
+            ]),
+            children: [
+              const Divider(height: 12),
+              ...group.rows.map((a) => _WorkRow(attendance: a)),
+              if (group.overtime > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('جمع اضافه‌کاری این پروژه: ${PersianUtils.durationText(Duration(minutes: group.overtime))}',
+                      style: TextStyle(fontSize: 10.5, color: AppColors.accent, fontWeight: FontWeight.bold)),
+                ),
+              if (projectAdjustments.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('پاداش/جریمه مرتبط با این پروژه', style: TextStyle(fontSize: 10.5, color: muted, fontWeight: FontWeight.bold)),
+                ...projectAdjustments.map((r) {
+                  final isBonus = r['kind'] == 'پاداش';
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(children: [
+                      Icon(isBonus ? Icons.card_giftcard : Icons.gavel, size: 14, color: isBonus ? AppColors.success : AppColors.danger),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('${r['kind']}${(r['reason'] as String?)?.isNotEmpty == true ? ' — ${r['reason']}' : ''}', style: const TextStyle(fontSize: 10.5))),
+                      Text(PersianUtils.formatMoney(r['amount'] as int? ?? 0), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                    ]),
+                  );
+                }),
+              ],
+              if (projectTransactions.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('واریز/برداشت مرتبط با این پروژه', style: TextStyle(fontSize: 10.5, color: muted, fontWeight: FontWeight.bold)),
+                ...projectTransactions.map((t) => Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(children: [
+                        Icon(t['type'] == 'دریافت' ? Icons.south_west : Icons.north_east, size: 14, color: t['type'] == 'دریافت' ? AppColors.success : AppColors.danger),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text('${t['title']} • ${_shortDate(t['date'])}', style: const TextStyle(fontSize: 10.5))),
+                        Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                      ]),
+                    )),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// یک ردیف کارکرد روزانه: تاریخ + ساعت ورود/خروج + مدت + اضافه‌کاری
+class _WorkRow extends StatelessWidget {
+  final Map<String, dynamic> attendance;
+  const _WorkRow({required this.attendance});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    final work = (attendance['work_minutes'] as int?) ?? 0;
+    final overtime = (attendance['overtime_minutes'] as int?) ?? 0;
+    final inText = PersianUtils.timeText(attendance['check_in'] as String?);
+    final outRaw = attendance['check_out'] as String?;
+    final isOpen = outRaw == null || outRaw.isEmpty;
+    final outText = isOpen ? 'باز' : PersianUtils.timeText(outRaw);
+    final type = (attendance['type'] as String?) ?? 'حضور';
+    final date = DateTime.tryParse((attendance['date'] as String?) ?? '');
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: (isOpen ? AppColors.warning : AppColors.secondary).withOpacity(0.06),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+          child: Text(date == null ? '-' : PersianUtils.formatDate(date),
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.login, size: 12, color: AppColors.secondary),
+              const SizedBox(width: 3),
+              Text(inText, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              const SizedBox(width: 8),
+              const Icon(Icons.logout, size: 12, color: AppColors.accent),
+              const SizedBox(width: 3),
+              Text(outText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isOpen ? AppColors.warning : null)),
+              if (type != 'حضور') ...[
+                const SizedBox(width: 8),
+                Text(type, style: const TextStyle(fontSize: 9.5, color: AppColors.danger)),
+              ],
+            ]),
+            const SizedBox(height: 2),
+            Text(
+              isOpen ? 'رکورد باز — خروج ثبت نشده' : PersianUtils.durationText(Duration(minutes: work)),
+              style: TextStyle(fontSize: 10, color: muted),
+            ),
+          ]),
+        ),
+        if (overtime > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: AppColors.accent.withOpacity(0.14), borderRadius: BorderRadius.circular(8)),
+            child: Text('+${PersianUtils.durationText(Duration(minutes: overtime))}', style: const TextStyle(fontSize: 9.5, color: AppColors.accent, fontWeight: FontWeight.bold)),
+          ),
+      ]),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// حقوق و پرداخت‌ها
+// ---------------------------------------------------------------------------
+class _PaymentsSection extends StatelessWidget {
+  final _ProfileData data;
+  final EmployeeAccountView account;
+  const _PaymentsSection({required this.data, required this.account});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.payments, size: 18, color: AppColors.secondary),
+        const SizedBox(width: 6),
+        const Expanded(child: Text('حقوق و پرداخت‌ها', style: TextStyle(fontWeight: FontWeight.bold))),
+        Text('جمع: ${PersianUtils.formatMoneyToman(data.paidTotal)}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.success)),
+      ]),
+      const SizedBox(height: 8),
+      GlassCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            _cell(context, 'دستمزد تحقق‌یافته', PersianUtils.formatMoney(account.accrued), AppColors.info),
+            _cell(context, 'پرداخت‌شده', PersianUtils.formatMoney(account.paid), AppColors.success),
+            _cell(context, 'مانده', PersianUtils.formatMoney(account.balance.abs()), account.balance >= 0 ? AppColors.primary : AppColors.danger),
+          ]),
+          if (data.payments.isEmpty) ...[
+            const SizedBox(height: 10),
+            Text('پرداخت حقوقی برای این کارمند ثبت نشده است', style: TextStyle(fontSize: 11, color: muted)),
+          ] else ...[
+            const Divider(height: 18),
+            ...data.payments.take(12).map((p) {
+              final period = data.periodTitles[p['period_id'] as String? ?? ''] ?? '';
+              final date = DateTime.tryParse((p['date'] as String?) ?? '');
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(color: AppColors.success.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.south_west, size: 15, color: AppColors.success),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('واریز حقوق${period.isEmpty ? '' : ' — $period'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                      Text('${date == null ? '' : PersianUtils.formatDate(date)} • ${(p['method'] as String?) ?? 'واریز'}', style: TextStyle(fontSize: 10, color: muted)),
+                    ]),
+                  ),
+                  Text(PersianUtils.formatMoney(p['amount'] as int? ?? 0), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
+                ]),
+              );
+            }),
+            if (data.payments.length > 12)
+              Text('و ${PersianUtils.toFaNum(data.payments.length - 12)} پرداخت قدیمی‌تر در صفحه حقوق', style: TextStyle(fontSize: 10, color: muted)),
+          ],
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _cell(BuildContext context, String t, String v, Color color) => Column(children: [
+        Text(t, style: TextStyle(fontSize: 9.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+        const SizedBox(height: 2),
+        FittedBox(child: Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: color))),
+      ]);
+}
+
+// ---------------------------------------------------------------------------
+// دفتر حساب کارمند
+// ---------------------------------------------------------------------------
+class _LedgerSection extends StatelessWidget {
+  final EmployeeAccountView account;
+  const _LedgerSection({required this.account});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = account.rows.reversed.toList();
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).brightness == Brightness.dark ? AppColors.cardDark : AppColors.cardLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.primary.withOpacity(0.12)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: const Icon(Icons.receipt_long, color: AppColors.primary),
+          title: const Text('دفتر حساب کارمند', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+          subtitle: Text('${PersianUtils.toFaNum(account.rows.length)} رویداد — کارکرد، پاداش/جریمه و پرداخت', style: TextStyle(fontSize: 10.5, color: muted)),
+          children: [
+            if (rows.isEmpty)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('رویدادی ثبت نشده است', style: TextStyle(fontSize: 11, color: muted)))
+            else
+              ...rows.take(30).map((r) {
+                final isPaid = r.paid > 0;
+                final isNegative = r.earned < 0;
+                final color = isPaid ? AppColors.success : (isNegative ? AppColors.danger : AppColors.primary);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(children: [
+                    Icon(isPaid ? Icons.south_west : (isNegative ? Icons.gavel : Icons.handyman), size: 14, color: color),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(r.description, style: const TextStyle(fontSize: 11)),
+                        Text(PersianUtils.formatDate(r.date), style: TextStyle(fontSize: 9.5, color: muted)),
+                      ]),
+                    ),
+                    Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(
+                        isPaid ? '- ${PersianUtils.formatMoney(r.paid)}' : (r.earned >= 0 ? '+ ${PersianUtils.formatMoney(r.earned)}' : '- ${PersianUtils.formatMoney(r.earned.abs())}'),
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+                      ),
+                      Text('مانده ${PersianUtils.formatMoney(r.running)}', style: TextStyle(fontSize: 9, color: muted)),
+                    ]),
+                  ]),
+                );
+              }),
+            if (account.rows.length > 30)
+              Text('برای مشاهده کامل رویدادها از صفحه حقوق استفاده کنید', style: TextStyle(fontSize: 10, color: muted)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _shortDate(Object? raw) {
+  final d = DateTime.tryParse((raw ?? '').toString());
+  if (d == null) return '';
+  return PersianUtils.formatDate(d);
+}
