@@ -182,7 +182,10 @@ class UpdateService {
 
   /// مسیر دانلود APK
   static Future<File> targetFile(String version) async {
-    final dir = await getApplicationDocumentsDirectory();
+    // فایل در پوشهٔ cache ذخیره می‌شود چون FileProvider اندروید فقط مسیرهای
+    // files/cache را می‌شناسد؛ پوشهٔ app_flutter زیر هیچ‌کدام نیست و باعث
+    // خطای «پنجرهٔ نصب باز نشد» می‌شد.
+    final dir = await getTemporaryDirectory();
     final updates = Directory(p.join(dir.path, 'updates'));
     if (!await updates.exists()) await updates.create(recursive: true);
     return File(p.join(updates.path, 'mykar-$version.apk'));
@@ -196,6 +199,17 @@ class UpdateService {
   }) async {
     final file = await targetFile(info.version);
     if (await file.exists()) await file.delete();
+    // پاک‌سازی فایل‌های APK قدیمی‌تر برای آزادکردن فضا
+    try {
+      final siblings = file.parent.listSync().whereType<File>().where((f) => f.path.endsWith('.apk'));
+      for (final old in siblings) {
+        if (old.path != file.path) {
+          try {
+            await old.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
 
     final client = http.Client();
     try {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../core/app_info.dart';
+import '../../core/database/activity_log.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/update/apk_installer.dart';
 import '../../core/update/update_service.dart';
@@ -19,7 +20,10 @@ class UpdateScreen extends StatefulWidget {
   State<UpdateScreen> createState() => _UpdateScreenState();
 }
 
-class _UpdateScreenState extends State<UpdateScreen> {
+class _UpdateScreenState extends State<UpdateScreen> with WidgetsBindingObserver {
+  /// فایلی که منتظر اجازهٔ نصب است؛ بعد از برگشت از تنظیمات، دوباره نصب امتحان می‌شود
+  File? _pendingInstall;
+  bool _awaitingPermission = false;
   bool _checking = false;
   bool _downloading = false;
   bool _busy = false;
@@ -29,7 +33,68 @@ class _UpdateScreenState extends State<UpdateScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// کاربر از صفحهٔ «اجازهٔ نصب» برگشته است: اگر اجازه داده شده، نصب را ادامه بده
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final pending = _pendingInstall;
+    if (!_awaitingPermission || pending == null) return;
+    _awaitingPermission = false;
+    _pendingInstall = pending;
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (mounted) _startInstall(pending);
+    });
+  }
+
+  /// تلاش برای باز کردن نصب‌کننده با پیام‌های روشن و پشتیبانی از اجازهٔ نصب
+  Future<void> _startInstall(File file) async {
+    if (!mounted) return;
+    final allowed = await ApkInstaller.canInstall();
+    if (!allowed) {
+      _pendingInstall = file;
+      _awaitingPermission = true;
+      if (mounted) {
+        showAppSnack(context, 'برای نصب، اجازهٔ «نصب برنامه‌های ناشناس» را برای «کار من» فعال کنید', isError: true);
+      }
+      await ApkInstaller.openSettings();
+      return;
+    }
+    final res = await ApkInstaller.install(file.path);
+    if (!mounted) return;
+    if (res.ok) {
+      _pendingInstall = null;
+      showAppSnack(context, res.userMessage);
+      return;
+    }
+    if (res.needsPermission) {
+      _pendingInstall = file;
+      _awaitingPermission = true;
+      showAppSnack(context, res.userMessage, isError: true);
+      await ApkInstaller.openSettings();
+      return;
+    }
+    // ثبت خطا برای پیگیری (متن فنی فقط در تاریخچهٔ رویدادها می‌ماند)
+    try {
+      await ActivityLog.add(
+        entityType: 'update',
+        action: 'نصب به‌روزرسانی ناموفق',
+        after: res.code,
+        note: res.detail,
+      );
+    } catch (_) {}
+    if (mounted) {
+      showAppSnack(context, '${res.userMessage}${res.code == 'no_installer' ? '' : ' (کد: ${res.code})'}', isError: true);
+    }
   }
 
   Future<void> _check() async {
@@ -183,21 +248,9 @@ class _UpdateScreenState extends State<UpdateScreen> {
     try {
       final file = downloaded;
       if (file == null || !mounted) return;
-      final ok = await ApkInstaller.canInstall();
-      if (!ok && mounted) {
-        showAppSnack(context, 'برای نصب، اجازه «نصب برنامه‌های ناشناس» را فعال کنید', isError: true);
-        await ApkInstaller.openSettings();
-        return;
-      }
-      final res = await ApkInstaller.install(file.path);
-      if (!mounted) return;
-      if (res.ok) {
-        showAppSnack(context, 'دانلود کامل شد — پنجره نصب باز شد');
-      } else {
-        showAppSnack(context, 'نصب‌کننده باز نشد: ${res.error ?? ''}', isError: true);
-      }
+      await _startInstall(file);
     } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'باز کردن پنجرهٔ نصب'), isError: true);
     }
   }
 

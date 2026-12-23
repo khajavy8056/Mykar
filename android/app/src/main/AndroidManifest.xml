@@ -72,5 +72,14 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- باز کردن نصب‌کنندهٔ بستهٔ اندروید برای به‌روزرسانی درون‌برنامه‌ای -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:scheme="content" />
+        </intent>
     </queries>
 </manifest>

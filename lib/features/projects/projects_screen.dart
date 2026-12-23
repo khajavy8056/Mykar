@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -317,7 +318,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
           const SizedBox(height: 12),
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'آدرس')),
           const SizedBox(height: 12),
-          Row(children: [Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ قرارداد (تومان)'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'پیش‌پرداخت (تومان)')))]),
+          Row(children: [Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ قرارداد (تومان)'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'پیش‌پرداخت (تومان)')))]),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _status,
@@ -838,7 +839,7 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
   }
   final selected = <String>{};
   var type = 'روزمزد';
-  final rate = TextEditingController(text: '1500000');
+  final rate = TextEditingController(text: moneyFieldText(1500000));
   final effective = TextEditingController(text: PersianUtils.todayJalali());
   final note = TextEditingController();
 
@@ -886,7 +887,7 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
               Expanded(
                 child: TextField(
                   controller: rate,
-                  keyboardType: TextInputType.number,
+                  keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
                   decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
                 ),
               ),
@@ -995,7 +996,7 @@ Future<void> _openContract(BuildContext context, String projectId, Map<String, d
               onChanged: (v) => setSheet(() => type = v ?? 'روزمزد'),
             ),
             const SizedBox(height: 8),
-            TextField(controller: rate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)')),
+            TextField(controller: rate, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)')),
             const SizedBox(height: 8),
             TextField(controller: effective, decoration: const InputDecoration(labelText: 'معتبر از تاریخ (شمسی)')),
             const SizedBox(height: 8),

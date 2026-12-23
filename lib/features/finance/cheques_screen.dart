@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -276,7 +277,7 @@ Future<void> showChequeSheet(BuildContext context, {String direction = 'دریا
               const SizedBox(height: 12),
               TextField(controller: number, decoration: const InputDecoration(labelText: 'شماره چک *')),
               const SizedBox(height: 10),
-              TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ (تومان) *')),
+              TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ (تومان) *')),
               const SizedBox(height: 10),
               TextField(controller: bank, decoration: const InputDecoration(labelText: 'بانک')),
               const SizedBox(height: 10),
