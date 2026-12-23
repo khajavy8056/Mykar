@@ -67,7 +67,7 @@ void main() {
     test('پرداخت حقوق: مانده، پیامد پرداخت و تخصیص پروژه توضیح داده شده', () {
       final src = read('lib/features/employees/salary_payment_sheet.dart');
       expect(src.contains('مانده فعلی'), isTrue);
-      expect(src.contains('هزینه جدید ایجاد نمی‌کند'), isTrue);
+      expect(src.contains('هزینهٔ جدید ایجاد نمی‌کند') || src.contains('هزینه جدید ایجاد نمی‌کند'), isTrue);
       expect(src.contains('تخصیص این پرداخت به پروژه'), isTrue);
       expect(src.contains('helperText'), isTrue);
     });

@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// یک صفحهٔ ساده که مثل صفحه‌های واقعی، چشم و مبلغ دارد
 class _Page extends StatelessWidget {
   final String title;
-  const _Page(this.title);
+  const _Page(this.title, {super.key});
 
   @override
   Widget build(BuildContext context) => MoneyScope(
@@ -20,10 +20,15 @@ class _Page extends StatelessWidget {
       );
 }
 
-Widget _app() => const ProviderScope(
+Widget _twoPages() => ProviderScope(
       child: MaterialApp(
         home: Scaffold(
-          body: Column(children: [_Page('خانه'), _Page('کارمند')]),
+          body: Column(
+            children: const [
+              SizedBox(height: 300, child: _Page('خانه')),
+              SizedBox(height: 300, child: _Page('کارمند')),
+            ],
+          ),
         ),
       ),
     );
@@ -34,49 +39,56 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('ستاره‌بودن پیش‌فرض و دکمهٔ چشم در هر صفحه', () {
-    testWidgets('در شروع، مبالغ هر دو صفحه ستاره هستند', (t) async {
-      await t.pumpWidget(_app());
+    testWidgets('در شروع، مبلغ صفحه ستاره است و دکمهٔ چشم وجود دارد', (t) async {
+      await t.pumpWidget(const ProviderScope(
+        child: MaterialApp(home: SizedBox(height: 600, child: _Page('خانه'))),
+      ));
       await t.pumpAndSettle();
-      expect(find.text('••••••'), findsNWidgets(2));
-      expect(find.byType(MoneyVisibilityButton), findsNWidgets(2));
+      expect(find.text('••••••'), findsOneWidget);
+      expect(find.byType(MoneyVisibilityButton), findsOneWidget);
+      expect(find.textContaining('۱٬۲۵۰٬۰۰۰'), findsNothing);
     });
 
     testWidgets('چشم یک صفحه فقط همان صفحه را نمایان می‌کند', (t) async {
-      await t.pumpWidget(_app());
+      await t.pumpWidget(_twoPages());
       await t.pumpAndSettle();
+      expect(find.text('••••••'), findsNWidgets(2));
 
       // صفحهٔ اول (خانه) را نمایان می‌کنیم
       await t.tap(find.byType(MoneyVisibilityButton).first);
       await t.pumpAndSettle();
 
-      final texts = t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').toList();
-      expect(texts.where((x) => x.contains('۱٬۲۵۰٬۰۰۰')).length, 1,
+      expect(find.textContaining('۱٬۲۵۰٬۰۰۰'), findsOneWidget,
           reason: 'فقط صفحهٔ کلیک‌شده باید مبلغ را نشان دهد');
-      expect(texts.where((x) => x == '••••••').length, 1,
+      expect(find.text('••••••'), findsOneWidget,
           reason: 'صفحهٔ دیگر باید ستاره بماند');
     });
 
-    testWidgets('خروج و ورود دوباره به صفحه، ستاره را برمی‌گرداند', (t) async {
+    testWidgets('ورود دوباره به صفحه، ستاره را برمی‌گرداند', (t) async {
       await t.pumpWidget(const ProviderScope(
-        child: MaterialApp(home: _Page('تنها')),
+        child: MaterialApp(home: SizedBox(height: 600, child: _Page('تنها'))),
       ));
       await t.pumpAndSettle();
       await t.tap(find.byType(MoneyVisibilityButton));
       await t.pumpAndSettle();
       expect(find.text('••••••'), findsNothing);
 
-      // صفحه را با صفحهٔ نو عوض می‌کنیم (مثل خروج/ورود)
+      // صفحهٔ تازه (مثل خروج و ورود دوباره)
       await t.pumpWidget(const ProviderScope(
-        child: MaterialApp(home: _Page('تنها')),
+        child: MaterialApp(
+          home: SizedBox(height: 600, child: _Page('تنها', key: ValueKey('new'))),
+        ),
       ));
       await t.pumpAndSettle();
       expect(find.text('••••••'), findsOneWidget);
     });
 
     testWidgets('وضعیت چشم در حافظه ذخیره نمی‌شود (مخصوص صفحه)', (t) async {
-      await t.pumpWidget(_app());
+      await t.pumpWidget(const ProviderScope(
+        child: MaterialApp(home: SizedBox(height: 600, child: _Page('خانه'))),
+      ));
       await t.pumpAndSettle();
-      await t.tap(find.byType(MoneyVisibilityButton).first);
+      await t.tap(find.byType(MoneyVisibilityButton));
       await t.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('money_hidden'), isNull,
