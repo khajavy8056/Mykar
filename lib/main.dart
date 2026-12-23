@@ -12,6 +12,7 @@ import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/clock_service.dart';
 import 'features/shell/main_shell.dart';
+import 'features/onboarding/onboarding_screen.dart';
 import 'features/settings/lock_screen.dart';
 
 /// نقطه ورود: هیچ کار سنگینی پیش از اولین فریم انجام نمی‌شود.
@@ -304,12 +305,44 @@ class MykarApp extends ConsumerWidget {
   }
 }
 
-/// قفل ورود (در صورت فعال بودن PIN) سپس صفحه اصلی
-class AppGate extends StatelessWidget {
+/// دروازهٔ برنامه: راه‌اندازی اولیه (یک‌بار) → قفل ورود (اگر فعال باشد) → صفحه اصلی
+class AppGate extends StatefulWidget {
   const AppGate({super.key});
 
   @override
+  State<AppGate> createState() => _AppGateState();
+}
+
+class _AppGateState extends State<AppGate> {
+  bool? _onboarded;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await AppSettings.load();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _onboarded = AppSettings.onboardingCompleted);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_onboarded == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_onboarded == false) {
+      return OnboardingScreen(
+        onFinished: () {
+          AppSettings.load(force: true);
+          setState(() => _onboarded = true);
+        },
+      );
+    }
     return const LockScreen(child: MainShell());
   }
 }
