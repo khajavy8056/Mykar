@@ -326,3 +326,52 @@ Future<bool> showConfirmDialog(BuildContext context, String title, String messag
 }
 
 String fmtMoney(num n) => PersianUtils.formatMoneyToman(n);
+
+/// انتخاب منبع تصویر: گالری، دوربین و (اختیاری) تصویر خودکار اینترنتی
+/// خروجی: `camera` | `gallery` | `auto` | `remove` | null
+Future<String?> showPhotoSourceSheet(
+  BuildContext context, {
+  String title = 'تصویر را از کجا بگیریم؟',
+  bool allowRemove = true,
+  bool allowAuto = false,
+  String autoLabel = 'تصویر خودکار از اینترنت',
+}) async {
+  return showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.photo_library_outlined, color: AppColors.primary),
+          title: const Text('انتخاب از گالری'),
+          onTap: () => Navigator.pop(c, 'gallery'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.photo_camera_outlined, color: AppColors.secondary),
+          title: const Text('گرفتن عکس با دوربین'),
+          onTap: () => Navigator.pop(c, 'camera'),
+        ),
+        if (allowAuto)
+          ListTile(
+            leading: const Icon(Icons.auto_awesome, color: AppColors.accent),
+            title: Text(autoLabel),
+            onTap: () => Navigator.pop(c, 'auto'),
+          ),
+        if (allowRemove)
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: AppColors.danger),
+            title: const Text('حذف تصویر'),
+            onTap: () => Navigator.pop(c, 'remove'),
+          ),
+        const SizedBox(height: 8),
+      ]),
+    ),
+  );
+}

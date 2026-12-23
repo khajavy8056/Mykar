@@ -11,6 +11,8 @@ import '../../core/notifications/notification_engine.dart';
 import '../help/help_screen.dart';
 import '../notifications/notification_center_screen.dart';
 import 'update_screen.dart';
+import 'owner_profile_screen.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/app_info.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -123,6 +125,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _tile(Icons.backup, 'پشتیبان‌گیری و بازیابی', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen()))),
         _tile(Icons.menu_book, 'راهنمای برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen()))),
         _tile(Icons.history, 'تاریخچه تغییرات', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuditLogScreen()))),
+        _tile(Icons.badge_outlined, 'پروفایل مدیر و تنظیمات پایه', () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerProfileScreen()));
+          await AppSettings.load(force: true);
+          if (mounted) setState(() {});
+        }, badge: AppSettings.displayName.isEmpty ? 'نام، تصویر، واحد پول، ساعت کاری' : AppSettings.displayName),
         _tile(Icons.system_update, 'به‌روزرسانی برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdateScreen())), badge: 'نسخه ${PersianUtils.toFa(AppInfo.version)}'),
         _tile(Icons.info_outline, 'درباره برنامه', () => showAboutDialog(context: context, applicationName: AppInfo.appName, applicationVersion: AppInfo.version, children: const [Text('مدیریت پروژه‌ها، نیروی انسانی، ابزار و حساب‌وکتاب\nکاملاً آفلاین — داده‌ها روی دستگاه شما ذخیره می‌شوند.')])),
         const SizedBox(height: 16),

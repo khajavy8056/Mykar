@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
+import '../../core/settings/app_settings.dart';
+import '../../core/utils/clock_service.dart';
+import '../../core/utils/greeting.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
@@ -42,22 +48,14 @@ class DashboardScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('کار و کاسبی من', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                            Text('همه‌چیزِ کارت، یک‌جا', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                          ],
-                        ),
-                      ),
+                      const Expanded(child: _GreetingHeader()),
                       IconButton(
                         tooltip: 'اعلان‌ها',
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationCenterScreen())),
                         icon: const Icon(Icons.notifications_outlined, color: Colors.white),
                       ),
                       IconButton(onPressed: () => onNavigate(4), icon: const Icon(Icons.settings, color: Colors.white)),
-                      CircleAvatar(backgroundColor: Colors.white.withOpacity(0.2), child: const Icon(Icons.person, color: Colors.white)),
+                      const _OwnerAvatar(),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -452,5 +450,90 @@ class _ProjectDonut extends ConsumerWidget {
         error: (_, __) => const SizedBox(height: 150),
       ),
     );
+  }
+}
+
+
+/// کارت بالای داشبورد: ساعت روز، تاریخ شمسی، ساعت زنده و سلامِ متناسب با وقت روز
+class _GreetingHeader extends StatefulWidget {
+  const _GreetingHeader();
+
+  @override
+  State<_GreetingHeader> createState() => _GreetingHeaderState();
+}
+
+class _GreetingHeaderState extends State<_GreetingHeader> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // هر ۲۰ ثانیه ساعت و سلام تازه می‌شود (بدون مصرف زیاد باتری)
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ClockService.now();
+    final name = AppSettings.displayName;
+    final clock = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Icon(Greeting.iconForHour(now.hour), color: Colors.amber.shade300, size: 18),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              Greeting.line(now, name),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Row(children: [
+          const Icon(Icons.schedule, color: Colors.white70, size: 13),
+          const SizedBox(width: 4),
+          Text(PersianUtils.toFa(clock), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(width: 10),
+          const Icon(Icons.calendar_month, color: Colors.white70, size: 13),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              PersianUtils.formatDate(now),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+          ),
+        ]),
+      ],
+    );
+  }
+}
+
+
+/// تصویر پروفایل مدیر در هدر داشبورد (اگر عکسی ثبت شده باشد)
+class _OwnerAvatar extends StatelessWidget {
+  const _OwnerAvatar();
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = AppSettings.get(AppSettings.ownerPhoto);
+    final name = AppSettings.displayName;
+    if (photo != null && photo.isNotEmpty) {
+      return EmployeeAvatar(assetKey: photo, name: name.isEmpty ? 'مدیر' : name, size: 36);
+    }
+    return EmployeeAvatar(assetKey: null, name: name.isEmpty ? 'مدیر' : name, size: 36);
   }
 }
