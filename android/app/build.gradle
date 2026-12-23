@@ -13,6 +13,20 @@ if (localPropertiesFile.exists()) {
 def flutterVersionCode = localProperties.getProperty('flutter.versionCode') ?: '1'
 def flutterVersionName = localProperties.getProperty('flutter.versionName') ?: '1.0.0'
 
+// ---------------------------------------------------------------------------
+// امضای رسمی نسخه Release
+// رمزها فقط از android/key.properties خوانده می‌شوند (این فایل در .gitignore است و
+// در CI از GitHub Secrets ساخته می‌شود). هیچ رمزی در این فایل یا در لاگ چاپ نمی‌شود.
+// ---------------------------------------------------------------------------
+def keystorePropertiesFile = rootProject.file('key.properties')
+def keystoreProperties = new Properties()
+def hasReleaseKeystore = false
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withReader('UTF-8') { reader -> keystoreProperties.load(reader) }
+    def storePath = keystoreProperties.getProperty('storeFile')
+    hasReleaseKeystore = storePath != null && file(storePath).exists()
+}
+
 android {
     namespace = "com.mykar.app"
     compileSdk = flutter.compileSdkVersion
@@ -42,20 +56,24 @@ android {
     }
 
     signingConfigs {
-        // امضای آزمایشی: از کلید debug گِرَدل استفاده می‌شود (تولید خودکار در CI).
-        // برای انتشار واقعی: keystore خود را بسازید و این بخش را جایگزین کنید:
-        //   release {
-        //       storeFile file("release.keystore")
-        //       storePassword System.getenv("KEYSTORE_PASSWORD")
-        //       keyAlias System.getenv("KEY_ALIAS")
-        //       keyPassword System.getenv("KEY_PASSWORD")
-        //   }
+        release {
+            if (hasReleaseKeystore) {
+                storeFile file(keystoreProperties.getProperty('storeFile'))
+                storePassword keystoreProperties.getProperty('storePassword')
+                keyAlias keystoreProperties.getProperty('keyAlias')
+                keyPassword keystoreProperties.getProperty('keyPassword')
+                // امضای v1 و v2 هر دو فعال (سازگاری با اندروید ۷ تا ۱۴)
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
     }
 
     buildTypes {
         release {
-            // امضای آزمایشی (debug) — طبق نیاز فعلی پروژه
-            signingConfig signingConfigs.debug
+            // اگر keystore رسمی موجود باشد با آن امضا می‌شود؛ در غیر این صورت
+            // (مثلاً بیلد محلی بدون کلید) برای جلوگیری از شکست بیلد از debug استفاده می‌شود.
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

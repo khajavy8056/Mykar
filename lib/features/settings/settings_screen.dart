@@ -10,6 +10,8 @@ import '../backup/backup_screen.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../help/help_screen.dart';
 import '../notifications/notification_center_screen.dart';
+import 'update_screen.dart';
+import '../../core/app_info.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -121,7 +123,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _tile(Icons.backup, 'پشتیبان‌گیری و بازیابی', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen()))),
         _tile(Icons.menu_book, 'راهنمای برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen()))),
         _tile(Icons.history, 'تاریخچه تغییرات', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuditLogScreen()))),
-        _tile(Icons.info_outline, 'درباره برنامه', () => showAboutDialog(context: context, applicationName: 'کار و کاسبی من', applicationVersion: '1.0.0', children: const [Text('مدیریت پروژه‌ها، نیروی انسانی، ابزار و حساب‌وکتاب\nکاملاً آفلاین — داده‌ها روی دستگاه شما ذخیره می‌شوند.')])),
+        _tile(Icons.system_update, 'به‌روزرسانی برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdateScreen())), badge: 'نسخه ${PersianUtils.toFa(AppInfo.version)}'),
+        _tile(Icons.info_outline, 'درباره برنامه', () => showAboutDialog(context: context, applicationName: AppInfo.appName, applicationVersion: AppInfo.version, children: const [Text('مدیریت پروژه‌ها، نیروی انسانی، ابزار و حساب‌وکتاب\nکاملاً آفلاین — داده‌ها روی دستگاه شما ذخیره می‌شوند.')])),
         const SizedBox(height: 16),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('اطلاعات سیستم', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -137,9 +140,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _tile(IconData icon, String title, VoidCallback onTap) => Padding(
+  Widget _tile(IconData icon, String title, VoidCallback onTap, {String? badge}) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), onTap: onTap, child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon, color: AppColors.primary), title: Text(title, style: const TextStyle(fontSize: 14)), trailing: const Icon(Icons.chevron_left, size: 18))),
+    child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), onTap: onTap, child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: AppColors.primary),
+      title: Text(title, style: const TextStyle(fontSize: 14)),
+      subtitle: badge == null ? null : Text(badge, style: const TextStyle(fontSize: 10.5)),
+      trailing: const Icon(Icons.chevron_left, size: 18),
+    )),
   );
 
   Future<void> _setPin() async {

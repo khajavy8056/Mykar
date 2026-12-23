@@ -163,9 +163,30 @@ lib/
 test/              # تست‌های منطق مالی، پارسر رسید، ابزارهای فارسی، ویجت
 ```
 
-## امضای APK
+## امضای APK (Release رسمی)
 
-اکنون با **کلید debug** امضا می‌شود (امضای آزمایشی). برای انتشار واقعی، در `android/app/build.gradle` بخش `signingConfigs.release` را با keystore خود فعال کنید (نمونه در همان فایل) و رمزها را در GitHub Secrets قرار دهید.
+نسخه‌های Release با **keystore رسمی پروژه** امضا می‌شوند، نه کلید debug:
+
+1. در GitHub → Settings → Secrets and variables → Actions این چهار Secret تنظیم می‌شود:
+   `KEYSTORE_BASE64` (فایل `.jks` به‌صورت base64)، `KEYSTORE_PASSWORD`، `KEY_ALIAS`، `KEY_PASSWORD`.
+2. ورک‌فلوی `build-apk` در ابتدا keystore را از Secret بازسازی می‌کند و فایل `android/key.properties` را می‌سازد؛
+   `android/app/build.gradle` رمزها را فقط از همان فایل می‌خواند (`hasReleaseKeystore`).
+3. پس از بیلد، گام **«Verify APK signature against keystore»** با `apksigner --print-certs` اثر انگشت گواهی APK را
+   استخراج و با `keytool -list -v` همان alias مقایسه می‌کند؛ ناهم‌خوانی = شکست بیلد.
+4. در پایان بیلد، فایل keystore و `key.properties` از runner حذف می‌شوند و هیچ رمزی در لاگ چاپ نمی‌شود.
+
+خروجی‌ها: `mykar-universal-release.apk` (همه پردازنده‌ها) + سه نسخهٔ تفکیک‌شدهٔ ABI + `version.json` + `SHA256SUMS.txt`.
+
+## به‌روزرسانی درون‌برنامه‌ای
+
+مسیر: **تنظیمات → به‌روزرسانی برنامه**.
+
+- نسخه از فایل `version.json` آخرین ریلیز مخزن (`khajavy8056/Mykar`، شاخه `main`) خوانده و با `AppInfo.version` مقایسه می‌شود.
+- اگر نسخه جدیدتر بود، در همان صفحه کارت نسخه + حجم نمایش داده می‌شود.
+- دانلود داخل برنامه با نوار پیشرفت، درصد، حجم دریافت/کل، سرعت (مگابایت بر ثانیه) و زمان باقی‌مانده انجام می‌شود.
+- چک‌سام `SHA-256` بررسی می‌شود، سپس از طریق `FileProvider` + کانال بومی `installApk` پنجره نصب اندروید باز می‌شود؛
+  کاربر از برنامه خارج نمی‌شود و داده‌ها دست‌نخورده می‌مانند.
+- اجازهٔ لازم: `REQUEST_INSTALL_PACKAGES`؛ اگر کاربر اجازه نداده باشد، دکمهٔ رفتن به صفحهٔ «نصب برنامه‌های ناشناس» نمایش داده می‌شود.
 
 ## حسابداری
 موتور دفتر دوطرفه، تراز آزمایشی، کارت حساب کارمند، سود و زیان تفکیکی پروژه‌ها و ۲۱ نوع بررسی سلامت داده: [`docs/ACCOUNTING.md`](docs/ACCOUNTING.md)
