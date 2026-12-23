@@ -1,52 +1,60 @@
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:tesseract_ocr/tesseract_ocr.dart';
 
-/// خواندن متن از تصویر رسید — کاملاً روی گوشی (ML Kit، آفلاین)
-/// ابتدا مدل فارسی/عربی (Arabic script) و در صورت نتیجه کم، مدل لاتین هم امتحان می‌شود.
+/// خواندن متن از تصویر رسید — کاملاً آفلاین روی گوشی (Tesseract 4 + مدل فارسی)
+/// مدل `fas.traineddata` در assets باندل شده و در اولین اجرا روی دستگاه کپی می‌شود.
 class OcrResult {
   final bool ok;
   final String text;
   final String? error;
-  final int blockCount;
-  const OcrResult({required this.ok, required this.text, this.error, this.blockCount = 0});
+  final String language;
+  const OcrResult({required this.ok, required this.text, this.error, this.language = 'fas'});
 }
 
 class OcrService {
+  static bool _warmedUp = false;
+
+  /// اجرای OCR: ابتدا فارسی، در صورت خطا/نتیجه خالی، انگلیسی
   static Future<OcrResult> extractFromImage(String path) async {
-    TextRecognizer? recognizer;
-    try {
-      final input = InputImage.fromFilePath(path);
-
-      // تلاش اول: فارسی/عربی
-      recognizer = TextRecognizer(script: TextRecognitionScript.arabic);
-      final arabic = await recognizer.processImage(input);
-      var text = arabic.text;
-      var blocks = arabic.blocks.length;
-      await recognizer.close();
-      recognizer = null;
-
-      // تلاش دوم برای اعداد/کلمات لاتین اگر متن کم بود
-      if (text.replaceAll(RegExp(r'\s'), '').length < 12) {
-        recognizer = TextRecognizer(script: TextRecognitionScript.latin);
-        final latin = await recognizer.processImage(input);
-        final latinText = latin.text;
-        await recognizer.close();
-        recognizer = null;
-        if (latinText.trim().isNotEmpty) {
-          text = '${arabic.text}\n$latinText'.trim();
-          blocks += latin.blocks.length;
-        }
-      }
-
-      if (text.trim().isEmpty) {
-        return const OcrResult(ok: false, text: '', error: 'متنی در تصویر پیدا نشد — تصویر واضح‌تری بگیرید');
-      }
-      return OcrResult(ok: true, text: text, blockCount: blocks);
-    } catch (e) {
-      return OcrResult(ok: false, text: '', error: 'خطا در خواندن تصویر: $e');
-    } finally {
+    String? lastError;
+    for (final lang in const ['fas', 'eng']) {
       try {
-        await recognizer?.close();
-      } catch (_) {}
+        final text = await TesseractOcr.extractText(
+          path,
+          config: OCRConfig(
+            language: lang,
+            engine: OCREngine.tesseract,
+            options: const {
+              'tessedit_pageseg_mode': PageSegmentationMode.auto,
+              'preserve_interword_spaces': '1',
+            },
+          ),
+        );
+        _warmedUp = true;
+        if (text.trim().isNotEmpty) {
+          return OcrResult(ok: true, text: _cleanup(text), language: lang);
+        }
+        lastError = 'متنی در تصویر پیدا نشد';
+      } catch (e) {
+        lastError = e.toString();
+      }
     }
+    return OcrResult(
+      ok: false,
+      text: '',
+      error: 'خواندن تصویر انجام نشد: ${lastError ?? 'خطای نامشخص'}',
+    );
+  }
+
+  static bool get isWarm => _warmedUp;
+
+  /// پاک‌سازی خروجی OCR: حذف نویز، یکسان‌سازی فاصله‌ها، حفظ ساختار خط برای تحلیل برچسب
+  static String _cleanup(String raw) {
+    final lines = raw
+        .split('\n')
+        .map((l) => l.replaceAll(RegExp(r'[|_~`^]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    // حذف خطوطی که فقط یک کاراکتر بی‌معنی دارند
+    return lines.where((l) => l.replaceAll(RegExp(r'[^\w\u0600-\u06FF]'), '').length >= 2).join('\n');
   }
 }

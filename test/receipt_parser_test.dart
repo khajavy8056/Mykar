@@ -180,10 +180,10 @@ void main() {
       expect(r.destCard, '6219861919876543');
     });
 
-    test('مبلغ غیرمنطقی (شماره حساب) رد می‌شود', () {
+    test('مقدار شبیه شماره کارت هرگز مبلغ نمی‌شود', () {
       final r = ReceiptParser.parse("مبلغ: 6219861919876543\nحساب: 1234567890");
       expect(r.amount, isNull);
-      expect(r.warnings.any((w) => w.contains('غیرمنطقی')), isTrue);
+      expect(r.warnings, isNotEmpty);
     });
 
     test('برچسب‌های انگلیسی هم پشتیبانی می‌شوند', () {

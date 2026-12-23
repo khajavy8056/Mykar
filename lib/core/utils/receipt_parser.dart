@@ -411,11 +411,11 @@ class ReceiptParser {
         }
       }
     } else if (srcCard != null && dstCard == null && remaining.isNotEmpty) {
-      dstCard = remaining.firstWhere((c) => c != srcCard, orElse: () => '');
-      if (dstCard!.isEmpty) dstCard = null;
+      final pick = remaining.firstWhere((c) => c != srcCard, orElse: () => '');
+      dstCard = pick.isEmpty ? null : pick;
     } else if (dstCard != null && srcCard == null && remaining.isNotEmpty) {
-      srcCard = remaining.firstWhere((c) => c != dstCard, orElse: () => '');
-      if (srcCard!.isEmpty) srcCard = null;
+      final pick = remaining.firstWhere((c) => c != dstCard, orElse: () => '');
+      srcCard = pick.isEmpty ? null : pick;
     }
 
     r.sourceCard = srcCard;
@@ -477,7 +477,7 @@ class ReceiptParser {
 
   static String? _nameAfterLabels(String text, List<String> labels) {
     for (final l in labels) {
-      final m = RegExp('${RegExp.escape(l)}\\s*[:،]?\\s*([^\\n:]{2,60})').firstMatch(text);
+      final m = RegExp(RegExp.escape(l) + r'\s*[:،]?\s*([^\n:]{2,60})').firstMatch(text);
       if (m != null) {
         final v = _cleanName(m.group(1));
         if (v != null) return v;
@@ -502,14 +502,15 @@ class ReceiptParser {
       if (l.length > 25) continue;
       for (final b in _banks) {
         if (b == 'دی') continue; // با ماه دی اشتباه نشود
-        if (RegExp('(^|\\s)$b(\\s|$|\\.)').hasMatch(l) && b.length >= 3) {
+        final bankRe = RegExp(r'(^|\s)' + RegExp.escape(b) + r'(\s|$|\.)');
+        if (b.length >= 3 && bankRe.hasMatch(l)) {
           r.bankName = 'بانک $b';
           return;
         }
       }
     }
     for (final b in _banks) {
-      final m = RegExp('بانک\\s*$b').firstMatch(text);
+      final m = RegExp(r'بانک\s*' + RegExp.escape(b)).firstMatch(text);
       if (m != null) {
         r.bankName = m.group(0)!;
         return;
