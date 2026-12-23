@@ -233,7 +233,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     String? matched;
     if (_isIncome) {
       matched = AccountMatcher.matchByCard(r.destCard, accounts) ?? AccountMatcher.matchByAccount(r.destAccount, accounts);
-      if (matched == null && r.sourceCard != null) matched = null; // مبدأ مال دیگری است
     } else {
       matched = AccountMatcher.matchByCard(r.sourceCard, accounts) ?? AccountMatcher.matchByAccount(r.sourceAccount, accounts);
     }
@@ -259,6 +258,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       showAppSnack(context, 'مبلغ نامعتبر است', isError: true);
       return;
     }
+    if (amount > 999999999999) {
+      showAppSnack(context, 'مبلغ وارد شده غیرمنطقی است؛ لطفاً مبلغ واقعی (تومان) را وارد کنید', isError: true);
+      return;
+    }
     if (_accountId == null) {
       showAppSnack(context, 'حساب را انتخاب کنید', isError: true);
       return;
@@ -282,7 +285,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         'title': _title.text.trim().isEmpty ? widget.type : _title.text.trim(),
         'amount': amount,
         'date': parsedDate.toIso8601String(),
-        'time': PersianUtils.formatTime(DateTime.now()),
+        'time': (_parsed?.time != null && _parsed!.time!.isNotEmpty)
+            ? _parsed!.time!
+            : PersianUtils.formatTime(DateTime.now()),
         'account_id': _accountId,
         'to_account_id': null,
         'project_id': _projectId,
