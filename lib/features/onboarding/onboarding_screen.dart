@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/app_info.dart';
 import '../../core/database/app_database.dart';
 import '../../core/demo/demo_data.dart';
 import '../../core/media/photo_service.dart';
@@ -153,7 +154,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ]),
             ),
             const SizedBox(height: 10),
-            Text('نسخه ${PersianUtils.toFa('1.1.0')}',
+            Text('نسخه ${PersianUtils.toFa(AppInfo.version)}',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 10)),
             if (isDark) const SizedBox(height: 8),
