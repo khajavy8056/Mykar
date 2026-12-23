@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/expandable_row.dart';
 
 /// پروفایل کاری و مالی یک کارمند:
 ///  - خلاصه کارکرد (روز، ساعت، اضافه‌کاری، دستمزد)
@@ -371,12 +372,20 @@ class _WorkRow extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: (isOpen ? AppColors.warning : AppColors.secondary).withOpacity(0.06),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(children: [
+      child: ExpandableRow(
+        hint: 'ساعت‌ها و محاسبهٔ دقیق این روز',
+        details: [
+          DetailLine(label: 'تاریخ', value: date == null ? '-' : PersianUtils.formatDate(date), icon: Icons.calendar_month),
+          DetailLine(label: 'ساعت ورود', value: inText, icon: Icons.login),
+          DetailLine(label: 'ساعت خروج', value: isOpen ? 'ثبت نشده (رکورد باز)' : outText, icon: Icons.logout),
+          DetailLine(label: 'استراحت', value: PersianUtils.durationText(Duration(minutes: (attendance['break_minutes'] as int?) ?? 0)), icon: Icons.free_breakfast_outlined),
+          DetailLine(label: 'کارکرد', value: PersianUtils.durationText(Duration(minutes: work)), icon: Icons.timelapse),
+          DetailLine(label: 'اضافه‌کاری', value: PersianUtils.durationText(Duration(minutes: overtime)), icon: Icons.more_time),
+          DetailLine(label: 'نوع رکورد', value: type, icon: Icons.category_outlined),
+          if (((attendance['note'] ?? '') as String).isNotEmpty)
+            DetailLine(label: 'توضیح', value: attendance['note'] as String, icon: Icons.notes),
+        ],
+        summary: Row(children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
           decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
@@ -412,7 +421,8 @@ class _WorkRow extends StatelessWidget {
             decoration: BoxDecoration(color: AppColors.accent.withOpacity(0.14), borderRadius: BorderRadius.circular(8)),
             child: Text('+${PersianUtils.durationText(Duration(minutes: overtime))}', style: const TextStyle(fontSize: 9.5, color: AppColors.accent, fontWeight: FontWeight.bold)),
           ),
-      ]),
+        ]),
+      ),
     );
   }
 }

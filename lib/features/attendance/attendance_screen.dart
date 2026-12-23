@@ -468,7 +468,10 @@ class _AttendanceTile extends StatelessWidget {
 /// ثبت ورود (یا ویرایش رکورد)
 class CheckInScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? edit;
-  const CheckInScreen({super.key, this.edit});
+  /// پیش‌انتخاب کارمند/پروژه وقتی از پروفایل همان کارمند باز می‌شود
+  final String? presetEmployeeId;
+  final String? presetProjectId;
+  const CheckInScreen({super.key, this.edit, this.presetEmployeeId, this.presetProjectId});
   @override
   ConsumerState<CheckInScreen> createState() => _CheckInScreenState();
 }
@@ -506,6 +509,9 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       _type = (e['type'] as String?) ?? _type;
       _note.text = (e['note'] as String?) ?? '';
     }
+    // پیش‌انتخاب از پروفایل کارمند: شخص دیگر پرسیده نمی‌شود
+    _employeeId ??= widget.presetEmployeeId;
+    _projectId ??= widget.presetProjectId;
     if (_projectId != null) _loadRegistered();
   }
 

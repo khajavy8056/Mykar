@@ -7,6 +7,9 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
+import '../../core/widgets/expandable_row.dart';
+import '../attendance/attendance_screen.dart';
+import '../attendance/salary_screen.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'employee_profile.dart';
@@ -357,7 +360,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      EmployeeAvatar(assetKey: e['avatar_key'] as String?, name: '${e['first_name']} ${e['last_name']}', size: 62),
+                      EmployeeAvatar(assetKey: e['avatar_key'] as String?, name: '${e['first_name']} ${e['last_name']}', size: 66),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -398,6 +401,46 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                     Icon(Icons.gavel, color: AppColors.danger),
                     SizedBox(height: 4),
                     Text('ثبت جریمه', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  ]),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: GlassCard(
+                  onTap: () async {
+                    // شخص از قبل انتخاب شده است؛ فقط پروژه/تاریخ را انتخاب کنید
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => CheckInScreen(presetEmployeeId: widget.employeeId)),
+                    );
+                    setState(() {});
+                  },
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: const Column(children: [
+                    Icon(Icons.login, color: AppColors.primary),
+                    SizedBox(height: 4),
+                    Text('ثبت حضور در پروژه', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  ]),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GlassCard(
+                  onTap: () async {
+                    // واریز حقوق همین شخص — دریافت‌کننده از پیش مشخص است
+                    final engine = await AccountingRepository.load();
+                    final balance = engine.employeeAccount(widget.employeeId).balance;
+                    if (!mounted) return;
+                    await showSalaryPaymentSheet(context, ref, e, balance);
+                    setState(() {});
+                  },
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: const Column(children: [
+                    Icon(Icons.payments_outlined, color: AppColors.success),
+                    SizedBox(height: 4),
+                    Text('واریز حقوق / دستمزد', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                   ]),
                 ),
               ),

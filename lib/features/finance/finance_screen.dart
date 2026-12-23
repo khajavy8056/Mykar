@@ -4,7 +4,6 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
-import '../attendance/salary_screen.dart';
 import 'accounts_screen.dart';
 import 'cheques_screen.dart';
 import 'debts_screen.dart';
@@ -81,10 +80,14 @@ class FinanceScreen extends ConsumerWidget {
               children: [
                 _BigTile(icon: Icons.account_balance, title: 'حساب‌ها', color: AppColors.primary, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen()))),
                 _BigTile(icon: Icons.receipt_long, title: 'تراکنش‌ها', color: AppColors.secondary, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionsScreen()))),
-                _BigTile(icon: Icons.paste, title: 'پیست رسید بانکی', color: AppColors.accent, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReceiptPasteScreen()))),
                 _BigTile(icon: Icons.swap_horiz, title: 'انتقال بین حساب‌ها', color: AppColors.moduleTools, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransferScreen()))),
+                _BigTile(
+                  icon: Icons.content_paste_go,
+                  title: 'ثبت از متن رسید',
+                  color: AppColors.accent,
+                  onTap: () => _open(context, ref, 'دریافت'),
+                ),
                 _BigTile(icon: Icons.balance, title: 'مطالبات و بدهی‌ها', color: AppColors.moduleEmployees, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebtsScreen()))),
-                _BigTile(icon: Icons.payments, title: 'حقوق و دستمزد', color: AppColors.success, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryScreen()))),
                 _BigTile(icon: Icons.account_balance_wallet, title: 'چک‌ها', color: AppColors.warning, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChequesScreen()))),
               ],
             ),
@@ -141,7 +144,6 @@ class FinanceScreen extends ConsumerWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ListTile(leading: const Icon(Icons.download, color: AppColors.success), title: const Text('ثبت دریافتی'), onTap: () { Navigator.pop(c); _open(context, ref, 'دریافت'); }),
               ListTile(leading: const Icon(Icons.upload, color: AppColors.danger), title: const Text('ثبت هزینه / پرداخت'), onTap: () { Navigator.pop(c); _open(context, ref, 'پرداخت'); }),
-              ListTile(leading: const Icon(Icons.paste, color: AppColors.accent), title: const Text('پیست متن رسید'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const ReceiptPasteScreen())); }),
               ListTile(leading: const Icon(Icons.swap_horiz), title: const Text('انتقال بین حساب‌ها'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => const TransferScreen())); }),
             ]),
           ),
