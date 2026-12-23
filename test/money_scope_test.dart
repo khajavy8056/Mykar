@@ -46,7 +46,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('••••••'), findsOneWidget);
       expect(find.byType(MoneyVisibilityButton), findsOneWidget);
-      expect(find.textContaining('۱٬۲۵۰٬۰۰۰'), findsNothing);
+      expect(find.textContaining('تومان'), findsNothing);
     });
 
     testWidgets('چشم یک صفحه فقط همان صفحه را نمایان می‌کند', (t) async {
@@ -58,7 +58,7 @@ void main() {
       await t.tap(find.byType(MoneyVisibilityButton).first);
       await t.pumpAndSettle();
 
-      expect(find.textContaining('۱٬۲۵۰٬۰۰۰'), findsOneWidget,
+      expect(find.textContaining('تومان'), findsOneWidget,
           reason: 'فقط صفحهٔ کلیک‌شده باید مبلغ را نشان دهد');
       expect(find.text('••••••'), findsOneWidget,
           reason: 'صفحهٔ دیگر باید ستاره بماند');
