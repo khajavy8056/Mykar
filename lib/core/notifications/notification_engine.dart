@@ -162,7 +162,6 @@ class NotificationEngine {
       final outTime = a['check_out'] as String?;
       final empId = a['employee_id'] as String;
       final empName = accounting.employeeAccount(empId).name;
-      final date = DateTime.tryParse((a['date'] as String?) ?? '') ?? now;
       if (status == 'باز' || (outTime == null || outTime.isEmpty)) {
         // elapsed از «لحظه ورود» حساب می‌شود (نه اختلاف با نیمه‌شب) و برای
         // رکوردهای بازِ روزهای قبل هم درست است
