@@ -92,7 +92,7 @@ class MainActivity : FlutterFragmentActivity() {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (getSystemService(VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
             } else {
-                getSystemService(VIBRATE_SERVICE) as? Vibrator
+                getSystemService(VIBRATOR_SERVICE) as? Vibrator
             } ?: return
             if (!vibrator.hasVibrator()) return
             // الگوی کوتاه متفاوت برای هر خانوادهٔ رویداد
