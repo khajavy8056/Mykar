@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -33,16 +34,19 @@ class FinanceScreen extends ConsumerWidget {
                 const Text('موجودی کل', style: TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 6),
                 balance.when(
-                  data: (v) => Text(PersianUtils.formatMoneyToman(v), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                  data: (v) => Row(children: [
+                    Expanded(child: MoneyText(v, withToman: true, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold))),
+                    const MoneyVisibilityButton(color: Colors.white70, size: 18),
+                  ]),
                   loading: () => const Text('...', style: TextStyle(color: Colors.white)),
                   error: (_, __) => const Text('-', style: TextStyle(color: Colors.white)),
                 ),
                 const SizedBox(height: 14),
                 ie.when(
                   data: (s) => Row(children: [
-                    Expanded(child: _MiniStat(label: 'درآمد', value: PersianUtils.formatMoney(s.income), color: Colors.greenAccent)),
-                    Expanded(child: _MiniStat(label: 'هزینه', value: PersianUtils.formatMoney(s.expense), color: Colors.orangeAccent)),
-                    Expanded(child: _MiniStat(label: 'سود', value: PersianUtils.formatMoney(s.profit), color: Colors.white)),
+                    Expanded(child: _MiniStat(label: 'درآمد', value: s.income, color: Colors.greenAccent)),
+                    Expanded(child: _MiniStat(label: 'هزینه', value: s.expense, color: Colors.orangeAccent)),
+                    Expanded(child: _MiniStat(label: 'سود', value: s.profit, color: Colors.white)),
                   ]),
                   loading: () => const SizedBox.shrink(),
                   error: (_, __) => const SizedBox.shrink(),
@@ -124,7 +128,7 @@ class FinanceScreen extends ConsumerWidget {
                       leading: CircleAvatar(backgroundColor: (isIn ? AppColors.success : AppColors.danger).withOpacity(0.12), child: Icon(isIn ? Icons.arrow_downward : Icons.arrow_upward, color: isIn ? AppColors.success : AppColors.danger)),
                       title: Text(t['title'] as String, style: const TextStyle(fontSize: 14)),
                       subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 11)),
-                      trailing: Text(PersianUtils.formatMoneyToman(t['amount'] as int? ?? 0), style: TextStyle(color: isIn ? AppColors.success : AppColors.danger, fontWeight: FontWeight.bold, fontSize: 13)),
+                      trailing: MoneyText(t['amount'] as int? ?? 0, withToman: true, compact: true, style: TextStyle(color: isIn ? AppColors.success : AppColors.danger, fontWeight: FontWeight.bold, fontSize: 13)),
                     );
                   }).toList(),
                 );
@@ -163,14 +167,14 @@ class FinanceScreen extends ConsumerWidget {
 
 class _MiniStat extends StatelessWidget {
   final String label;
-  final String value;
+  final int value;
   final Color color;
   const _MiniStat({required this.label, required this.value, required this.color});
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-      Text(value, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold)),
+      MoneyText(value, compact: true, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold)),
     ]);
   }
 }
