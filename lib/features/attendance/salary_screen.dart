@@ -62,12 +62,19 @@ class SalaryScreen extends ConsumerWidget {
               if (activeEmployees.isEmpty) const EmptyState(icon: Icons.payments, message: 'کارمند فعالی وجود ندارد'),
               ...activeEmployees.map((e) {
                 final acc = engine.employeeAccount(e['id'] as String);
-                var minutes = 0;
+                var normalMinutes = 0;
+                var overtimeMinutes = 0;
+                var overtimePay = 0;
+                var shiftCount = 0;
                 for (final a in engine.attendance) {
-                  if (a['employee_id'] == e['id']) {
-                    minutes += ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
-                  }
+                  if (a['employee_id'] != e['id']) continue;
+                  final b = engine.earningBreakdown(a);
+                  normalMinutes += b['normal_minutes'] ?? 0;
+                  overtimeMinutes += b['overtime_minutes'] ?? 0;
+                  overtimePay += b['overtime_pay'] ?? 0;
+                  shiftCount++;
                 }
+                final minutes = normalMinutes + overtimeMinutes;
                 final balance = acc.balance;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -86,8 +93,14 @@ class SalaryScreen extends ConsumerWidget {
                         const SizedBox(width: 10),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                          Text('${PersianUtils.durationText(Duration(minutes: minutes))} کارکرد • ${e['wage_type']}',
+                          Text(
+                              '${PersianUtils.durationText(Duration(minutes: minutes))} کارکرد در $shiftCount شیفت • ${e['wage_type']}',
                               style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                          Text(
+                              normalMinutes == minutes && overtimeMinutes == 0
+                                  ? 'کل ساعات عادی'
+                                  : '${PersianUtils.durationText(Duration(minutes: normalMinutes))} عادی + ${PersianUtils.durationText(Duration(minutes: overtimeMinutes))} اضافه‌کاری${overtimePay > 0 ? ' • ${PersianUtils.formatMoney(overtimePay)}' : ''}',
+                              style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
                         ])),
                         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           Text(PersianUtils.formatMoney(balance.abs()),
