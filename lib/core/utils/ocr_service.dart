@@ -1,3 +1,4 @@
+import 'package:tesseract_ocr/ocr_engine_config.dart';
 import 'package:tesseract_ocr/tesseract_ocr.dart';
 
 /// خواندن متن از تصویر رسید — کاملاً آفلاین روی گوشی (Tesseract 4 + مدل فارسی)
