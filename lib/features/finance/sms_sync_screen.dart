@@ -330,7 +330,8 @@ class _SmsSyncScreenState extends State<SmsSyncScreen> {
                   await BankSmsService.dismiss(sms['id'] as String);
                   await _load();
                 },
-                child: const Text('نادیده بگیر', style: TextStyle(fontSize: 11, color: AppColors.textMutedColor)),
+                child: Text('نادیده بگیر',
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
               ),
             ],
           ]),
