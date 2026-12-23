@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_repository.dart';
@@ -68,7 +69,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('خطا: $e')),
+          error: (e, _) => Center(child: Text(friendlyError(e))),
         )),
       ]),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _openForm(context), icon: const Icon(Icons.person_add), label: const Text('کارمند جدید')),
@@ -313,7 +314,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       }
       if (mounted) { showAppSnack(context, 'کارمند ذخیره شد'); Navigator.pop(context); }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 }

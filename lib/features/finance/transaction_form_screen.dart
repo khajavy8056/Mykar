@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/receipt_parser.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -161,6 +164,40 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 );
               }),
               const SizedBox(height: 12),
+              if (!_isIncome && _category != 'حقوق و دستمزد')
+                Consumer(builder: (c, refP, _) {
+                  final emps = refP.watch(employeesProvider);
+                  return emps.when(
+                    data: (list) {
+                      final active = list.where((e) => e['status'] == 'فعال').toList();
+                      return DropdownButtonFormField<String?>(
+                        value: _employeeId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'شخص مرتبط با این هزینه (اختیاری)',
+                          prefixIcon: Icon(Icons.person_outline),
+                          helperText: 'اگر این هزینه مربوط به یک کارمند است، همان‌جا در پروفایل مالی او ثبت می‌شود',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(value: null, child: Text('بدون شخص (هزینهٔ عمومی)')),
+                          ...active.map((e) => DropdownMenuItem<String?>(
+                                value: e['id'] as String,
+                                child: Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(fontSize: 12)),
+                              )),
+                        ],
+                        onChanged: (v) => setState(() {
+                          _employeeId = v;
+                          if (v != null) {
+                            final e = active.firstWhere((x) => x['id'] == v);
+                            if (_person.text.trim().isEmpty) _person.text = '${e['first_name']} ${e['last_name']}';
+                          }
+                        }),
+                      );
+                    },
+                    loading: () => const LinearProgressIndicator(),
+                    error: (_, __) => const SizedBox.shrink(),
+                  );
+                }),
               if (!_isIncome && _category == 'حقوق و دستمزد')
                 Consumer(builder: (c, refE, _) {
                   final emps = refE.watch(employeesProvider);
@@ -285,26 +322,38 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   }
 
   Future<void> _checkDuplicate() async {
-    final amount = int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final amount = IntegrityRules.parseAmount(_amount.text);
     if (amount <= 0) return;
-    final rows = await AppDatabase.query('transactions', where: 'amount = ?', whereArgs: [amount], limit: 5);
+    final rows = await AppDatabase.query('transactions', where: 'amount = ?', whereArgs: [amount], limit: 8);
+    String? title = _title.text.trim();
+    if (title.isEmpty && _category.isNotEmpty) title = _category;
     var dup = false;
     for (final row in rows) {
-      final sameTracking = _tracking.text.isNotEmpty && row['tracking_number'] == _tracking.text;
-      final sameDate = (row['date'] as String?)?.substring(0, 10) == DateTime.now().toIso8601String().substring(0, 10);
-      if (sameTracking || sameDate) dup = true;
+      // شمارهٔ پیگیری یکسان همیشه نشانهٔ تکرار است
+      if (_tracking.text.trim().isNotEmpty && row['tracking_number'] == _tracking.text.trim()) {
+        dup = true;
+        break;
+      }
+      if (IntegrityRules.looksDuplicate(
+        amount: amount,
+        title: title,
+        date: PersianUtils.parseJalaliSafe(_date.text),
+        existingAmount: (row['amount'] as num?)?.toInt(),
+        existingTitle: (row['title'] as String?) ?? (row['category'] as String?),
+        existingDate: (row['date'] as String?),
+      )) {
+        dup = true;
+        break;
+      }
     }
     if (mounted) setState(() => _duplicateWarning = dup);
   }
 
   Future<void> _save() async {
-    final amount = int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
-    if (amount <= 0) {
-      showAppSnack(context, 'مبلغ نامعتبر است', isError: true);
-      return;
-    }
-    if (amount > 999999999999) {
-      showAppSnack(context, 'مبلغ وارد شده غیرمنطقی است؛ لطفاً مبلغ واقعی (تومان) را وارد کنید', isError: true);
+    final amount = IntegrityRules.parseAmount(_amount.text);
+    final amountError = IntegrityRules.validateAmount(amount);
+    if (amountError != null) {
+      showAppSnack(context, amountError, isError: true);
       return;
     }
     if (_accountId == null) {
@@ -317,11 +366,18 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     }
     setState(() => _saving = true);
     try {
-      DateTime parsedDate;
+      final DateTime parsedDate;
       try {
         parsedDate = PersianUtils.parseJalali(_date.text);
       } catch (_) {
-        parsedDate = DateTime.now();
+        setState(() => _saving = false);
+        showAppSnack(context, 'تاریخ نامعتبر است — مثال: ۱۴۰۵/۱۰/۰۲', isError: true);
+        return;
+      }
+      if (parsedDate.isAfter(DateTime.now().add(const Duration(days: 1)))) {
+        setState(() => _saving = false);
+        showAppSnack(context, 'تاریخ آینده مجاز نیست', isError: true);
+        return;
       }
       final now = DateTime.now().toIso8601String();
       await AppDatabase.insert('transactions', {
@@ -345,12 +401,23 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         'receipt_text': _receiptRaw,
         'receipt_path': _receiptPath,
         'employee_id': _employeeId,
-        'source': _employeeId != null ? 'salary' : null,
+        'source': _employeeId == null ? null : (_category == 'حقوق و دستمزد' ? 'salary' : 'person_expense'),
         'is_duplicate_check': _duplicateWarning ? 1 : 0,
         'created_at': now,
         'updated_at': now,
       });
       await AppDatabase.logAudit('transaction', null, 'create', '${widget.type} ${amount}');
+      await ActivityLog.add(
+        entityType: 'transaction',
+        entityId: _employeeId,
+        employeeId: _employeeId,
+        projectId: _projectId,
+        action: _isIncome ? 'ثبت دریافتی' : (_category == 'حقوق و دستمزد' ? 'پرداخت حقوق' : 'ثبت هزینه'),
+        after: PersianUtils.formatMoneyToman(amount),
+        note: _title.text.trim(),
+      );
+      // صدا پس از درج قطعی سند: دریافتی / هزینه / حقوق
+      await AppSounds.play(_isIncome ? AppSound.income : (_category == 'حقوق و دستمزد' ? AppSound.salary : AppSound.expense));
       ref.invalidate(transactionsProvider);
       ref.invalidate(accountingProvider);
       ref.invalidate(incomeExpenseProvider);
@@ -361,7 +428,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در ثبت: $e', isError: true);
+      await AppDatabase.logAudit('transaction', null, 'error', e.toString());
+      if (mounted) showAppSnack(context, 'ثبت تراکنش انجام نشد؛ اتصال و اطلاعات را بررسی کنید و دوباره تلاش کنید', isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

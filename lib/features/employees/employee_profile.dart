@@ -10,6 +10,7 @@ import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
+import '../reports/payroll_report_screen.dart';
 
 /// پروفایل کاری و مالی یک کارمند:
 ///  - خلاصه کارکرد (روز، ساعت، اضافه‌کاری، دستمزد)
@@ -106,6 +107,18 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
           _LedgerSection(account: account),
           const SizedBox(height: 18),
           _ActivityHistory(employeeId: widget.employeeId),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => PayrollReportScreen(employeeId: widget.employeeId)),
+              ),
+              icon: const Icon(Icons.receipt_long, size: 16),
+              label: const Text('محاسبات قطعی و تاریخچهٔ دستمزد این کارمند', style: TextStyle(fontSize: 11)),
+            ),
+          ),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,

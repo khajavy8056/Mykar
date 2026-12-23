@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
@@ -134,7 +135,7 @@ class FinanceScreen extends ConsumerWidget {
                 );
               },
               loading: () => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-              error: (e, _) => Text('خطا: $e'),
+              error: (e, _) => Text(friendlyError(e)),
             );
           }),
           const SizedBox(height: 30),

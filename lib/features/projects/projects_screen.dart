@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_engine.dart';
@@ -5,6 +6,7 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/clock_service.dart';
@@ -159,7 +161,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('خطا: $e')),
+              error: (e, _) => Center(child: Text(friendlyError(e))),
             ),
           ),
         ],
@@ -387,7 +389,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در ذخیره: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'ذخیره'), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -466,7 +468,7 @@ class ProjectDetailScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
     );
   }
@@ -943,6 +945,7 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
                           note: '${emp['first_name'] ?? ''} ${emp['last_name'] ?? ''}',
                         );
                       }
+                      await AppSounds.play(AppSound.success);
                       if (context.mounted) Navigator.pop(context);
                       _toast(context, '${PersianUtils.toFaNum(selected.length)} نیرو به پروژه اضافه شد');
                     },
@@ -1133,6 +1136,7 @@ Future<void> _openGroupCheckIn(BuildContext context, String projectId, List<Map<
                           after: '$isoDay $hh:$mm',
                         );
                       }
+                      await AppSounds.play(AppSound.checkin);
                       if (context.mounted) Navigator.pop(context);
                       _toast(context, 'ورود ${PersianUtils.toFaNum(selected.length)} نفر ثبت شد');
                     },

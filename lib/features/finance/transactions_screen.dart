@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
@@ -93,7 +94,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('خطا: $e')),
+          error: (e, _) => Center(child: Text(friendlyError(e))),
         )),
       ]),
       floatingActionButton: FloatingActionButton(
@@ -207,7 +208,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
           SizedBox(height: 50, child: ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('ثبت انتقال'))),
         ]),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
     );
   }
@@ -232,7 +233,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
       ref.invalidate(accountingProvider);
       if (mounted) { showAppSnack(context, 'انتقال ثبت شد'); Navigator.pop(context); }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

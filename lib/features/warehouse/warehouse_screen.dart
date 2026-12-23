@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
@@ -61,7 +62,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
           ]);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
@@ -249,7 +250,7 @@ class _InventoryItemFormScreenState extends State<InventoryItemFormScreen> {
       }
       if (mounted) { showAppSnack(context, 'کالا ذخیره شد'); Navigator.pop(context); }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 }

@@ -84,6 +84,18 @@ class PersianUtils {
     return Jalali(y, m, d).toDateTime();
   }
 
+  /// تاریخ شمسی ورودی را به «YYYY-MM-DD» میلادی تبدیل می‌کند و در صورت
+  /// نامعتبر بودن، به‌جای پرتاب استثنا `null` برمی‌گرداند.
+  static String? parseJalaliSafe(String? input) {
+    if (input == null || input.trim().isEmpty) return null;
+    try {
+      final d = parseJalali(input);
+      return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String relativeTime(DateTime date) {
     final diff = DateTime.now().difference(date);
     if (diff.inMinutes < 1) return 'همین الان';

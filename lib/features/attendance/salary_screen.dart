@@ -1,10 +1,14 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'salary_periods_screen.dart';
@@ -30,7 +34,7 @@ class SalaryScreen extends ConsumerWidget {
       ]),
       body: engineAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (engine) {
           final accounts = engine.allEmployeeAccounts();
           var totalDue = 0;
@@ -142,6 +146,8 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
     final accounts = await AppDatabase.query('accounts');
     final periods = await AppDatabase.query('salary_periods', orderBy: 'start_date DESC');
     final allEmployees = await AppDatabase.query('employees', where: "status = 'فعال'", orderBy: 'first_name');
+    final projects = await AppDatabase.query('projects', where: "status != 'آرشیو'", orderBy: 'name');
+    String? projectId;
     var selectedId = e['id'] as String?;
     String? periodId = periods.isNotEmpty ? periods.first['id'] as String : null;
     if (!context.mounted) return;
@@ -197,6 +203,26 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
                   onChanged: (v) => setState(() => periodId = v),
                 ),
               if (periods.isNotEmpty) const SizedBox(height: 12),
+              // پروژه‌ای که این دستمزد به آن تخصیص می‌یابد (برای گزارش پروژه)
+              if (projects.isNotEmpty)
+                DropdownButtonFormField<String?>(
+                  value: projectId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'تخصیص این پرداخت به پروژه (اختیاری)',
+                    prefixIcon: Icon(Icons.apartment),
+                    helperText: 'با انتخاب پروژه، این پرداخت در پروفایل و گزارش مالی همان پروژه هم دیده می‌شود',
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('بدون پروژه (اداری)')),
+                    ...projects.map((x) => DropdownMenuItem<String?>(
+                          value: x['id'] as String,
+                          child: Text(x['name'] as String, style: const TextStyle(fontSize: 12)),
+                        )),
+                  ],
+                  onChanged: (v) => setState(() => projectId = v),
+                ),
+              if (projects.isNotEmpty) const SizedBox(height: 12),
               TextField(controller: tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
               const SizedBox(height: 12),
               TextField(controller: desc, decoration: const InputDecoration(labelText: 'توضیحات')),
@@ -206,9 +232,10 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
                 height: 48,
                 child: ElevatedButton(
                   onPressed: () async {
-                    final v = int.tryParse(amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
-                    if (v <= 0) {
-                      showAppSnack(context, 'مبلغ نامعتبر است', isError: true);
+                    final v = IntegrityRules.parseAmount(amount.text);
+                    final amountError = IntegrityRules.validateAmount(v);
+                    if (amountError != null) {
+                      showAppSnack(context, amountError, isError: true);
                       return;
                     }
                     if (v > balance && balance > 0) {
@@ -235,6 +262,7 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
                       'method': 'واریز',
                       'tracking_number': tracking.text,
                       'description': desc.text,
+                      'project_id': projectId,
                       'created_at': now,
                     });
                     // سند نقدی: انتقال از بانک به بدهی کارمند (نه هزینه)
@@ -246,6 +274,7 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
                       'date': now,
                       'time': PersianUtils.formatTime(DateTime.now()),
                       'account_id': accountId,
+                      'project_id': projectId,
                       'employee_id': selectedId,
                       'person_name': payee,
                       'source': 'salary',
@@ -257,6 +286,17 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
                       'updated_at': now,
                     });
                     await AppDatabase.logAudit('salary_payment', selectedId, 'create', '$v');
+                    await ActivityLog.add(
+                      entityType: 'salary',
+                      entityId: selectedId,
+                      employeeId: selectedId,
+                      projectId: projectId,
+                      action: 'پرداخت حقوق',
+                      after: PersianUtils.formatMoneyToman(v),
+                      note: payee,
+                    );
+                    // صدا فقط پس از ثبت موفق
+                    await AppSounds.play(AppSound.salary);
                     ref?.invalidate(accountingProvider);
                     if (c.mounted) {
                       Navigator.pop(c);

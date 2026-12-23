@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,7 +40,7 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> with SingleTicker
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (all) => TabBarView(controller: _tab, children: [
           _ChequeList(cheques: all.where((c) => c['direction'] == 'دریافتی').toList(), direction: 'دریافتی', onChanged: _refresh),
           _ChequeList(cheques: all.where((c) => c['direction'] == 'صادره').toList(), direction: 'صادره', onChanged: _refresh),

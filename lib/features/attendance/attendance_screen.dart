@@ -1,9 +1,11 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
@@ -120,7 +122,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
       // فقط وقتی رکورد باز وجود دارد، میان‌بر «ثبت خروج» نمایش داده می‌شود؛
       // ثبت ورود یک مسیر واحد دارد: کارت «ثبت ورود کارمند» بالای صفحه
@@ -163,7 +165,7 @@ class _PickOpenRecordScreen extends ConsumerWidget {
           ]);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => Center(child: Text(friendlyError(e), textAlign: TextAlign.center)),
       ),
     );
   }
@@ -375,6 +377,16 @@ Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attend
                       'updated_at': nowIso,
                     }, where: 'id = ?', whereArgs: [attendance['id']]);
                     await AppDatabase.logAudit('attendance', attendance['id'] as String, 'check_out', '${minutes}m');
+                    await ActivityLog.add(
+                      entityType: 'attendance',
+                      entityId: attendance['id'] as String,
+                      projectId: attendance['project_id'] as String?,
+                      employeeId: attendance['employee_id'] as String?,
+                      action: 'ثبت خروج',
+                      after: '${PersianUtils.durationText(Duration(minutes: minutes))}',
+                    );
+                    // صدا فقط بعد از ثبت قطعی خروج
+                    await AppSounds.play(AppSound.checkout);
                     await NotificationEngine.sync();
                     if (c.mounted) {
                       Navigator.pop(c);
@@ -724,7 +736,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             },
           ),
           loading: () => const LinearProgressIndicator(),
-          error: (e, _) => Text('خطا در بارگذاری پروژه‌ها: $e'),
+          error: (e, _) => Text(friendlyError(e, action: 'بارگذاری پروژه‌ها')),
         ),
         const SizedBox(height: 12),
         employees.when(
@@ -789,7 +801,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             ]);
           },
           loading: () => const LinearProgressIndicator(),
-          error: (e, _) => Text('خطا در بارگذاری کارکنان: $e'),
+          error: (e, _) => Text(friendlyError(e, action: 'بارگذاری کارکنان')),
         ),
         const SizedBox(height: 12),
         // ---------- تاریخ کارکرد ----------
@@ -966,13 +978,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       await NotificationEngine.sync();
       ref.invalidate(attendanceProvider);
       ref.invalidate(accountingProvider);
+      // صدا فقط بعد از ثبت قطعی ورود/ویرایش موفق
+      await AppSounds.play(AppSound.checkin);
       if (mounted) {
         final label = _date == todayDate ? '' : ' (${PersianUtils.formatDate(_date)})';
         showAppSnack(context, widget.edit == null ? 'ورود ثبت شد$label — رکورد باز است' : 'به‌روزرسانی شد$label');
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      // پیام فنی خام به کاربر نشان داده نمی‌شود
+      await AppDatabase.logAudit('attendance', null, 'error', e.toString());
+      if (mounted) showAppSnack(context, 'ثبت حضور انجام نشد؛ ورودی‌ها را بررسی کنید و دوباره تلاش کنید', isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

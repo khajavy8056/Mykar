@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,7 +48,7 @@ class WebDavService {
       if (res.statusCode == 401) return (ok: false, message: 'نام کاربری یا رمز نادرست است (401)');
       return (ok: false, message: 'پاسخ سرور: ${res.statusCode}');
     } catch (e) {
-      return (ok: false, message: 'خطای اتصال: $e');
+      return (ok: false, message: friendlyError(e, action: 'برقراری اتصال'));
     }
   }
 
@@ -63,7 +64,7 @@ class WebDavService {
       }
       return (ok: false, message: 'آپلود ناموفق (${res.statusCode})');
     } catch (e) {
-      return (ok: false, message: 'خطای آپلود: $e');
+      return (ok: false, message: friendlyError(e, action: 'آپلود فایل'));
     }
   }
 
@@ -103,7 +104,7 @@ class WebDavService {
       await f.writeAsBytes(res.bodyBytes);
       return (ok: true, message: 'دانلود شد', path: f.path);
     } catch (e) {
-      return (ok: false, message: 'خطای دانلود: $e', path: null);
+      return (ok: false, message: friendlyError(e, action: 'دانلود فایل'), path: null);
     }
   }
 }

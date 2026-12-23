@@ -8,6 +8,8 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -35,10 +37,68 @@ import java.io.File
  *  - requestSmsPermission     → درخواست اجازه خواندن پیامک (پاسخ در قالب وضعیت فعلی)
  *  - readInboxSms(since, limit)→ خواندن پیامک‌های ورودی بانکی (فقط متن/فرستنده/زمان)
  *  - notifyBankSms(title,body)→ اعلان با صداي اختصاصی برنامه (res/raw/mykar_chime)
+ *  - playSound(name, volume)  → پخش صدای اختصاصی رویداد (ورود/خروج/دریافت/هزینه/حقوق/موفقیت)
+ *  - stopSounds               → توقف همهٔ صداها
  */
 class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.mykar.app/native"
     private val smsPermissionRequest = 4711
+
+    // صداهای اختصاصی برنامه (SoundPool: تأخیر کم، هم‌زمانی کنترل‌شده)
+    private var soundPool: SoundPool? = null
+    private val soundIds = HashMap<String, Int>()
+    private var lastSoundAt = 0L
+    private var lastSoundName = ""
+
+    private fun ensureSounds() {
+        if (soundPool != null) return
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attrs).build()
+        val map = mapOf(
+            "checkin" to R.raw.snd_checkin,
+            "checkout" to R.raw.snd_checkout,
+            "income" to R.raw.snd_income,
+            "expense" to R.raw.snd_expense,
+            "salary" to R.raw.snd_salary,
+            "success" to R.raw.snd_success
+        )
+        for ((name, res) in map) {
+            soundIds[name] = pool.load(this, res, 1)
+        }
+        soundPool = pool
+    }
+
+    private fun playSound(name: String, volume: Float, result: MethodChannel.Result) {
+        try {
+            ensureSounds()
+            val pool = soundPool ?: run { result.success(false); return }
+            val id = soundIds[name] ?: run { result.success(false); return }
+
+            // احترام به حالت بی‌صدا/لرزان دستگاه
+            val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+            val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+            if (mode != AudioManager.RINGER_MODE_NORMAL) {
+                result.success(false)
+                return
+            }
+            // جلوگیری از پخش هم‌زمان/تکراری پشت سر هم (حداقل ۲۵۰ میلی‌ثانیه فاصله)
+            val now = System.currentTimeMillis()
+            if (name == lastSoundName && now - lastSoundAt < 250) {
+                result.success(false)
+                return
+            }
+            lastSoundAt = now
+            lastSoundName = name
+            val vol = volume.coerceIn(0f, 1f)
+            pool.play(id, vol, vol, 1, 0, 1f)
+            result.success(true)
+        } catch (e: Exception) {
+            result.success(false)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -143,6 +203,19 @@ class MainActivity : FlutterFragmentActivity() {
                     } catch (e: Exception) {
                         result.success(false)
                     }
+                }
+
+                "playSound" -> {
+                    val name = call.argument<String>("name") ?: "success"
+                    val volume = (call.argument<Double>("volume") ?: 0.8).toFloat()
+                    playSound(name, volume, result)
+                }
+
+                "stopSounds" -> {
+                    try {
+                        soundPool?.autoPause()
+                    } catch (_: Exception) {}
+                    result.success(true)
                 }
 
                 else -> result.notImplemented()

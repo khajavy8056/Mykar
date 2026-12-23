@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -102,7 +103,7 @@ class BackupService {
       await AppDatabase.logAudit('backup', null, 'create', fileName);
       return BackupResult(success: true, path: target, fileName: fileName, sizeBytes: outBytes.length, checksum: checksum);
     } catch (e) {
-      await _setSetting('last_backup_status', 'ناموفق: $e');
+      await _setSetting('last_backup_status', friendlyError(e, action: 'تهیهٔ بکاپ'));
       return BackupResult(success: false, error: e.toString());
     }
   }
@@ -169,7 +170,7 @@ class BackupService {
       if (!hasDb) return (ok: false, message: 'فایل دیتابیس در آرشیو یافت نشد', meta: meta);
       return (ok: true, message: 'فایل سالم است', meta: meta);
     } catch (e) {
-      return (ok: false, message: 'خطا در بررسی: $e', meta: null);
+      return (ok: false, message: friendlyError(e, action: 'بررسی'), meta: null);
     }
   }
 

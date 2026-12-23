@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -176,7 +177,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$e';
+        _error = friendlyError(e);
       });
     }
   }
@@ -465,7 +466,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       await _persistAll();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'ثبت اطلاعات انجام نشد: $e');
+      setState(() => _error = friendlyError(e, action: 'ثبت اطلاعات'));
       return;
     }
     final total = kSetupProgressDuration.inMilliseconds;
