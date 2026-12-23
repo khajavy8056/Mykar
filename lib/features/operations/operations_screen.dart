@@ -3,7 +3,6 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../employees/employees_screen.dart';
 import '../attendance/attendance_screen.dart';
-import '../attendance/salary_screen.dart';
 import '../tools/tools_screen.dart';
 import '../warehouse/warehouse_screen.dart';
 import '../tasks/tasks_screen.dart';
@@ -16,7 +15,6 @@ class OperationsScreen extends StatelessWidget {
     final items = <(IconData, String, String, Color, Widget)>[
       (Icons.groups, 'کارکنان', 'پرونده، تخصص و نرخ دستمزد', AppColors.moduleEmployees, const EmployeesScreen()),
       (Icons.schedule, 'حضور و غیاب', 'ثبت ورود، خروج و اضافه‌کاری', AppColors.secondary, const AttendanceScreen()),
-      (Icons.payments, 'حقوق و دستمزد', 'محاسبه و پرداخت', AppColors.success, const SalaryScreen()),
       (Icons.handyman, 'ابزار و تجهیزات', 'خرید، انتقال، خرابی و تعمیر', AppColors.moduleTools, const ToolsScreen()),
       (Icons.inventory_2, 'انبار و قطعات', 'موجودی، مصرف و گردش کالا', AppColors.moduleWarehouse, const WarehouseScreen()),
       (Icons.task_alt, 'وظایف', 'کارهای اجرایی و مهلت‌ها', AppColors.primaryLight, const TasksScreen()),

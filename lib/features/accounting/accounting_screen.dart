@@ -6,6 +6,7 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/expandable_row.dart';
 
 /// مرکز حسابداری: تراز، دفتر حساب، کارت حساب کارمند، سود و زیان پروژه، سلامت داده
 class AccountingScreen extends ConsumerStatefulWidget {
@@ -255,15 +256,23 @@ class _AccountLedgerTabState extends State<_AccountLedgerTab> {
         if (ledger.rows.isEmpty) const EmptyState(icon: Icons.receipt_long, message: 'گردشی در این حساب ثبت نشده'),
         ...ledger.rows.map((r) => Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: GlassCard(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(children: [
+              child: ExpandableRow(
+                hint: 'برای جزئیات گردش ضربه بزنید',
+                summary: Row(children: [
                   SizedBox(width: 64, child: Text(PersianUtils.formatDate(r.date), style: const TextStyle(fontSize: 10, color: Colors.grey))),
                   Expanded(child: Text(r.ref.isEmpty ? '—' : r.ref, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
                   SizedBox(width: 70, child: Text(r.debit > 0 ? PersianUtils.formatMoney(r.debit) : '—', style: const TextStyle(fontSize: 10, color: AppColors.success))),
                   SizedBox(width: 70, child: Text(r.credit > 0 ? PersianUtils.formatMoney(r.credit) : '—', style: const TextStyle(fontSize: 10, color: AppColors.danger))),
                   SizedBox(width: 76, child: Text(PersianUtils.formatMoney(r.running), textAlign: TextAlign.left, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
                 ]),
+                details: [
+                  DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(r.date), icon: Icons.calendar_month),
+                  DetailLine(label: 'شرح سند', value: r.ref.isEmpty ? '—' : r.ref, icon: Icons.notes),
+                  DetailLine(label: 'بدهکار', value: r.debit > 0 ? PersianUtils.formatMoneyToman(r.debit) : '—', icon: Icons.arrow_downward, color: AppColors.success),
+                  DetailLine(label: 'بستانکار', value: r.credit > 0 ? PersianUtils.formatMoneyToman(r.credit) : '—', icon: Icons.arrow_upward, color: AppColors.danger),
+                  DetailLine(label: 'مانده تجمعی', value: PersianUtils.formatMoneyToman(r.running), icon: Icons.account_balance),
+                  DetailLine(label: 'حساب', value: '${ledger.title} (${_code ?? ''})', icon: Icons.menu_book),
+                ],
               ),
             )),
       ],

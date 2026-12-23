@@ -128,7 +128,12 @@ class SalaryScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showPaymentSheet(BuildContext context, WidgetRef ref, Map<String, dynamic> e, int balance) async {
+  Future<void> _showPaymentSheet(BuildContext context, WidgetRef ref, Map<String, dynamic> e, int balance) =>
+      showSalaryPaymentSheet(context, ref, e, balance);
+}
+
+/// شیت پرداخت حقوق/دستمزد — از پروفایل کارمند و صفحهٔ حقوق قابل استفاده است
+Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<String, dynamic> e, int balance) async {
     final amount = TextEditingController(text: balance > 0 ? '$balance' : '');
     final tracking = TextEditingController();
     final desc = TextEditingController();
@@ -252,7 +257,7 @@ class SalaryScreen extends ConsumerWidget {
                       'updated_at': now,
                     });
                     await AppDatabase.logAudit('salary_payment', selectedId, 'create', '$v');
-                    ref.invalidate(accountingProvider);
+                    ref?.invalidate(accountingProvider);
                     if (c.mounted) {
                       Navigator.pop(c);
                       showAppSnack(context, 'پرداخت حقوق ثبت شد');
@@ -266,5 +271,4 @@ class SalaryScreen extends ConsumerWidget {
         )),
       ),
     );
-  }
 }

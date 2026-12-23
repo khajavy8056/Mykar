@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/expandable_row.dart';
 import '../finance/transactions_screen.dart';
 
 class ProjectsScreen extends ConsumerStatefulWidget {
@@ -543,6 +544,58 @@ class _FinanceTab extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 12),
+          const Text('تراکنش‌های مالی این پروژه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 4),
+          Text('هر ردیف را باز کنید تا جزئیات کامل (تاریخ، ساعت، روش و شماره پیگیری) را ببینید',
+              style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+          const SizedBox(height: 8),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: AppDatabase.query('transactions', where: 'project_id = ?', whereArgs: [projectId], orderBy: 'date DESC', limit: 100),
+            builder: (c2, s2) {
+              final list = s2.data ?? const <Map<String, dynamic>>[];
+              if (s2.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+              if (list.isEmpty) {
+                return GlassCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Text('هنوز تراکنشی برای این پروژه ثبت نشده است',
+                      style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
+                );
+              }
+              return Column(children: list.map((t) {
+                final isIn = t['type'] == 'دریافت';
+                final color = isIn ? AppColors.success : AppColors.danger;
+                final date = DateTime.tryParse((t['date'] ?? '') as String) ?? DateTime.now();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: ExpandableRow(
+                    hint: 'جزئیات تراکنش',
+                    summary: Row(children: [
+                      Icon(isIn ? Icons.download : Icons.upload, size: 16, color: color),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text((t['title'] ?? '').toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text('${PersianUtils.formatDate(date)} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 10)),
+                        ]),
+                      ),
+                      Text(PersianUtils.formatMoney((t['amount'] as int?) ?? 0), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color)),
+                    ]),
+                    details: [
+                      DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(date), icon: Icons.calendar_month),
+                      DetailLine(label: 'ساعت', value: (t['time'] ?? '-').toString(), icon: Icons.schedule),
+                      DetailLine(label: 'مبلغ', value: PersianUtils.formatMoneyToman((t['amount'] as int?) ?? 0), icon: Icons.payments_outlined),
+                      DetailLine(label: 'دسته', value: (t['category'] ?? '-').toString(), icon: Icons.label_outline),
+                      DetailLine(label: 'روش', value: (t['method'] ?? '-').toString(), icon: Icons.credit_card),
+                      DetailLine(label: 'پیگیری', value: (t['tracking_number'] ?? '-').toString(), icon: Icons.confirmation_number_outlined),
+                      if (((t['description'] ?? '') as String).isNotEmpty)
+                        DetailLine(label: 'توضیح', value: t['description'] as String, icon: Icons.notes),
+                    ],
+                  ),
+                );
+              }).toList());
+            },
+          ),
+          const SizedBox(height: 8),
           GlassCard(
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionsScreen())),
             child: const Row(children: [
@@ -598,6 +651,15 @@ class _StaffTab extends StatelessWidget {
         }
         final totalCost = rows.values.fold<int>(0, (s, r) => s + (r['cost'] ?? 0));
         final items = rows.entries.toList()..sort((a, b) => (b.value['cost'] ?? 0).compareTo(a.value['cost'] ?? 0));
+        // کارکرد روزبه‌روز هر نیرو در همین پروژه
+        final byEmployee = <String, List<Map<String, dynamic>>>{};
+        for (final a in engine.attendance) {
+          if ((a['project_id'] as String?) != projectId) continue;
+          byEmployee.putIfAbsent(a['employee_id'] as String, () => []).add(a);
+        }
+        for (final list in byEmployee.values) {
+          list.sort((x, y) => ((y['date'] ?? '') as String).compareTo((x['date'] ?? '') as String));
+        }
         return ListView(padding: const EdgeInsets.all(16), children: [
           GlassCard(
             gradient: AppColors.primaryGradient,
@@ -613,12 +675,13 @@ class _StaffTab extends StatelessWidget {
           ...items.map((e) {
             final emp = engine.employees.firstWhere((x) => x['id'] == e.key, orElse: () => {});
             final name = emp.isEmpty ? 'کارمند' : '${emp['first_name']} ${emp['last_name']}';
+            final days = byEmployee[e.key] ?? const <Map<String, dynamic>>[];
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: GlassCard(
-                padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  CircleAvatar(backgroundColor: AppColors.secondary.withOpacity(0.12), child: const Icon(Icons.person, size: 18, color: AppColors.secondary)),
+              child: ExpandableRow(
+                hint: 'کارکرد روزبه‌روز همین نیرو در این پروژه',
+                summary: Row(children: [
+                  EmployeeAvatar(assetKey: emp['avatar_key'] as String?, name: name, size: 38),
                   const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
@@ -628,6 +691,27 @@ class _StaffTab extends StatelessWidget {
                   Text(PersianUtils.formatMoney(e.value['cost']!),
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 ]),
+                details: [
+                  DetailLine(label: 'مجموع دستمزد این پروژه', value: PersianUtils.formatMoneyToman(e.value['cost']!), icon: Icons.payments_outlined),
+                  DetailLine(label: 'مجموع کارکرد', value: PersianUtils.durationText(Duration(minutes: e.value['minutes']!)), icon: Icons.timelapse),
+                  DetailLine(label: 'تعداد روز', value: PersianUtils.toFaNum(e.value['days']!), icon: Icons.calendar_month),
+                  const SizedBox(height: 8),
+                  const Text('روزهای حضور:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  ...days.take(30).map((a) {
+                    final d = DateTime.tryParse((a['date'] ?? '') as String);
+                    final mins = ((a['work_minutes'] as int?) ?? 0) + ((a['overtime_minutes'] as int?) ?? 0);
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(children: [
+                        SizedBox(width: 78, child: Text(d == null ? '-' : PersianUtils.formatDate(d), style: const TextStyle(fontSize: 10))),
+                        Text('${PersianUtils.timeText(a['check_in'] as String?)} → ${PersianUtils.timeText(a['check_out'] as String?)}', style: const TextStyle(fontSize: 10)),
+                        const Spacer(),
+                        Text(PersianUtils.durationText(Duration(minutes: mins)), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                      ]),
+                    );
+                  }),
+                ],
               ),
             );
           }),

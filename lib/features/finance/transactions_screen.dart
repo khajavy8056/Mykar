@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/expandable_row.dart';
 import 'transaction_form_screen.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
@@ -50,12 +51,43 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 final isIn = t['type'] == 'دریافت';
                 final isTransfer = t['type'] == 'انتقال';
                 final color = isTransfer ? AppColors.primary : (isIn ? AppColors.success : AppColors.danger);
-                return ListTile(
-                  onTap: () => _showDetail(context, t),
-                  leading: CircleAvatar(backgroundColor: color.withOpacity(0.12), child: Icon(isTransfer ? Icons.swap_horiz : (isIn ? Icons.arrow_downward : Icons.arrow_upward), color: color)),
-                  title: Text(t['title'] as String),
-                  subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} • ${t['category'] ?? t['type']}${(t['tracking_number'] as String?)?.isNotEmpty == true ? " • ${PersianUtils.toFa(t['tracking_number'] as String)}" : ""}', style: const TextStyle(fontSize: 11)),
-                  trailing: Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+                final dateVal = DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: ExpandableRow(
+                    hint: 'برای جزئیات کامل تراکنش ضربه بزنید',
+                    summary: Row(children: [
+                      CircleAvatar(radius: 16, backgroundColor: color.withOpacity(0.12), child: Icon(isTransfer ? Icons.swap_horiz : (isIn ? Icons.arrow_downward : Icons.arrow_upward), color: color, size: 17)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(t['title'] as String, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text('${PersianUtils.formatDate(dateVal)} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 10.5)),
+                        ]),
+                      ),
+                      Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+                    ]),
+                    details: [
+                      DetailLine(label: 'نوع', value: (t['type'] ?? '').toString(), icon: Icons.swap_vert),
+                      DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(dateVal), icon: Icons.calendar_month),
+                      DetailLine(label: 'ساعت ثبت', value: (t['time'] ?? '-').toString(), icon: Icons.schedule),
+                      DetailLine(label: 'دسته', value: (t['category'] ?? '-').toString(), icon: Icons.label_outline),
+                      DetailLine(label: 'روش', value: (t['method'] ?? '-').toString(), icon: Icons.credit_card),
+                      DetailLine(label: 'شماره پیگیری', value: (t['tracking_number'] ?? '-').toString(), icon: Icons.confirmation_number_outlined),
+                      DetailLine(label: 'شماره سند', value: (t['reference_number'] ?? '-').toString(), icon: Icons.tag),
+                      if (((t['description'] ?? '') as String).isNotEmpty)
+                        DetailLine(label: 'توضیحات', value: t['description'] as String, icon: Icons.notes),
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => _showDetail(context, t),
+                          icon: const Icon(Icons.edit, size: 14),
+                          label: const Text('جزئیات و ویرایش', style: TextStyle(fontSize: 11)),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               },
             );

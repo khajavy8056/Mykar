@@ -13,6 +13,8 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
 import '../attendance/attendance_screen.dart';
+import '../../core/database/app_database.dart';
+import '../../core/utils/attendance_time.dart';
 import '../attendance/salary_screen.dart';
 import '../employees/employees_screen.dart';
 import '../notifications/notification_center_screen.dart';
@@ -101,6 +103,11 @@ class DashboardScreen extends ConsumerWidget {
               ),
               loading: () => const SizedBox(height: 100, child: Center(child: CircularProgressIndicator())),
               error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: _LiveAttendanceCard(),
             ),
             const SizedBox(height: 12),
             stats.when(
@@ -535,5 +542,157 @@ class _OwnerAvatar extends StatelessWidget {
       return EmployeeAvatar(assetKey: photo, name: name.isEmpty ? 'مدیر' : name, size: 36);
     }
     return EmployeeAvatar(assetKey: null, name: name.isEmpty ? 'مدیر' : name, size: 36);
+  }
+}
+
+
+/// کارت حضور زندهٔ داشبورد: چه کسی همین حالا سرِ کار است + ثبت خروج سریع
+/// اگر کسی حاضر نباشد، همان کارت میان‌بر مستقیم «ثبت ورود» می‌شود.
+class _LiveAttendanceCard extends StatefulWidget {
+  const _LiveAttendanceCard();
+
+  @override
+  State<_LiveAttendanceCard> createState() => _LiveAttendanceCardState();
+}
+
+class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
+  bool _loading = true;
+  List<Map<String, dynamic>> _rows = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final open = await AppDatabase.query(
+        'attendance',
+        where: "(status = 'باز' OR check_out IS NULL OR check_out = '')",
+        orderBy: 'date DESC, check_in DESC',
+        limit: 20,
+      );
+      final employees = await AppDatabase.query('employees');
+      final projects = await AppDatabase.query('projects');
+      final empMap = {for (final e in employees) e['id'] as String: e};
+      final projMap = {for (final p in projects) p['id'] as String: p};
+      final rows = open.map((a) {
+        final emp = empMap[a['employee_id']] ?? <String, dynamic>{};
+        final proj = projMap[a['project_id']] ?? <String, dynamic>{};
+        return <String, dynamic>{
+          ...a,
+          'emp_name': '${emp['first_name'] ?? ''} ${emp['last_name'] ?? ''}'.trim(),
+          'emp_photo': emp['avatar_key'],
+          'project_name': proj['name'] ?? '',
+        };
+      }).toList();
+      if (!mounted) return;
+      setState(() {
+        _rows = rows;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _checkOut(Map<String, dynamic> record) async {
+    await showCheckOutSheet(context, record);
+    await _load();
+  }
+
+  Future<void> _openAttendance() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen()));
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    final now = ClockService.now();
+    if (_loading) {
+      return const GlassCard(
+        padding: EdgeInsets.all(14),
+        child: SizedBox(height: 36, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    }
+    if (_rows.isEmpty) {
+      return GlassCard(
+        onTap: _openAttendance,
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: AppColors.success.withOpacity(0.12), borderRadius: BorderRadius.circular(14)),
+            child: const Icon(Icons.login, color: AppColors.success, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('هیچ‌کس الان سرِ کار نیست', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+              Text('برای ثبت ورود امروز، همین‌جا بزنید', style: TextStyle(fontSize: 10.5, color: muted)),
+            ]),
+          ),
+          const Icon(Icons.chevron_left, size: 18),
+        ]),
+      );
+    }
+    return GlassCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.timelapse, size: 16, color: AppColors.success),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('حاضرین الان (${PersianUtils.toFaNum(_rows.length)})',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+          ),
+          TextButton.icon(
+            onPressed: _openAttendance,
+            icon: const Icon(Icons.add, size: 14),
+            label: const Text('ثبت ورود', style: TextStyle(fontSize: 10.5)),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        ..._rows.take(4).map((r) {
+          final start = AttendanceTime.startOf(r, fallback: now);
+          final minutes = start == null ? 0 : now.difference(start).inMinutes;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(children: [
+              EmployeeAvatar(
+                assetKey: r['emp_photo'] as String?,
+                name: (r['emp_name'] as String?) ?? 'کارمند',
+                size: 34,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text((r['emp_name'] as String?)?.isEmpty == true ? 'کارمند' : r['emp_name'] as String,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(
+                    '${(r['project_name'] as String?)?.isEmpty == true ? 'بدون پروژه' : r['project_name']} • ورود ${PersianUtils.timeText(r['check_in'] as String?)} • ${PersianUtils.durationText(Duration(minutes: minutes.clamp(0, 100000)))}',
+                    style: TextStyle(fontSize: 9.5, color: muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ]),
+              ),
+              SizedBox(
+                height: 30,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
+                  onPressed: () => _checkOut(r),
+                  child: const Text('خروج', style: TextStyle(fontSize: 10.5)),
+                ),
+              ),
+            ]),
+          );
+        }),
+        if (_rows.length > 4)
+          Text('و ${PersianUtils.toFaNum(_rows.length - 4)} نفر دیگر — برای همه، صفحهٔ حضور و غیاب را باز کنید',
+              style: TextStyle(fontSize: 9.5, color: muted)),
+      ]),
+    );
   }
 }
