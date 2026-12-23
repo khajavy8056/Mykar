@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -59,7 +60,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
@@ -153,7 +154,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       await AppDatabase.logAudit('document', null, 'create', fileName);
       if (mounted) showAppSnack(context, 'سند ذخیره شد');
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 }

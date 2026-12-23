@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_engine.dart';
@@ -5,6 +6,7 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/clock_service.dart';
@@ -159,7 +161,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('خطا: $e')),
+              error: (e, _) => Center(child: Text(friendlyError(e))),
             ),
           ),
         ],
@@ -387,7 +389,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در ذخیره: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'ذخیره'), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -466,7 +468,7 @@ class ProjectDetailScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
     );
   }
@@ -514,9 +516,9 @@ class _FinanceTab extends ConsumerWidget {
 
         return ListView(padding: const EdgeInsets.all(16), children: [
           Row(children: [
-            Expanded(child: StatCard(title: 'دریافتی نقدی', value: PersianUtils.formatMoney(pnl.cashIn), icon: Icons.download, color: AppColors.success)),
+            Expanded(child: StatCard(title: 'دریافتی نقدی', amount: pnl.cashIn, icon: Icons.download, color: AppColors.success)),
             const SizedBox(width: 12),
-            Expanded(child: StatCard(title: 'پرداختی نقدی', value: PersianUtils.formatMoney(pnl.cashOut), icon: Icons.upload, color: AppColors.danger)),
+            Expanded(child: StatCard(title: 'پرداختی نقدی', amount: pnl.cashOut, icon: Icons.upload, color: AppColors.danger)),
           ]),
           const SizedBox(height: 12),
           GlassCard(
@@ -589,7 +591,7 @@ class _FinanceTab extends ConsumerWidget {
                     details: [
                       DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(date), icon: Icons.calendar_month),
                       DetailLine(label: 'ساعت', value: (t['time'] ?? '-').toString(), icon: Icons.schedule),
-                      DetailLine(label: 'مبلغ', value: PersianUtils.formatMoneyToman((t['amount'] as int?) ?? 0), icon: Icons.payments_outlined),
+                      DetailLine(label: 'مبلغ', amount: (t['amount'] as int?) ?? 0, withToman: true, icon: Icons.payments_outlined),
                       DetailLine(label: 'دسته', value: (t['category'] ?? '-').toString(), icon: Icons.label_outline),
                       DetailLine(label: 'روش', value: (t['method'] ?? '-').toString(), icon: Icons.credit_card),
                       DetailLine(label: 'پیگیری', value: (t['tracking_number'] ?? '-').toString(), icon: Icons.confirmation_number_outlined),
@@ -761,7 +763,7 @@ class _StaffTabState extends State<_StaffTab> {
                     DetailLine(label: 'نوع قرارداد', value: type, icon: Icons.assignment_ind),
                     DetailLine(label: 'نرخ توافق‌شده', value: '${PersianUtils.formatMoneyToman(rate)}${type == 'ساعتی' ? ' / ساعت' : ' / روز'}', icon: Icons.payments_outlined),
                     DetailLine(label: 'شروع اعتبار', value: contract == null ? 'ثبت نشده' : PersianUtils.formatDate(DateTime.tryParse((contract['effective_from'] ?? '') as String) ?? DateTime.now()), icon: Icons.event_available),
-                    DetailLine(label: 'مجموع دستمزد این پروژه', value: PersianUtils.formatMoneyToman(stat['cost']!), icon: Icons.attach_money),
+                    DetailLine(label: 'مجموع دستمزد این پروژه', amount: stat['cost']!, withToman: true, icon: Icons.attach_money),
                     if (history.length > 1) ...[
                       const SizedBox(height: 8),
                       const Text('تاریخچهٔ تغییر دستمزد در این پروژه:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
@@ -943,6 +945,7 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
                           note: '${emp['first_name'] ?? ''} ${emp['last_name'] ?? ''}',
                         );
                       }
+                      await AppSounds.play(AppSound.success);
                       if (context.mounted) Navigator.pop(context);
                       _toast(context, '${PersianUtils.toFaNum(selected.length)} نیرو به پروژه اضافه شد');
                     },
@@ -1133,6 +1136,7 @@ Future<void> _openGroupCheckIn(BuildContext context, String projectId, List<Map<
                           after: '$isoDay $hh:$mm',
                         );
                       }
+                      await AppSounds.play(AppSound.checkin);
                       if (context.mounted) Navigator.pop(context);
                       _toast(context, 'ورود ${PersianUtils.toFaNum(selected.length)} نفر ثبت شد');
                     },

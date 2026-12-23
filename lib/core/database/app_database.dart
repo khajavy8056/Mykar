@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 6;
+  static const int dbVersion = 7;
   static Database? _db;
 
   /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
@@ -394,6 +394,7 @@ class AppDatabase {
         method TEXT NOT NULL DEFAULT 'واریز',
         tracking_number TEXT,
         description TEXT,
+        project_id TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -496,6 +497,25 @@ class AppDatabase {
       )
     ''');
 
+    // محاسبهٔ قطعی حقوق — مبلغ و مبنای آن یک‌بار ثبت و دیگر بازمحاسبه نمی‌شود
+    batch.execute('''
+      CREATE TABLE payroll_snapshots (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        project_id TEXT,
+        from_date TEXT NOT NULL,
+        to_date TEXT NOT NULL,
+        days INTEGER NOT NULL DEFAULT 0,
+        minutes INTEGER NOT NULL DEFAULT 0,
+        overtime_minutes INTEGER NOT NULL DEFAULT 0,
+        wage_type TEXT NOT NULL,
+        rate INTEGER NOT NULL DEFAULT 0,
+        amount INTEGER NOT NULL DEFAULT 0,
+        note TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
     // ایندکس‌ها
     batch.execute('CREATE INDEX idx_tx_date ON transactions(date)');
     batch.execute('CREATE INDEX idx_tx_type ON transactions(type)');
@@ -508,6 +528,7 @@ class AppDatabase {
     batch.execute('CREATE INDEX idx_notif_read ON notifications(is_read)');
     batch.execute('CREATE INDEX idx_contract_lookup ON project_contracts(employee_id, project_id, effective_from)');
     batch.execute('CREATE INDEX idx_activity_entity ON activity_log(entity_type, entity_id)');
+    batch.execute('CREATE INDEX idx_payroll_emp ON payroll_snapshots(employee_id, project_id, to_date)');
 
     await batch.commit(noResult: true);
 
@@ -562,6 +583,25 @@ class AppDatabase {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 7) {
+      await _addColumnIfMissing(db, 'salary_payments', 'project_id', 'TEXT');
+      await db.execute('''CREATE TABLE IF NOT EXISTS payroll_snapshots (
+        id TEXT PRIMARY KEY,
+        employee_id TEXT NOT NULL,
+        project_id TEXT,
+        from_date TEXT NOT NULL,
+        to_date TEXT NOT NULL,
+        days INTEGER NOT NULL DEFAULT 0,
+        minutes INTEGER NOT NULL DEFAULT 0,
+        overtime_minutes INTEGER NOT NULL DEFAULT 0,
+        wage_type TEXT NOT NULL,
+        rate INTEGER NOT NULL DEFAULT 0,
+        amount INTEGER NOT NULL DEFAULT 0,
+        note TEXT,
+        created_at TEXT NOT NULL
+      )''');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_payroll_emp ON payroll_snapshots(employee_id, project_id, to_date)');
+    }
     if (oldVersion < 6) {
       // قرارداد پروژه‌محور + تاریخچهٔ رویدادها (فقط افزایشی — هیچ داده‌ای حذف نمی‌شود)
       await db.execute('''CREATE TABLE IF NOT EXISTS project_contracts (
@@ -592,6 +632,22 @@ class AppDatabase {
         created_at TEXT NOT NULL
       )''');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_activity_entity ON activity_log(entity_type, entity_id)');
+    await db.execute('''CREATE TABLE IF NOT EXISTS payroll_snapshots (
+      id TEXT PRIMARY KEY,
+      employee_id TEXT NOT NULL,
+      project_id TEXT,
+      from_date TEXT NOT NULL,
+      to_date TEXT NOT NULL,
+      days INTEGER NOT NULL DEFAULT 0,
+      minutes INTEGER NOT NULL DEFAULT 0,
+      overtime_minutes INTEGER NOT NULL DEFAULT 0,
+      wage_type TEXT NOT NULL,
+      rate INTEGER NOT NULL DEFAULT 0,
+      amount INTEGER NOT NULL DEFAULT 0,
+      note TEXT,
+      created_at TEXT NOT NULL
+    )''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_payroll_emp ON payroll_snapshots(employee_id, project_id, to_date)');
     }
     if (oldVersion < 2) {
       // ستون‌های اتصال تراکنش به کارمند و منبع سند (برای حسابداری دقیق)
@@ -768,6 +824,7 @@ class AppDatabase {
       ['accounts', 'sms_enabled', 'INTEGER NOT NULL DEFAULT 0'],
       ['accounts', 'sms_keywords', 'TEXT'],
       ['accounts', 'sms_last_sync', 'TEXT'],
+      ['salary_payments', 'project_id', 'TEXT'],
     ];
     for (final c in columns) {
       // شکست یک ستون نباید بقیه ترمیم را متوقف کند

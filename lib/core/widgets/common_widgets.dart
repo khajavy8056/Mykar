@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../settings/money_visibility.dart';
 import '../utils/persian_utils.dart';
 
 /// کارت شیشه‌ای / نرم سه‌بعدی با میکرواینترکشن فشرده‌شدن هنگام لمس
@@ -107,13 +108,26 @@ class _GlassCardState extends State<GlassCard> {
 /// کارت آمار داشبورد
 class StatCard extends StatelessWidget {
   final String title;
-  final String value;
+  final String? value;
+  /// اگر مقدار مالی باشد، به‌جای متن آماده از این استفاده کنید تا با دکمهٔ چشم مخفی شود
+  final int? amount;
+  final bool withToman;
   final String? subtitle;
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
 
-  const StatCard({super.key, required this.title, required this.value, this.subtitle, required this.icon, required this.color, this.onTap});
+  const StatCard({
+    super.key,
+    required this.title,
+    this.value,
+    this.amount,
+    this.withToman = false,
+    this.subtitle,
+    required this.icon,
+    required this.color,
+    this.onTap,
+  }) : assert(value != null || amount != null, 'value یا amount لازم است');
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +151,10 @@ class StatCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(title, style: TextStyle(fontSize: 12, color: AppColors.textSecondary(Theme.of(context).brightness))),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          if (amount != null)
+            MoneyText(amount!, withToman: withToman, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))
+          else
+            Text(value ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           if (subtitle != null)
             Text(subtitle!, style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(context).brightness))),
         ],

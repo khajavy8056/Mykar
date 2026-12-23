@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +6,7 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../../core/providers.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -39,7 +41,7 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> with SingleTicker
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (all) => TabBarView(controller: _tab, children: [
           _ChequeList(cheques: all.where((c) => c['direction'] == 'دریافتی').toList(), direction: 'دریافتی', onChanged: _refresh),
           _ChequeList(cheques: all.where((c) => c['direction'] == 'صادره').toList(), direction: 'صادره', onChanged: _refresh),
@@ -86,7 +88,7 @@ class _ChequeList extends ConsumerWidget {
 
     return ListView(padding: const EdgeInsets.all(16), children: [
       Row(children: [
-        Expanded(child: StatCard(title: 'در جریان', value: PersianUtils.formatMoney(openTotal), subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.primary)),
+        Expanded(child: StatCard(title: 'در جریان', amount: openTotal, subtitle: 'تومان', icon: Icons.receipt_long, color: AppColors.primary)),
         const SizedBox(width: 10),
         Expanded(child: StatCard(title: 'نزدیک سررسید', value: PersianUtils.toFaNum(dueSoon), icon: Icons.schedule, color: AppColors.warning)),
         const SizedBox(width: 10),
@@ -116,7 +118,7 @@ class _ChequeList extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(child: Text('چک ${(c['cheque_number'] as String?) ?? ''}',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
-                Text(PersianUtils.formatMoneyToman(amount), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                MoneyText(amount, withToman: true, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
               ]),
               const SizedBox(height: 4),
               Text(

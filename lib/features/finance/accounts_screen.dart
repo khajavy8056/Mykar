@@ -1,7 +1,9 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -59,7 +61,7 @@ class AccountsScreen extends ConsumerWidget {
           },
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
     );
   }
@@ -76,7 +78,7 @@ class AccountBalance extends StatelessWidget {
       future: _balance(),
       builder: (c, snap) {
         final v = snap.data ?? initial;
-        return Text(PersianUtils.formatMoney(v), style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary, fontSize: 13));
+        return MoneyText(v, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary, fontSize: 13));
       },
     );
   }
@@ -207,7 +209,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 }

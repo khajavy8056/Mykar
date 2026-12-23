@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_DART = os.path.join(ROOT, "lib", "core", "database", "app_database.dart")
 OUT_DIR = os.path.join(ROOT, "demo")
 OUT_FILE = os.path.join(OUT_DIR, "demo-backup.mkb")
-DB_VERSION = 6
+DB_VERSION = 7
 DEFAULT_KEY = b"mykar-default-key" * 3
 KEY = DEFAULT_KEY[:32]
 

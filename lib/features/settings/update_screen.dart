@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -196,7 +197,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
         showAppSnack(context, 'نصب‌کننده باز نشد: ${res.error ?? ''}', isError: true);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, '$e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 

@@ -1,3 +1,4 @@
+import '../utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -85,7 +86,7 @@ class ReceiptImportBar extends StatelessWidget {
       }
       if (context.mounted) await _preview(context, rawText: text);
     } catch (e) {
-      if (context.mounted) showAppSnack(context, 'خطا در خواندن کلیپ‌بورد: $e', isError: true);
+      if (context.mounted) showAppSnack(context, friendlyError(e, action: 'خواندن کلیپ‌بورد'), isError: true);
     }
   }
 

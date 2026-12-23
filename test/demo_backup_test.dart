@@ -16,7 +16,7 @@ Uint8List _key() {
 }
 
 void main() {
-  test('فایل بکاپ نمایشی موجود، رمزگشایی‌پذیر و شامل جدول‌های نسخه ۶ است', () {
+  test('فایل بکاپ نمایشی موجود، رمزگشایی‌پذیر و سازگار با نسخه ۷ است', () {
     final file = File('demo/demo-backup.mkb');
     expect(file.existsSync(), isTrue, reason: 'demo/demo-backup.mkb باید در مخزن باشد');
 
@@ -33,13 +33,16 @@ void main() {
     expect(names, contains('data/mykar.db'));
 
     final meta = jsonDecode(utf8.decode(archive.files.firstWhere((f) => f.name == 'meta.json').content as List<int>));
-    expect(meta['dbVersion'], 6);
+    expect(meta['dbVersion'], 7);
 
     final db = archive.files.firstWhere((f) => f.name == 'data/mykar.db').content as List<int>;
     final text = latin1.decode(db, allowInvalid: true);
-    for (final table in ['project_contracts', 'activity_log', 'employees', 'attendance', 'salary_payments', 'tools']) {
+    for (final table in ['project_contracts', 'activity_log', 'payroll_snapshots', 'employees', 'attendance', 'salary_payments', 'tools']) {
       expect(text.contains(table), isTrue, reason: 'جدول $table در بکاپ دمو نباشد');
     }
+    // ستون‌های افزودهٔ نسخهٔ ۷ باید در فایل دمو وجود داشته باشند
+    expect(text.contains('from_date'), isTrue, reason: 'ستون‌های payroll_snapshots در بکاپ دمو نیست');
+    expect(text.contains('project_id'), isTrue);
   });
 
   test('هشت پس‌زمینهٔ اختصاصی پروژه وجود دارد و همه باندل می‌شوند', () {

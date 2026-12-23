@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -12,6 +13,7 @@ import '../../core/database/app_database.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import 'payroll_report_screen.dart';
 
 /// گزارش‌گیری با فیلتر بازه زمانی + خروجی PDF / CSV / اشتراک‌گذاری
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -68,6 +70,23 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             Expanded(child: TextField(controller: _to, decoration: const InputDecoration(labelText: 'تا تاریخ'))),
           ]),
         ])),
+        const SizedBox(height: 10),
+        GlassCard(
+          padding: const EdgeInsets.all(12),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayrollReportScreen())),
+          child: Row(children: [
+            const Icon(Icons.verified_outlined, color: AppColors.success, size: 18),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('حقوق، محاسبات قطعی و تغییر دستمزد', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Text('مبلغ قطعی‌شدهٔ هر دوره (بدون بازمحاسبه) + تاریخچهٔ تغییر نرخ هر نفر در هر پروژه',
+                    style: TextStyle(fontSize: 10)),
+              ]),
+            ),
+            const Icon(Icons.chevron_left, size: 18),
+          ]),
+        ),
         const SizedBox(height: 16),
         SizedBox(height: 50, child: ElevatedButton.icon(onPressed: _run, icon: const Icon(Icons.search), label: const Text('مشاهده گزارش'))),
         const SizedBox(height: 16),
@@ -239,7 +258,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         showAppSnack(context, 'فایل CSV در ${file.path} ذخیره شد');
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در خروجی: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'خروجی'), isError: true);
     }
   }
 
@@ -269,7 +288,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ));
       await Printing.layoutPdf(onLayout: (format) async => doc.save(), name: title);
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در PDF: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'PDF'), isError: true);
     }
   }
 }

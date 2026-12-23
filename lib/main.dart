@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/app_database.dart';
 import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
+import 'core/settings/app_sounds.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/clock_service.dart';
@@ -85,6 +86,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
       // تنظیمات برنامه (نام مدیر/شرکت، واحد پول، ساعت کاری) برای داشبورد و سلام
       try {
         await AppSettings.load(force: true).timeout(const Duration(seconds: 6));
+        await AppSounds.load().timeout(const Duration(seconds: 3));
       } catch (_) {}
       if (!mounted) return;
       setState(() => _phase = 'بارگذاری تنظیمات…');

@@ -1,9 +1,11 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
@@ -58,7 +60,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                           StatusBadge(status: e['status'] as String, color: e['status'] == 'فعال' ? AppColors.success : Colors.grey),
                         ]),
                         const SizedBox(height: 2),
-                        Text('${e['specialty'] ?? 'بدون تخصص'} • ${e['wage_type']} • ${PersianUtils.formatMoneyToman(e['wage_rate'] as int? ?? 0)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                        MoneyValue(e['wage_rate'] as int? ?? 0, withToman: true, prefix: '${e['specialty'] ?? 'بدون تخصص'} • ${e['wage_type']} • ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                         if ((e['mobile'] as String?)?.isNotEmpty == true) Text(PersianUtils.toFa(e['mobile'] as String), style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
                       ])),
                     ]),
@@ -68,7 +70,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('خطا: $e')),
+          error: (e, _) => Center(child: Text(friendlyError(e))),
         )),
       ]),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _openForm(context), icon: const Icon(Icons.person_add), label: const Text('کارمند جدید')),
@@ -313,7 +315,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       }
       if (mounted) { showAppSnack(context, 'کارمند ذخیره شد'); Navigator.pop(context); }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 }
@@ -365,7 +367,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                         child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
                           Text('${e['specialty'] ?? 'بدون تخصص'} • ${e['position'] ?? 'بدون سمت'}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                          Text('${e['wage_type']} — ${PersianUtils.formatMoneyToman(e['wage_rate'] as int? ?? 0)}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+                          MoneyValue(e['wage_rate'] as int? ?? 0, withToman: true, prefix: '${e['wage_type']} — ', style: const TextStyle(color: Colors.white, fontSize: 12)),
                           Text('موبایل: ${PersianUtils.toFa((e['mobile'] as String?) ?? '-')}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
                         ]),
                       ),
@@ -456,7 +458,7 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                 return Column(children: s2.data!.map((r) => ListTile(
                   dense: true,
                   leading: const Icon(Icons.trending_up, size: 18, color: AppColors.secondary),
-                  title: Text(PersianUtils.formatMoneyToman(r['amount'] as int? ?? 0), style: const TextStyle(fontSize: 13)),
+                  title: MoneyText(r['amount'] as int? ?? 0, withToman: true, style: const TextStyle(fontSize: 13)),
                   subtitle: Text('${(r['wage_type'])} • از ${PersianUtils.formatDate(DateTime.tryParse(r['valid_from'] as String) ?? DateTime.now())}${r['valid_to'] != null ? " تا ${PersianUtils.formatDate(DateTime.tryParse(r['valid_to'] as String) ?? DateTime.now())}" : " (جاری)"}', style: const TextStyle(fontSize: 11)),
                 )).toList());
               },
@@ -500,9 +502,9 @@ class _BalanceCard extends StatelessWidget {
             const Text('مانده حساب کارمند (بر پایه کارکرد × نرخ معتبر)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             const SizedBox(height: 8),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              _cell('دستمزد تحقق‌یافته', PersianUtils.formatMoney(account.accrued)),
-              _cell('پرداختی', PersianUtils.formatMoney(account.paid)),
-              _cell('مانده', PersianUtils.formatMoney(balance.abs()),
+              _cell('دستمزد تحقق‌یافته', null, amount: account.accrued),
+              _cell('پرداختی', null, amount: account.paid),
+              _cell('مانده', null, amount: balance.abs(),
                   color: balance > 0 ? AppColors.success : (balance < 0 ? AppColors.danger : Colors.grey)),
             ]),
             const SizedBox(height: 8),
@@ -520,8 +522,11 @@ class _BalanceCard extends StatelessWidget {
     );
   }
 
-  Widget _cell(String t, String v, {Color? color}) => Column(children: [
+  Widget _cell(String t, String? v, {Color? color, int? amount}) => Column(children: [
         Text(t, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
-        Text(v, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color)),
+        if (amount != null)
+          MoneyText(amount, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color))
+        else
+          Text(v ?? '', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color)),
       ]);
 }

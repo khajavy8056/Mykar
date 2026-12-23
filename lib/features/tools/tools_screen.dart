@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -139,7 +140,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _newMenu(context),
@@ -621,7 +622,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     }
   }
 }
@@ -1073,7 +1074,7 @@ class _ToolTransferScreenState extends State<ToolTransferScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1211,7 +1212,7 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

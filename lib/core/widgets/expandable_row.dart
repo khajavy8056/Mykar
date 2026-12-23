@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../settings/money_visibility.dart';
 import '../theme/app_colors.dart';
 import 'common_widgets.dart';
 
@@ -71,10 +72,13 @@ class _ExpandableRowState extends State<ExpandableRow> {
 /// یک ردیف «عنوان — مقدار» برای استفاده داخل جزئیات
 class DetailLine extends StatelessWidget {
   final String label;
-  final String value;
+  final String? value;
+  /// مقدار مالی (در صورت مقدار داشتن، با دکمهٔ چشم مخفی/نمایان می‌شود)
+  final int? amount;
+  final bool withToman;
   final IconData? icon;
   final Color? color;
-  const DetailLine({super.key, required this.label, required this.value, this.icon, this.color});
+  const DetailLine({super.key, required this.label, this.value, this.amount, this.withToman = true, this.icon, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -91,10 +95,12 @@ class DetailLine extends StatelessWidget {
           child: Text(label, style: TextStyle(fontSize: 10.5, color: muted)),
         ),
         Expanded(
-          child: Text(
-            value,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
-          ),
+          child: amount != null
+              ? MoneyText(amount!, withToman: withToman, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color))
+              : Text(
+                  value ?? '',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+                ),
         ),
       ]),
     );

@@ -1,3 +1,4 @@
+import '../../core/utils/error_text.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -132,7 +133,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _demoBusy = false);
-      showAppSnack(context, 'خطا در ساخت داده نمایشی: $e', isError: true);
+      showAppSnack(context, friendlyError(e, action: 'ساخت داده نمایشی'), isError: true);
     }
   }
 
@@ -159,7 +160,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _demoBusy = false);
-      showAppSnack(context, 'خطا در حذف داده نمایشی: $e', isError: true);
+      showAppSnack(context, friendlyError(e, action: 'حذف داده نمایشی'), isError: true);
     }
   }
 
@@ -365,7 +366,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       if (!mounted) return;
       showAppSnack(context, check.ok ? 'فایل سالم است؛ آماده بازیابی' : 'هشدار: ${check.message}', isError: !check.ok);
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا در افزودن فایل: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'افزودن فایل'), isError: true);
     }
   }
 

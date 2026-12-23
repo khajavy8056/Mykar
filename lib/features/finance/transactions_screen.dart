@@ -1,8 +1,10 @@
+import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -65,7 +67,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           Text('${PersianUtils.formatDate(dateVal)} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 10.5)),
                         ]),
                       ),
-                      Text(PersianUtils.formatMoney(t['amount'] as int? ?? 0), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+                      MoneyText(t['amount'] as int? ?? 0, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
                     ]),
                     details: [
                       DetailLine(label: 'نوع', value: (t['type'] ?? '').toString(), icon: Icons.swap_vert),
@@ -93,7 +95,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('خطا: $e')),
+          error: (e, _) => Center(child: Text(friendlyError(e))),
         )),
       ]),
       floatingActionButton: FloatingActionButton(
@@ -207,7 +209,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
           SizedBox(height: 50, child: ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('ثبت انتقال'))),
         ]),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطا: $e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
     );
   }
@@ -232,7 +234,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
       ref.invalidate(accountingProvider);
       if (mounted) { showAppSnack(context, 'انتقال ثبت شد'); Navigator.pop(context); }
     } catch (e) {
-      if (mounted) showAppSnack(context, 'خطا: $e', isError: true);
+      if (mounted) showAppSnack(context, friendlyError(e), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

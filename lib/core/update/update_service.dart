@@ -1,3 +1,4 @@
+import '../utils/error_text.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -162,7 +163,7 @@ class UpdateService {
     } on TimeoutException {
       return const UpdateCheckResult(available: false, message: 'اتصال به سرور زمان‌بر شد؛ دوباره تلاش کنید');
     } catch (e) {
-      return UpdateCheckResult(available: false, message: 'بررسی به‌روزرسانی انجام نشد: $e');
+      return UpdateCheckResult(available: false, message: friendlyError(e, action: 'بررسی به‌روزرسانی'));
     }
   }
 

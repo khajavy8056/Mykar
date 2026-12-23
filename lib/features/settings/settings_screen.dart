@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -121,6 +122,62 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             activeColor: AppColors.secondary,
           ),
         ])),
+        const SizedBox(height: 12),
+        ValueListenableBuilder<SoundSettings>(
+          valueListenable: AppSounds.settings,
+          builder: (c, snd, _) => GlassCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [
+                Icon(Icons.volume_up, size: 18, color: AppColors.secondary),
+                SizedBox(width: 6),
+                Text('صداهای برنامه', style: TextStyle(fontWeight: FontWeight.bold)),
+              ]),
+              const SizedBox(height: 2),
+              Text('هر رویداد صدای اختصاصی خودش را دارد و فقط بعد از ثبت موفق پخش می‌شود',
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: snd.enabled,
+                activeColor: AppColors.secondary,
+                title: const Text('پخش صداهای برنامه', style: TextStyle(fontSize: 13)),
+                subtitle: const Text('در حالت بی‌صدا/لرزان گوشی، صداها به‌صورت خودکار پخش نمی‌شوند', style: TextStyle(fontSize: 10)),
+                onChanged: (v) => AppSounds.toggleEnabled(v),
+              ),
+              Row(children: [
+                const Text('بلندی صدا', style: TextStyle(fontSize: 11)),
+                Expanded(
+                  child: Slider(
+                    value: snd.volume,
+                    divisions: 10,
+                    label: '${(snd.volume * 100).round()}٪',
+                    onChanged: snd.enabled ? (v) => AppSounds.setVolume(v) : null,
+                    onChangeEnd: (v) {
+                      if (snd.enabled) AppSounds.play(AppSound.success);
+                    },
+                  ),
+                ),
+                Text('${(snd.volume * 100).round()}٪', style: const TextStyle(fontSize: 10)),
+              ]),
+              Wrap(spacing: 8, runSpacing: 6, children: AppSound.values.map((s) => FilterChip(
+                label: Text(s.label, style: const TextStyle(fontSize: 10.5)),
+                selected: !snd.mutedNames.contains(s.channelName),
+                onSelected: (v) {
+                  AppSounds.toggleCategory(s, v);
+                  if (v && snd.enabled) AppSounds.play(s);
+                },
+              )).toList()),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: snd.enabled ? () => AppSounds.play(AppSound.success, force: true) : null,
+                  icon: const Icon(Icons.play_circle_outline, size: 16),
+                  label: const Text('شنیدن نمونهٔ صدا', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ]),
+          ),
+        ),
         const SizedBox(height: 12),
         _tile(Icons.backup, 'پشتیبان‌گیری و بازیابی', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen()))),
         _tile(Icons.menu_book, 'راهنمای برنامه', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen()))),

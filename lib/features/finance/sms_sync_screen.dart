@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/database/app_database.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/sms/bank_sms_service.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -294,8 +295,10 @@ class _SmsSyncScreenState extends State<SmsSyncScreen> {
             Icon(direction == 'دریافت' ? Icons.south_west : Icons.north_east, color: color, size: 16),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                '${PersianUtils.formatMoneyToman(amount)} • ${sms['category'] ?? ''}',
+              child: MoneyValue(
+                amount,
+                withToman: true,
+                suffix: ' • ${sms['category'] ?? ''}',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
               ),
             ),

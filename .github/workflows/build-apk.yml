@@ -83,6 +83,9 @@ jobs:
           set +e
           echo "## تحلیل و تست" >> $GITHUB_STEP_SUMMARY
           if [ -f analyze.log ]; then
+            ERRORS=$(grep -cE "error •" analyze.log 2>/dev/null || echo 0)
+            WARNINGS=$(grep -cE "warning •" analyze.log 2>/dev/null || echo 0)
+            echo "::notice title=ANALYZE::errors=$ERRORS warnings=$WARNINGS"
             echo "### flutter analyze (خطاها و هشدارها)" >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
             grep -E "error •|warning •|info •" analyze.log | head -120 >> $GITHUB_STEP_SUMMARY
@@ -90,6 +93,13 @@ jobs:
             grep -E "error •" analyze.log | head -10 | while IFS= read -r line; do echo "::error::ANALYZE $line"; done
           fi
           if [ -f test.log ]; then
+            # خلاصهٔ ماشین‌خوان نتیجهٔ تست‌ها (قابل خواندن از API آنوتیشن‌ها)
+            FILES=$(ls test/*.dart 2>/dev/null | wc -l | tr -d ' ')
+            PASSED=$(grep -oE '\+[0-9]+' test.log | tail -1 | tr -d '+')
+            FAILED=$(grep -oE '\-[0-9]+' test.log | tail -1 | tr -d '-')
+            [ -z "$FAILED" ] && FAILED=0
+            if grep -q "All tests passed" test.log; then RESULT="PASS"; else RESULT="FAIL"; fi
+            echo "::notice title=TEST-RESULT::$RESULT files=$FILES passed=${PASSED:-0} failed=$FAILED"
             echo "### flutter test" >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
             tail -80 test.log >> $GITHUB_STEP_SUMMARY
