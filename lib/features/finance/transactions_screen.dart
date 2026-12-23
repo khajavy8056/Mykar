@@ -25,8 +25,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final txs = ref.watch(transactionsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('تراکنش‌ها')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('تراکنش‌ها'), actions: const [MoneyVisibilityButton()]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -106,7 +106,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ]))),
         child: const Icon(Icons.add),
       ),
-    );
+    ));
   }
 
   Widget _chip(String label, bool sel, VoidCallback onTap) => Padding(padding: const EdgeInsets.only(left: 8), child: ChoiceChip(label: Text(label), selected: sel, onSelected: (_) => onTap()));
@@ -172,8 +172,8 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountsProvider);
-    return Scaffold(
-      appBar: AppBar(title: const Text('انتقال بین حساب‌ها')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('انتقال بین حساب‌ها'), actions: const [MoneyVisibilityButton()]),
       body: accounts.when(
         data: (list) => ListView(padding: const EdgeInsets.all(16), children: [
           GlassCard(
@@ -212,7 +212,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),
       ),
-    );
+    ));
   }
 
   Future<void> _save() async {

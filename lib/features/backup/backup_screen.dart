@@ -294,6 +294,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           // ---------- راهنمای گام‌به‌گام ----------
           const GuideCard(guide: driveGuide),
           const GuideCard(guide: hostGuide),
+          const GuideCard(guide: autoGuide),
           const SizedBox(height: 4),
           GlassCard(gradient: AppColors.primaryGradient, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [Icon(Icons.cloud_upload, color: Colors.white), SizedBox(width: 8), Text('وضعیت پشتیبان‌گیری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))]),

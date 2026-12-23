@@ -15,6 +15,7 @@ import '../../core/utils/clock_service.dart';
 import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/settings/money_visibility.dart';
 
 /// حضور و غیاب دو مرحله‌ای
 /// ۱) ثبت ورود (رکورد باز می‌ماند) ۲) ثبت خروج در زمان دیگر
@@ -37,10 +38,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final today = ClockService.todayIso();
     final openCount = (atts.valueOrNull ?? []).where(_isOpen).length;
 
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       appBar: AppBar(
         title: const Text('حضور و غیاب'),
         actions: [
+          const MoneyVisibilityButton(),
           IconButton(tooltip: 'بررسی یادآوری‌ها', icon: const Icon(Icons.notifications_active_outlined), onPressed: () async {
             await NotificationEngine.sync();
             if (context.mounted) {
@@ -138,7 +140,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               icon: const Icon(Icons.logout),
               label: Text('ثبت خروج (${PersianUtils.toFaNum(openCount)})'),
             ),
-    );
+    ));
   }
 }
 

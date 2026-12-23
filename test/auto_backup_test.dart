@@ -108,6 +108,7 @@ void main() {
       // راهنماها باید داخل همین صفحه بیایند
       expect(src, contains('driveGuide'));
       expect(src, contains('hostGuide'));
+      expect(src, contains('autoGuide'));
     });
 
     test('راهنمای گام‌به‌گام برای هر دو مقصد وجود دارد', () {
@@ -117,7 +118,19 @@ void main() {
       expect(src, contains('Google Drive'));
       expect(src, contains('WebDAV'));
       // زبان ساده: شمارهٔ گام‌ها حداقل ۵ مورد برای هر راهنما
-      expect(RegExp('GuideStep\\(').allMatches(src).length, greaterThanOrEqualTo(10));
+      expect(RegExp('GuideStep\\(').allMatches(src).length, greaterThanOrEqualTo(18));
+    });
+
+    test('راهنمای خودکارسازی، گرفتن آدرس/رمز و API را بدون اصطلاح پیچیده توضیح می‌دهد', () {
+      final src = File('lib/features/backup/backup_guides.dart').readAsStringSync();
+      expect(src, contains('autoGuide'));
+      // مفاهیم کلیدی که کاربر خواسته
+      for (final k in const ['API', 'WebDAV', 'OAuth', 'cPanel', 'Nextcloud', 'آپلود خودکار', 'معافیت از بهینه‌سازی باتری']) {
+        expect(src.contains(k), isTrue, reason: 'راهنمای API باید «$k» را توضیح دهد');
+      }
+      // مرحله‌به‌مرحله بودن راهنمای API
+      final auto = src.substring(src.indexOf('const BackupGuide autoGuide'));
+      expect(RegExp('GuideStep\\(').allMatches(auto).length, greaterThanOrEqualTo(6));
     });
   });
 }

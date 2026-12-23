@@ -17,7 +17,6 @@ import '../finance/transaction_form_screen.dart';
 import '../attendance/attendance_screen.dart';
 import '../../core/database/app_database.dart';
 import '../../core/utils/attendance_time.dart';
-import '../attendance/salary_screen.dart';
 import '../employees/employees_screen.dart';
 import '../notifications/notification_center_screen.dart';
 import '../tools/tools_screen.dart';
@@ -31,7 +30,7 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(dashboardStatsProvider);
 
-    return Scaffold(
+    return MoneyScope(child: Scaffold(
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(dashboardStatsProvider);
@@ -139,7 +138,7 @@ class DashboardScreen extends ConsumerWidget {
                 children: [
                   QuickAction(label: 'ثبت ورود', icon: Icons.login, color: AppColors.secondary, onTap: () => _push(context, const CheckInScreen())),
                   QuickAction(label: 'کارکنان', icon: Icons.groups, color: AppColors.moduleEmployees, onTap: () => _push(context, const EmployeesScreen())),
-                  QuickAction(label: 'حقوق', icon: Icons.payments, color: AppColors.success, onTap: () => _push(context, const SalaryScreen())),
+                  QuickAction(label: 'ثبت حضور', icon: Icons.fact_check_outlined, color: AppColors.success, onTap: () => _push(context, const AttendanceScreen())),
                   QuickAction(label: 'پروژه‌ها', icon: Icons.apartment, color: AppColors.moduleProjects, onTap: () => onNavigate(1)),
                   QuickAction(label: 'ابزار', icon: Icons.handyman, color: AppColors.moduleTools, onTap: () => _push(context, const ToolsScreen())),
                   QuickAction(label: 'انبار', icon: Icons.inventory_2, color: AppColors.moduleWarehouse, onTap: () => _push(context, const WarehouseScreen())),
@@ -203,7 +202,7 @@ class DashboardScreen extends ConsumerWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

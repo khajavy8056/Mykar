@@ -44,15 +44,28 @@ class AppSounds {
   /// خروجی: آیا پخش (یا ویبره در حالت بی‌صدا) انجام شد.
   static Future<bool> play(AppSound sound) async {
     if (!shouldPlaySound(sound: sound)) return false;
-    try {
-      final played = await channel.invokeMethod<bool>('playSound', {
-        'name': sound.channelName,
-        'volume': volume,
-      });
-      return played ?? false;
-    } catch (_) {
-      return false;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final played = await channel.invokeMethod<bool>('playSound', {
+          'name': sound.channelName,
+          'volume': volume,
+        });
+        if (played == true) return true;
+        // احتمال آماده‌نبودن نمونه در اجرای سرد: یک‌بار دیگر پیش‌گرم و تلاش
+        await warmUp();
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+      } catch (_) {
+        return false;
+      }
     }
+    return false;
+  }
+
+  /// آماده‌سازی زودهنگام موتور صدا در لایهٔ بومی (تا اولین پخش از دست نرود)
+  static Future<void> warmUp() async {
+    try {
+      await channel.invokeMethod('warmUpSounds');
+    } catch (_) {}
   }
 
   static Future<void> stop() async {
@@ -61,6 +74,6 @@ class AppSounds {
     } catch (_) {}
   }
 
-  /// سازگاری با نسخه‌های قبل: بارگذاری تنظیمات لازم نیست (صداها همیشه فعال‌اند)
-  static Future<void> load() async {}
+  /// بارگذاری/گرم‌کردن صداها در شروع برنامه (صداها همیشه فعال‌اند؛ تنظیماتی نیست)
+  static Future<void> load() => warmUp();
 }

@@ -80,10 +80,10 @@ void main() {
     expect(src, contains('برنامه کد نویسی — Mohammad Sedigh Khajavi'));
   });
 
-  test('نسخهٔ برنامه ۱.۷.۰ در کد و pubspec هم‌خوان است', () {
+  test('نسخهٔ برنامه ۱.۸.۰ در کد و pubspec هم‌خوان است', () {
     final info = File('lib/core/app_info.dart').readAsStringSync();
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(info, contains("version = '1.7.0'"));
-    expect(pubspec, contains('version: 1.7.0+1'));
+    expect(info, contains("version = '1.8.0'"));
+    expect(pubspec, contains('version: 1.8.0+1'));
   });
 }

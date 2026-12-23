@@ -115,8 +115,8 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
                 context,
                 MaterialPageRoute(builder: (_) => PayrollReportScreen(employeeId: widget.employeeId)),
               ),
-              icon: const Icon(Icons.receipt_long, size: 16),
-              label: const Text('محاسبات قطعی و تاریخچهٔ دستمزد این کارمند', style: TextStyle(fontSize: 11)),
+              icon: const Icon(Icons.history, size: 16),
+              label: const Text('تاریخچهٔ دستمزد و تغییر نرخ این کارمند', style: TextStyle(fontSize: 11)),
             ),
           ),
           const SizedBox(height: 8),
@@ -527,6 +527,22 @@ class _WorkRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // حقوق و پرداخت‌ها
 // ---------------------------------------------------------------------------
+/// «• ثبت ۱۴:۳۲» از created_at
+String _registeredAtText(Map<String, dynamic> p) {
+  final raw = (p['created_at'] as String?) ?? '';
+  final dt = DateTime.tryParse(raw);
+  if (dt == null) return '';
+  return ' • ثبت ${PersianUtils.timeText(raw)}';
+}
+
+/// تاریخ و ساعت کامل ثبت رکورد
+String _registeredFullText(Map<String, dynamic> p) {
+  final raw = (p['created_at'] as String?) ?? '';
+  final dt = DateTime.tryParse(raw);
+  if (dt == null) return '-';
+  return '${PersianUtils.formatDate(dt)} — ${PersianUtils.timeText(raw)}';
+}
+
 class _PaymentsSection extends StatelessWidget {
   final _ProfileData data;
   final EmployeeAccountView account;
@@ -539,7 +555,7 @@ class _PaymentsSection extends StatelessWidget {
       Row(children: [
         const Icon(Icons.payments, size: 18, color: AppColors.secondary),
         const SizedBox(width: 6),
-        const Expanded(child: Text('حقوق و پرداخت‌ها', style: TextStyle(fontWeight: FontWeight.bold))),
+        const Expanded(child: Text('واریزها و پرداخت‌ها', style: TextStyle(fontWeight: FontWeight.bold))),
         MoneyValue(data.paidTotal, withToman: true, prefix: 'جمع: ', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.success)),
       ]),
       const SizedBox(height: 8),
@@ -553,7 +569,7 @@ class _PaymentsSection extends StatelessWidget {
           ]),
           if (data.payments.isEmpty) ...[
             const SizedBox(height: 10),
-            Text('پرداخت حقوقی برای این کارمند ثبت نشده است', style: TextStyle(fontSize: 11, color: muted)),
+            Text('هنوز واریزی برای این کارمند ثبت نشده است', style: TextStyle(fontSize: 11, color: muted)),
           ] else ...[
             const Divider(height: 18),
             ...data.payments.take(12).map((p) {
@@ -573,17 +589,18 @@ class _PaymentsSection extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('واریز حقوق${period.isEmpty ? '' : ' — $period'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        Text('${date == null ? '' : PersianUtils.formatDate(date)} • ${(p['method'] as String?) ?? 'واریز'}', style: TextStyle(fontSize: 10, color: muted)),
+                        Text('واریز دستمزد${period.isEmpty ? '' : ' — $period'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text('${date == null ? '' : PersianUtils.formatDate(date)} • ساعت واریز ${PersianUtils.timeText((p['time'] as String?) ?? '')}'
+                            '${_registeredAtText(p)}', style: TextStyle(fontSize: 10, color: muted)),
                       ]),
                     ),
                     MoneyText(p['amount'] as int? ?? 0, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
                   ]),
                   details: [
                     DetailLine(label: 'مبلغ', amount: p['amount'] as int? ?? 0, withToman: true, icon: Icons.payments_outlined, color: AppColors.success),
-                    DetailLine(label: 'تاریخ', value: date == null ? '-' : PersianUtils.formatDate(date), icon: Icons.calendar_month),
-                    DetailLine(label: 'ساعت', value: (p['time'] ?? '-').toString(), icon: Icons.schedule),
-                    DetailLine(label: 'دوره', value: period.isEmpty ? 'نامشخص' : period, icon: Icons.event_repeat),
+                    DetailLine(label: 'تاریخ واریز', value: date == null ? '-' : PersianUtils.formatDate(date), icon: Icons.calendar_month),
+                    DetailLine(label: 'ساعت واریز', value: PersianUtils.timeText((p['time'] as String?) ?? ''), icon: Icons.schedule),
+                    DetailLine(label: 'ثبت رکورد', value: _registeredFullText(p), icon: Icons.fact_check_outlined),
                     DetailLine(label: 'روش پرداخت', value: (p['method'] ?? 'واریز').toString(), icon: Icons.credit_card),
                     DetailLine(label: 'توضیح', value: ((p['description'] ?? p['note'] ?? '') as String).isEmpty ? '—' : (p['description'] ?? p['note']).toString(), icon: Icons.notes),
                   ],
@@ -591,7 +608,7 @@ class _PaymentsSection extends StatelessWidget {
               );
             }),
             if (data.payments.length > 12)
-              Text('و ${PersianUtils.toFaNum(data.payments.length - 12)} پرداخت قدیمی‌تر در صفحه حقوق', style: TextStyle(fontSize: 10, color: muted)),
+              Text('و ${PersianUtils.toFaNum(data.payments.length - 12)} واریز قدیمی‌تر', style: TextStyle(fontSize: 10, color: muted)),
           ],
         ]),
       ),

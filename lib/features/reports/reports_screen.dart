@@ -14,6 +14,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'payroll_report_screen.dart';
+import '../../core/settings/money_visibility.dart';
 
 /// گزارش‌گیری با فیلتر بازه زمانی + خروجی PDF / CSV / اشتراک‌گذاری
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -50,8 +51,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('گزارش‌ها')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('گزارش‌ها'), actions: const [MoneyVisibilityButton()]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('فیلتر گزارش', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -79,8 +80,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             const SizedBox(width: 8),
             const Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('حقوق، محاسبات قطعی و تغییر دستمزد', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                Text('مبلغ قطعی‌شدهٔ هر دوره (بدون بازمحاسبه) + تاریخچهٔ تغییر نرخ هر نفر در هر پروژه',
+                Text('تاریخچهٔ دستمزد و تغییر نرخ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Text('نرخ هر نفر در هر پروژه با تاریخ اعتبار — تغییر نرخ فقط از همان تاریخ به بعد اثر دارد',
                     style: TextStyle(fontSize: 10)),
               ]),
             ),
@@ -113,7 +114,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           )).toList(),
         ),
       ]),
-    );
+    ));
   }
 
   Future<void> _run() async {
