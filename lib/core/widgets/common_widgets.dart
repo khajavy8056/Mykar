@@ -1,3 +1,4 @@
+import '../utils/money_input.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../settings/money_visibility.dart';
@@ -283,6 +284,7 @@ class MoneyField extends StatelessWidget {
     return TextField(
       controller: controller,
       keyboardType: TextInputType.number,
+      inputFormatters: const [MoneyInputFormatter()],
       decoration: InputDecoration(labelText: label, hintText: hint, prefixIcon: const Icon(Icons.payments_outlined)),
       onChanged: (_) {},
     );

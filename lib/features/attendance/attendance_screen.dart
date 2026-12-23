@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -629,7 +630,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     );
     if (ok != true || !mounted) return;
     var type = 'روزمزد';
-    final rate = TextEditingController(text: '1500000');
+    final rate = TextEditingController(text: moneyFieldText(1500000));
     final saved = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
@@ -645,7 +646,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             onChanged: (v) => setD(() => type = v ?? 'روزمزد'),
           ),
           const SizedBox(height: 8),
-          TextField(controller: rate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)', isDense: true)),
+          TextField(controller: rate, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)', isDense: true)),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف', style: TextStyle(fontSize: 12))),

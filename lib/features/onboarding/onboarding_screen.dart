@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'dart:async';
 
@@ -298,7 +299,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ]),
           const SizedBox(height: 12),
-          TextField(controller: _overtime, keyboardType: TextInputType.number,
+          TextField(controller: _overtime, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()],
               decoration: const InputDecoration(labelText: 'نرخ پیش‌فرض هر ساعت اضافه‌کاری (اختیاری)')),
         ]);
       default:
@@ -400,7 +401,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان حساب (مثلاً جاری شرکت)')),
             TextField(controller: card, keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'شماره کارت / حساب')),
-            TextField(controller: balance, keyboardType: TextInputType.number,
+            TextField(controller: balance, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()],
                 decoration: const InputDecoration(labelText: 'موجودی فعلی (اختیاری)')),
           ]),
         ),

@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -425,7 +426,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
         Row(children: [
           Expanded(child: TextField(controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد'))),
           const SizedBox(width: 12),
-          Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)'))),
+          Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)'))),
         ]),
         const SizedBox(height: 12),
         Row(children: [
@@ -1125,7 +1126,7 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _cost,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
           decoration: InputDecoration(
               labelText: widget.eventType == 'خرید جایگزین' ? 'مبلغ خرید (تومان)' : 'هزینه تعمیر/خسارت (تومان)'),
         ),

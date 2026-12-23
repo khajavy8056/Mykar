@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -151,7 +152,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         const SizedBox(height: 12),
         TextField(controller: _owner, decoration: const InputDecoration(labelText: 'نام صاحب حساب')),
         const SizedBox(height: 12),
-        TextField(controller: _initial, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'موجودی اولیه (تومان)')),
+        TextField(controller: _initial, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'موجودی اولیه (تومان)')),
         const SizedBox(height: 8),
         SwitchListTile(
           value: _smsEnabled,

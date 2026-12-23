@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -204,7 +205,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _rate,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()],
           decoration: InputDecoration(
             labelText: _wageType == 'ساعتی' ? 'نرخ هر ساعت (تومان) *' : 'دستمزد روزانه (تومان) *',
             helperText: 'تغییر نرخ، سوابق گذشته را تغییر نمی‌دهد',
@@ -224,7 +225,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
             Expanded(
               child: TextField(
                 controller: _overtimeRate,
-                keyboardType: TextInputType.number,
+                keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()],
                 decoration: const InputDecoration(
                   labelText: 'نرخ اضافه‌کاری (ساعتی)',
                   helperText: 'خالی = ۱.۴ برابر نرخ عادی',

@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -200,7 +201,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
             onChanged: (v) => setState(() => _to = v),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _amount, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ (تومان) *', helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)), onChanged: (_) => setState(() {})),
+          TextField(controller: _amount, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ (تومان) *', helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)), onChanged: (_) => setState(() {})),
           const SizedBox(height: 12),
           TextField(controller: _tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
           const SizedBox(height: 12),

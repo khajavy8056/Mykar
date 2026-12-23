@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
@@ -135,7 +136,7 @@ Future<void> showAdjustmentSheet(
               const SizedBox(height: 14),
               TextField(
                 controller: amount,
-                keyboardType: TextInputType.number,
+                keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
                 decoration: InputDecoration(
                   labelText: 'مبلغ (تومان) *',
                   prefixIcon: const Icon(Icons.payments_outlined),

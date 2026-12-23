@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -113,7 +114,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
             TextField(controller: qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد *')),
             const SizedBox(height: 12),
             if (type == 'خرید')
-              TextField(controller: cost, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)')),
+              TextField(controller: cost, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)')),
             if (type != 'خرید' && type != 'برگشت از پروژه')
               DropdownButtonFormField<String>(
                 value: projectId,

@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -136,7 +137,7 @@ class SalaryScreen extends ConsumerWidget {
 
 /// شیت پرداخت حقوق/دستمزد — از پروفایل کارمند و صفحهٔ حقوق قابل استفاده است
 Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<String, dynamic> e, int balance) async {
-    final amount = TextEditingController(text: balance > 0 ? '$balance' : '');
+    final amount = TextEditingController(text: balance > 0 ? moneyFieldText(balance) : '');
     final tracking = TextEditingController();
     final desc = TextEditingController();
     final outsideName = TextEditingController();
@@ -182,7 +183,7 @@ Future<void> showSalaryPaymentSheet(BuildContext context, WidgetRef? ref, Map<St
                 TextField(controller: outsideName, decoration: const InputDecoration(labelText: 'نام دریافت‌کننده *', prefixIcon: Icon(Icons.person_outline))),
               ],
               const SizedBox(height: 14),
-              TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ پرداختی (تومان) *')),
+              TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ پرداختی (تومان) *')),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: accountId,

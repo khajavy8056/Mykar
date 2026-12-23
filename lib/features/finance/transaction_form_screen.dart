@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,7 +104,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: _amount,
-                keyboardType: TextInputType.number,
+                keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
                 decoration: InputDecoration(labelText: 'مبلغ (تومان) *', prefixIcon: const Icon(Icons.payments_outlined), helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)),
                 onChanged: (_) => setState(() {}),
               ),

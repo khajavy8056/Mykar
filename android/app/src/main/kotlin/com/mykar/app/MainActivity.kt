@@ -4,9 +4,11 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.ActivityNotFoundException
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
@@ -23,6 +25,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Activity اصلی اپ Mykar.
@@ -139,27 +142,18 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "installApk" -> {
                     val path = call.argument<String>("path")
-                    if (path.isNullOrEmpty()) {
-                        result.success(false)
+                    val file = if (path.isNullOrEmpty()) null else File(path)
+                    if (file == null || !file.exists() || file.length() == 0L) {
+                        result.success(mapOf("ok" to false, "code" to "file_missing", "detail" to "فایل APK پیدا نشد"))
                         return@setMethodCallHandler
                     }
-                    val file = File(path)
-                    if (!file.exists() || file.length() == 0L) {
-                        result.success(false)
+                    // اجازه «نصب از منابع ناشناس» باید پیش از باز کردن نصب‌کننده داده شده باشد
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        openInstallSettingsSafely()
+                        result.success(mapOf("ok" to false, "code" to "permission_required", "detail" to "اجازهٔ نصب برنامه‌های ناشناس داده نشده است"))
                         return@setMethodCallHandler
                     }
-                    try {
-                        val uri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.success(false)
-                    }
+                    result.success(openInstaller(file, packageName))
                 }
 
                 "hasSmsPermission" -> result.success(hasSmsPermission())
@@ -220,6 +214,82 @@ class MainActivity : FlutterFragmentActivity() {
 
                 else -> result.notImplemented()
             }
+        }
+    }
+
+
+    /** رفتن به صفحهٔ اجازهٔ نصب (با fallback به صفحهٔ جزئیات برنامه) */
+    private fun openInstallSettingsSafely() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                intent.data = Uri.parse("package:$packageName")
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                fallback.data = Uri.parse("package:$packageName")
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(fallback)
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * فایل ممکن است بیرون از مسیرهای مجاز FileProvider باشد (مثلاً دانلود در حافظهٔ خارجی)؛
+     * در این حالت یک کپی در cacheDir می‌سازیم و همان را به نصب‌کننده می‌دهیم.
+     */
+    private fun providerUriFor(file: File): Uri {
+        return try {
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        } catch (e: IllegalArgumentException) {
+            val safe = File(cacheDir, "mykar-update.apk")
+            file.inputStream().use { input ->
+                FileOutputStream(safe).use { output -> input.copyTo(output) }
+            }
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", safe)
+        }
+    }
+
+    /** باز کردن نصب‌کنندهٔ اندروید با چند مسیر و گزارش دقیق خطا */
+    private fun openInstaller(file: File, packageName: String): Map<String, Any?> {
+        val uri = try {
+            providerUriFor(file)
+        } catch (e: Exception) {
+            return mapOf("ok" to false, "code" to "uri_failed", "detail" to e.toString())
+        }
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+        // مسیر ۱: ACTION_INSTALL_PACKAGE (روی اکثر دستگاه‌ها پایدارترین)
+        try {
+            val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                data = uri
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, packageName)
+                putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                addFlags(flags)
+                clipData = ClipData.newRawUri("apk", uri)
+            }
+            startActivity(intent)
+            return mapOf("ok" to true, "code" to "started", "detail" to "install_package")
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+        // مسیر ۲: ACTION_VIEW با نوع APK
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(flags)
+                clipData = ClipData.newRawUri("apk", uri)
+            }
+            startActivity(intent)
+            return mapOf("ok" to true, "code" to "started", "detail" to "view")
+        } catch (e: ActivityNotFoundException) {
+            return mapOf("ok" to false, "code" to "no_installer", "detail" to "نصب‌کنندهٔ اندروید پیدا نشد")
+        } catch (e: Exception) {
+            return mapOf("ok" to false, "code" to "start_failed", "detail" to e.toString())
         }
     }
 

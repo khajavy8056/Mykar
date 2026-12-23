@@ -1,3 +1,4 @@
+import '../../core/utils/money_input.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/media/photo_service.dart';
@@ -123,7 +124,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
           Expanded(
             child: TextField(
               controller: _overtime,
-              keyboardType: TextInputType.number,
+              keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
               decoration: const InputDecoration(labelText: 'نرخ پیش‌فرض اضافه‌کاری'),
             ),
           ),
