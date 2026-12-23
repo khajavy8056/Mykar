@@ -38,7 +38,7 @@ void main() {
       expect(src.contains('void _toggleEmployee('), isTrue);
       expect(src.contains('for (final empId in targets)'), isTrue);
       expect(src.contains("'انتخاب همه ("), isTrue);
-      expect(src.contains('ورود ${PersianUtils.toFaNum(added.length)} نفر ثبت شد'), isTrue);
+      expect(src.contains(r'ورود ${PersianUtils.toFaNum(added.length)} نفر ثبت شد'), isTrue);
     });
 
     test('حداقل یک کارمند الزامی است و ورود گروهی صدا را یک‌بار پخش می‌کند', () {
