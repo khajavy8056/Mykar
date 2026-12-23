@@ -306,7 +306,7 @@ class ReceiptParser {
 
   static String? _extractDate(String t) {
     // 1405/10/01 یا 1405-10-01 (شمسی یا میلادی)
-    var m = RegExp(r'(1[0-9]\d{2}|20\d{2})\s*[/\-.]\s*(0?[1-9]|1[0-2])\s*[/\-.]\s*(0?[1-9]|[12]\d|3[01])').firstMatch(t);
+    var m = RegExp(r'(1[0-9]\d{2}|20\d{2})\s*[/\-.]\s*(1[0-2]|0?[1-9])(?!\d)\s*[/\-.]\s*(3[01]|[12]\d|0?[1-9])(?!\d)').firstMatch(t);
     if (m != null) {
       return '${m.group(1)}/${m.group(2)!.padLeft(2, '0')}/${m.group(3)!.padLeft(2, '0')}';
     }
@@ -339,7 +339,7 @@ class ReceiptParser {
   // ---------- ساعت ----------
   static void _parseTime(ParsedReceipt r, String text, Map<_Field, String> found) {
     final src = found[_Field.time] ?? text;
-    final m = RegExp(r'(\d{1,2}):(\d{2})(?::(\d{2}))?').firstMatch(src) ??
+    final m = RegExp(r'(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*(\d{2}))?').firstMatch(src) ??
         RegExp(r'(?:ساعت|زمان)\s*(\d{1,2}):(\d{2})').firstMatch(text);
     if (m != null) {
       final h = int.parse(m.group(1)!);
