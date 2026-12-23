@@ -133,4 +133,64 @@ void main() {
       expect(r.amount, isNull);
     });
   });
+
+  group('رسید واقعی (مطابق اسکرین‌شات‌های کاربر)', () {
+    test('شماره کارت هرگز مبلغ نمی‌شود؛ ریال به تومان تبدیل می‌شود', () {
+      const text = """
+امید کاری
+مبلغ: 100,000,000 ریال
+زمان : سه‌شنبه، 1 دی 1405 22:58
+واریز به کارت : 6219 8619 1987 6543
+شماره پیگیری : 949076
+شماره مرجع : 635622949076
+""";
+      final r = ReceiptParser.parse(text);
+      expect(r.amount, 10000000, reason: '۱۰۰ میلیون ریال = ۱۰ میلیون تومان');
+      expect(r.amountUnit, 'ریال');
+      expect(r.destCard, '6219861919876543');
+      expect(r.trackingNumber, '949076');
+      expect(r.referenceNumber, '635622949076');
+      expect(r.date, '1405/10/01');
+      expect(r.time, '22:58');
+    });
+
+    test('تاریخ با نام ماه فارسی و ارقام فارسی', () {
+      final r = ReceiptParser.parse("زمان : یکشنبه، ۱۵ آذر ۱۴۰۵ ۱۵:۲۷\nانتقال دهنده : محمدصدیق خواجوی");
+      expect(r.date, '1405/09/15');
+      expect(r.time, '15:27');
+      expect(r.sourceName, contains('محمدصدیق'));
+    });
+
+    test('مبلغ در خط «مبلغ» با دونقطه و واحد تومان', () {
+      final r = ReceiptParser.parse("مبلغ : ۴۵۰,۰۰۰ تومان\nبه کارت : 6037 9977 1234 5678");
+      expect(r.amount, 450000);
+      expect(r.destCard, '6037997712345678');
+    });
+
+    test('رسید بدون شماره کارت هم تحلیل می‌شود', () {
+      final r = ReceiptParser.parse("مبلغ: 2,500,000 تومان\nتاریخ: 1405/09/01\nشماره پیگیری: 12345678");
+      expect(r.amount, 2500000);
+      expect(r.destCard, isNull);
+      expect(r.sourceCard, isNull);
+    });
+
+    test('شماره کارت ۱۶ رقمی پیوسته در متن مبلغ نمی‌شود', () {
+      final r = ReceiptParser.parse("واریز به کارت 6219861919876543\nمبلغ 1,000,000 تومان");
+      expect(r.amount, 1000000);
+      expect(r.destCard, '6219861919876543');
+    });
+
+    test('مبلغ غیرمنطقی (شماره حساب) رد می‌شود', () {
+      final r = ReceiptParser.parse("مبلغ: 6219861919876543\nحساب: 1234567890");
+      expect(r.amount, isNull);
+      expect(r.warnings.any((w) => w.contains('غیرمنطقی')), isTrue);
+    });
+
+    test('برچسب‌های انگلیسی هم پشتیبانی می‌شوند', () {
+      final r = ReceiptParser.parse("Amount: 1,200,000\nTracking Number: 445566778\nReference: 11223344");
+      expect(r.amount, 1200000);
+      expect(r.trackingNumber, '445566778');
+      expect(r.referenceNumber, '11223344');
+    });
+  });
 }

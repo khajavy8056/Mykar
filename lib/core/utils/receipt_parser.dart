@@ -1,14 +1,21 @@
-/// تحلیل آفلاین متن رسید بانکی — استخراج مبلغ، تاریخ، پیگیری، کارت‌ها
-/// ماژولار و قابل توسعه برای هر بانک
+/// تحلیل آفلاین رسید بانکی — موتور مبتنی بر «برچسب» نه ترتیب ثابت.
+///
+/// روش کار:
+/// ۱) نرمال‌سازی اعداد فارسی/عربی و حروف
+/// ۲) خط‌به‌خط: جدا کردن «برچسب» و «مقدار» (با یا بدون دونقطه)
+/// ۳) تشخیص برچسب از فرهنگ مترادف‌ها (بانک‌های مختلف = عنوان‌های مختلف)
+/// ۴) اعتبارسنجی مقدار هر فیلد (مثلاً شماره کارت هرگز نباید مبلغ شود)
+/// ۵) محاسبه اطمینان و هشدارهای شفاف
 class ParsedReceipt {
-  int? amount;
+  int? amount; // همیشه به تومان
+  int? amountOriginal;
   String? amountUnit; // ریال یا تومان
-  String? date;
+  String? date; // 1405/10/01
   String? time;
   String? trackingNumber;
   String? referenceNumber;
   String? transactionId;
-  String? transactionType; // واریز / برداشت / انتقال
+  String? transactionType; // دریافت / پرداخت / انتقال
   String? bankName;
   String? sourceName;
   String? sourceCard;
@@ -19,7 +26,9 @@ class ParsedReceipt {
   String? description;
   String? rawText;
   double confidence = 0;
-  List<String> warnings = [];
+  final List<String> warnings = [];
+  final Map<String, String> labels = {}; // برچسب‌های شناسایی‌شده برای دیباگ/نمایش
+
   bool get isEmpty => amount == null && trackingNumber == null && date == null;
 
   /// فهرست فیلدهای شناسایی‌شده برای نمایش با علامت تأیید
@@ -39,276 +48,530 @@ class ParsedReceipt {
       };
 
   int get matchedFields => fieldStatus.values.where((v) => v).length;
+
+  String get amountText {
+    if (amount == null) return '—';
+    final s = amount!.toString();
+    final b = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+      b.write(s[i]);
+    }
+    return '$b تومان';
+  }
 }
 
+/// کلیدهای معنایی فیلدها
+enum _Field { amount, date, time, tracking, reference, txId, bankName, sourceName, destName, sourceCard, destCard, account, description, issuer, receiver }
+
 class ReceiptParser {
+  // ---------- فرهنگ مترادف‌ها (بلندترین‌ها اول) ----------
+  static const Map<_Field, List<String>> _labels = {
+    _Field.amount: [
+      'مبلغ کل', 'مبلغ تراکنش', 'مبلغ انتقال', 'مبلغ واریز', 'مبلغ برداشت', 'جمع کل', 'جمع مبلغ', 'مبلغ',
+      'total amount', 'amount', 'total', 'مقدار',
+    ],
+    _Field.date: ['تاریخ تراکنش', 'تاریخ واریز', 'تاریخ انتقال', 'تاریخ عملیات', 'تاریخ', 'date'],
+    _Field.time: ['ساعت تراکنش', 'ساعت واریز', 'ساعت', 'زمان تراکنش', 'زمان', 'time'],
+    _Field.tracking: ['شماره پیگیری', 'کد پیگیری', 'شناسه پیگیری', 'پیگیری', 'tracking number', 'tracking', 'trace no'],
+    _Field.reference: ['شماره مرجع', 'کد مرجع', 'شناسه مرجع', 'مرجع', 'شماره سند', 'کد رهگیری', 'شماره رسید', 'شماره سند حسابداری', 'reference number', 'reference', 'ref no', 'rrn'],
+    _Field.txId: ['شناسه تراکنش', 'شماره تراکنش', 'کد تراکنش', 'شناسه انتقال', 'شناسه پرداخت', 'شناسه واریز', 'شناسه عملیات', 'transaction id', 'transaction no', 'trace', 'stan'],
+    _Field.bankName: ['بانک', 'نام بانک', 'bank'],
+    _Field.sourceName: [
+      'نام واریزکننده', 'نام واریز کننده', 'واریزکننده', 'واریز کننده', 'انتقال دهنده', 'انتقال‌دهنده',
+      'پرداخت کننده', 'پرداخت‌کننده', 'فرستنده', 'نام فرستنده', 'صاحب حساب مبدأ', 'نام مبدأ', 'مبدأ',
+      'از طرف', 'از نام', 'debited from', 'sender',
+    ],
+    _Field.destName: [
+      'نام دریافت کننده', 'نام دریافت‌کننده', 'دریافت کننده', 'دریافت‌کننده', 'نام گیرنده', 'گیرنده',
+      'ذینفع', 'به نام', 'نام مقصد', 'مقصد', 'صاحب حساب مقصد', 'credited to', 'beneficiary',
+    ],
+    _Field.sourceCard: ['کارت مبدأ', 'شماره کارت مبدأ', 'از کارت', 'کارت برداشت', 'حساب مبدأ', 'شماره حساب مبدأ', 'از حساب', 'مبدأ'],
+    _Field.destCard: ['کارت مقصد', 'شماره کارت مقصد', 'به کارت', 'کارت واریز', 'حساب مقصد', 'شماره حساب مقصد', 'به حساب', 'واریز به کارت', 'واریز به حساب', 'مقصد'],
+    _Field.account: ['شماره حساب', 'حساب', 'account number', 'account'],
+    _Field.description: ['بابت', 'شرح تراکنش', 'شرح', 'توضیحات', 'دلیل', 'description'],
+    _Field.issuer: ['صادرکننده', 'نام صادرکننده', 'issuer'],
+    _Field.receiver: ['دریافت‌کننده چک', 'receiver'],
+  };
+
+  static const List<String> _monthNames = [
+    'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+    'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
+  ];
+
+  static const List<String> _banks = [
+    'ملی', 'ملت', 'صادرات', 'تجارت', 'مسکن', 'سپه', 'کشاورزی', 'پارسیان', 'پاسارگاد', 'اقتصاد نوین',
+    'سامان', 'سینا', 'شهر', 'آینده', 'دی', 'رفاه', 'کارآفرین', 'خاورمیانه', 'سرمایه', 'پست بانک',
+    'مهر ایران', 'گردشگری', 'حکمت', 'توسعه صادرات', 'صنعت و معدن', 'توسعه تعاون', 'قوامین', 'انصار',
+    'ایران زمین', 'بلو', 'رسالت', 'موسسه نور', 'شاپرک', 'آسان', 'همراه',
+  ];
+
+  // ---------- API اصلی ----------
   static ParsedReceipt parse(String raw) {
     final r = ParsedReceipt()..rawText = raw;
     if (raw.trim().isEmpty) return r;
-    final text = raw;
-    final normalized = _normalizeDigits(text);
 
-    // مبلغ — چند الگو
-    r.amount = _extractAmount(normalized);
-    if (r.amount != null) {
-      r.amountUnit = normalized.contains('تومان') ? 'تومان' : (normalized.contains('ریال') ? 'ریال' : 'تومان');
-      // اگر ریال بود، به تومان تبدیل کن برای نمایش یکپارچه
-      if (r.amountUnit == 'ریال' && r.amount! > 10000) {
-        r.amount = (r.amount! / 10).round();
+    final text = normalize(raw);
+    final lines = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+
+    // ۱) ساخت نقشه برچسب → مقدار
+    final found = <_Field, String>{};
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final match = _matchLabel(line);
+      if (match == null) continue;
+      var value = match.value.trim();
+      if (value.isEmpty && i + 1 < lines.length) {
+        final next = lines[i + 1];
+        if (_matchLabel(next) == null) value = next.trim();
       }
-      r.confidence += 0.25;
+      if (value.isEmpty) continue;
+      final prev = found[match.field];
+      // مقدار طولانی‌تر/کامل‌تر اولویت دارد مگر اینکه قبلی خالی نباشد
+      if (prev == null || value.length > prev.length) found[match.field] = value;
+      r.labels[match.field.name] = match.label;
     }
 
-    // تاریخ شمسی یا میلادی
-    r.date = _extractDate(normalized);
-    if (r.date != null) r.confidence += 0.15;
+    // ۲) فیلدها
+    _parseAmount(r, text, found);
+    _parseDate(r, text, found);
+    _parseTime(r, text, found);
+    _parseIdentifiers(r, text, found);
+    _parseCards(r, text, found);
+    _parseNames(r, text, found);
+    _parseBank(r, text, found);
+    _parseDescription(r, found);
+    _parseType(r, text);
 
-    // ساعت
-    r.time = _extractTime(normalized);
-    if (r.time != null) r.confidence += 0.05;
+    // ۳) اعتبارسنجی نهایی
+    _sanitize(r);
 
-    // شماره پیگیری / مرجع
-    r.trackingNumber = _extractTracking(normalized);
-    if (r.trackingNumber != null) r.confidence += 0.2;
-
-    // بانک‌ها عناوین متفاوتی برای همین مفاهیم استفاده می‌کنند
-    r.referenceNumber = _extractDigitsByLabels(normalized, const [
-      'شماره مرجع', 'کد مرجع', 'مرجع', 'شماره سند', 'کد رهگیری', 'شماره رسید', 'شماره سند حسابداری',
-      'reference', 'ref no', 'ref id', 'rrn',
-    ]);
-    r.transactionId = _extractDigitsByLabels(normalized, const [
-      'شناسه تراکنش', 'شناسه انتقال', 'کد تراکنش', 'شماره تراکنش', 'شناسه پرداخت', 'شناسه واریز',
-      'transaction id', 'trace', 'track id', 'stan',
-    ]);
-
-    // نوع تراکنش
-    r.transactionType = _extractType(normalized);
-    if (r.transactionType != null) r.confidence += 0.1;
-
-    // کارت‌ها (۱۶ رقمی) — تفکیک مبدأ/مقصد بر اساس برچسب یا جهت تراکنش
-    final cards = _extractCards(normalized);
-    if (cards.isNotEmpty) {
-      final labelled = _labelCards(normalized, cards);
-      r.sourceCard = labelled.source;
-      r.destCard = labelled.dest;
-      r.confidence += 0.1;
-    }
-
-    // حساب‌ها (شماره حساب)
-    final accounts = _extractAccounts(normalized);
-    if (accounts.isNotEmpty) {
-      r.sourceAccount = accounts.first;
-      if (accounts.length > 1) r.destAccount = accounts[1];
-    }
-
-    // نام بانک
-    r.bankName = _extractBank(normalized);
-
-    // نام‌ها (بعد از «به نام» / «از» / «به»)
-    r.destName = _extractName(normalized, const [
-      'به نام', 'نام گیرنده', 'دریافت‌کننده', 'دریافت کننده', 'گیرنده', 'ذینفع', 'مقصد', 'به حساب',
-      'به کارت', 'واریز به', 'credited to', 'beneficiary',
-    ]);
-    r.sourceName = _extractName(normalized, const [
-      'از طرف', 'نام واریزکننده', 'واریزکننده', 'واریز کننده', 'پرداخت کننده', 'پرداخت‌کننده', 'فرستنده',
-      'صادرکننده', 'مبدأ', 'از حساب', 'از کارت', 'debited from', 'sender',
-    ]);
-
-    // توضیحات
-    r.description = _extractByLabel(normalized, ['توضیحات', 'شرح', 'بابت', 'description']);
-
-    if (r.confidence > 0.5) r.confidence = 0.5 + (r.confidence * 0.5);
+    // ۴) اطمینان
+    final matched = r.matchedFields;
+    r.confidence = (matched / 12).clamp(0, 1).toDouble();
     if (r.amount == null) r.warnings.add('مبلغ شناسایی نشد — لطفاً دستی وارد کنید');
-    if (r.trackingNumber == null) r.warnings.add('شماره پیگیری شناسایی نشد');
-    if (cards.isEmpty) r.warnings.add('شماره کارت شناسایی نشد — حساب را دستی انتخاب کنید');
-
+    if (r.date == null) r.warnings.add('تاریخ شناسایی نشد');
+    if (r.trackingNumber == null && r.referenceNumber == null) r.warnings.add('شماره پیگیری/مرجع شناسایی نشد');
+    if (r.destCard == null && r.sourceCard == null) r.warnings.add('شماره کارت شناسایی نشد — حساب را دستی انتخاب کنید');
     return r;
   }
 
-  static String _normalizeDigits(String s) {
+  /// نرمال‌سازی: اعداد فارسی/عربی، حروف عربی، فاصله‌ها، دونقطه‌ها
+  static String normalize(String input) {
+    var s = input;
     const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-    var out = s;
-    for (var i = 0; i < 10; i++) {
-      out = out.replaceAll(fa[i], '$i');
-    }
-    // اعداد عربی شرقی
     const ar = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
     for (var i = 0; i < 10; i++) {
-      out = out.replaceAll(ar[i], '$i');
+      s = s.replaceAll(fa[i], '$i').replaceAll(ar[i], '$i');
     }
-    return out;
+    s = s
+        .replaceAll('ي', 'ی')
+        .replaceAll('ك', 'ک')
+        .replaceAll('ٔ', '')
+        .replaceAll('\u200f', ' ')
+        .replaceAll('\u200e', ' ')
+        .replaceAll('\u200c', ' ')
+        .replaceAll('：', ':')
+        .replaceAll('︰', ':')
+        .replaceAll('﷼', ' ریال ')
+        .replaceAll('٫', '.');
+    // یکسان‌سازی فاصله‌های تکراری داخل هر خط
+    return s.split('\n').map((l) => l.replaceAll(RegExp(r'[ \t]+'), ' ').trim()).join('\n');
   }
 
-  static int? _extractAmount(String t) {
-    // الگوهای مبلغ: «مبلغ: 150,000,000» / «150000000 تومان» / «150.000.000 ریال»
-    final patterns = [
-      RegExp(r'(?:مبلغ|مبلغ انتقال|مبلغ واریز|مبلغ تراکنش|جمع|Total)[^0-9]*([0-9][0-9,.\s]{3,})'),
-      RegExp(r'([0-9][0-9,.\s]{4,})\s*(تومان|ریال)'),
-      RegExp(r'واریز[^0-9]*([0-9][0-9,.\s]{4,})'),
-      RegExp(r'برداشت[^0-9]*([0-9][0-9,.\s]{4,})'),
-    ];
-    for (final p in patterns) {
-      final m = p.firstMatch(t);
-      if (m != null) {
-        final numStr = m.group(1)!.replaceAll(RegExp(r'[^0-9]'), '');
-        if (numStr.length >= 4) {
-          final v = int.tryParse(numStr);
-          if (v != null && v > 0) return v;
-        }
+  // ---------- تشخیص برچسب ----------
+  static ({_Field field, String label, String value})? _matchLabel(String line) {
+    final normalized = line.replaceAll(':', ' : ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    // ترتیب بررسی: بلندترین کلیدها اول (برای اینکه «شماره پیگیری» بر «پیگیری» مقدم باشد)
+    final all = <({_Field field, String label})>[];
+    _labels.forEach((field, list) {
+      for (final l in list) {
+        all.add((field: field, label: l));
       }
+    });
+    all.sort((a, b) => b.label.length.compareTo(a.label.length));
+
+    for (final item in all) {
+      final key = item.label.toLowerCase();
+      final idx = normalized.toLowerCase().indexOf(key);
+      if (idx < 0) continue;
+      // برچسب باید در ابتدای خط یا بعد از جداکننده باشد (نه وسط یک کلمه)
+      final before = idx == 0 ? '' : normalized.substring(0, idx).trim();
+      if (before.isNotEmpty && !RegExp(r'[|،,/•\-–—(\[]$').hasMatch(before)) {
+        // اگر قبل از برچسب چیز دیگری هست، فقط وقتی می‌پذیریم که برچسب بعد از «:» یا ابتدای خط باشد
+        if (!before.trim().endsWith(':')) continue;
+      }
+      var rest = normalized.substring(idx + item.label.length);
+      // حذف دونقطه و فاصله‌های ابتدای مقدار
+      rest = rest.replaceFirst(RegExp(r'^\s*[:،,\-–—=]+\s*'), '');
+      final value = rest.trim();
+      return (field: item.field, label: item.label, value: value);
     }
     return null;
+  }
+
+  // ---------- مبلغ ----------
+  static void _parseAmount(ParsedReceipt r, String text, Map<_Field, String> found) {
+    final labelValue = found[_Field.amount];
+    final unitInText = _unitOf(text);
+
+    int? candidate;
+    String? unit = unitInText;
+    if (labelValue != null) {
+      final m = _moneyCandidate(labelValue, unitInText);
+      if (m != null) {
+        candidate = m.$1;
+        unit = m.$2 ?? unit;
+      }
+    }
+    // اگر برچسب مبلغ نبود یا مقدارش معتبر نبود: جست‌وجوی «عدد + واحد پول»
+    if (candidate == null) {
+      final m = _moneyWithUnit(text);
+      if (m != null) {
+        candidate = m.$1;
+        unit = m.$2;
+      }
+    }
+
+    if (candidate == null) return;
+    r.amountOriginal = candidate;
+    r.amountUnit = unit ?? 'تومان';
+    // ریال → تومان
+    r.amount = (unit == 'ریال') ? (candidate / 10).round() : candidate;
+  }
+
+  static String? _unitOf(String t) {
+    if (RegExp(r'ریال').hasMatch(t)) return 'ریال';
+    if (RegExp(r'تومان').hasMatch(t)) return 'تومان';
+    return null;
+  }
+
+  /// استخراج اولین عدد قابل‌قبول پولی از یک مقدار
+  static (int, String?)? _moneyCandidate(String value, String? defaultUnit) {
+    final unit = _unitOf(value) ?? defaultUnit;
+    final matches = RegExp(r'\d[\d,.\s]*\d|\d').allMatches(value);
+    for (final m in matches) {
+      final raw = m.group(0)!;
+      if (_looksLikeCard(raw) || _looksLikeShaba(raw)) continue;
+      final digits = raw.replaceAll(RegExp(r'\D'), '');
+      if (digits.isEmpty) continue;
+      final hasGrouping = raw.contains(',') || raw.contains('.');
+      if (digits.length > 13) continue; // طولانی‌تر از ۱۳ رقم پول نیست
+      if (digits.length < 3) continue;
+      final v = int.tryParse(digits);
+      if (v == null || v <= 0) continue;
+      // بدون واحد و بدون جداکننده: فقط اگر برچسب «مبلغ» صریح باشد (اینجا هستیم) ولی رقم خیلی کوچک را رد می‌کنیم
+      if (unit == null && !hasGrouping && digits.length < 4) continue;
+      return (v, unit);
+    }
+    return null;
+  }
+
+  /// جست‌وجوی «عدد + تومان/ریال» در کل متن (مطمئن‌ترین حالت)
+  static (int, String)? _moneyWithUnit(String text) {
+    final re = RegExp(r'(\d[\d,.\s]{2,18})\s*(تومان|ریال)');
+    for (final m in re.allMatches(text)) {
+      final raw = m.group(1)!.trim();
+      if (_looksLikeCard(raw)) continue;
+      final digits = raw.replaceAll(RegExp(r'\D'), '');
+      if (digits.length < 3 || digits.length > 13) continue;
+      final v = int.tryParse(digits);
+      if (v == null || v <= 0) continue;
+      return (v, m.group(2)!);
+    }
+    return null;
+  }
+
+  static bool _looksLikeCard(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 16) return true;
+    // ۴ گروه چهاررقمی
+    if (RegExp(r'^\d{4}[\s-]+\d{4}[\s-]+\d{4}[\s-]+\d{4}$').hasMatch(raw.trim())) return true;
+    return false;
+  }
+
+  static bool _looksLikeShaba(String raw) => RegExp(r'IR\s*\d{2}', caseSensitive: false).hasMatch(raw);
+
+  // ---------- تاریخ ----------
+  static void _parseDate(ParsedReceipt r, String text, Map<_Field, String> found) {
+    final candidates = <String>[if (found[_Field.date] != null) found[_Field.date]!, text];
+    for (final src in candidates) {
+      final d = _extractDate(src);
+      if (d != null) {
+        r.date = d;
+        return;
+      }
+    }
   }
 
   static String? _extractDate(String t) {
-    // شمسی: 1405/09/28 یا 1405-09-28
-    var m = RegExp(r'(1[34]\d{2})[/\-](1[0-2]|0?[1-9])[/\-](3[01]|[12]\d|0?[1-9])').firstMatch(t);
-    if (m != null) return '${m.group(1)}/${m.group(2)!.padLeft(2, '0')}/${m.group(3)!.padLeft(2, '0')}';
-    // میلادی: 2025/09/28
-    m = RegExp(r'(20\d{2})[/\-](1[0-2]|0?[1-9])[/\-](3[01]|[12]\d|0?[1-9])').firstMatch(t);
-    if (m != null) return '${m.group(1)}/${m.group(2)}/${m.group(3)}';
-    return null;
-  }
-
-  static String? _extractTime(String t) {
-    final m = RegExp(r'([01]?\d|2[0-3]):([0-5]\d)').firstMatch(t);
-    if (m != null) return '${m.group(1)!.padLeft(2, '0')}:${m.group(2)}';
-    return null;
-  }
-
-  static String? _extractTracking(String t) {
-    final m = RegExp(
-      r'(?:شماره پیگیری|کد پیگیری|پیگیری|شماره سند|کد رهگیری|tracking|trace)',
-      caseSensitive: false,
-    ).firstMatch(t);
+    // 1405/10/01 یا 1405-10-01 (شمسی یا میلادی)
+    var m = RegExp(r'(1[23]\d{2}|20\d{2})\s*[/\-.]\s*(0?[1-9]|1[0-2])\s*[/\-.]\s*(0?[1-9]|[12]\d|3[01])').firstMatch(t);
     if (m != null) {
-      final after = t.substring(m.end);
-      final num = RegExp(r'[0-9]{4,25}').firstMatch(after);
-      if (num != null) return num.group(0);
+      return '${m.group(1)}/${m.group(2)!.padLeft(2, '0')}/${m.group(3)!.padLeft(2, '0')}';
     }
-    final m1 = RegExp(r'(?:شماره پیگیری|پیگیری|tracking|Trace)[^0-9]*([0-9]{6,20})', caseSensitive: false).firstMatch(t);
-    if (m1 != null) return m1.group(1);
-    // شماره ۱۰+ رقمی مستقل
-    final m2 = RegExp(r'\b([0-9]{10,20})\b').firstMatch(t);
-    return m2?.group(1);
-  }
-
-  /// استخراج مقدار عددی بعد از یکی از برچسب‌ها (برای پیگیری/مرجع/شناسه)
-  static String? _extractDigitsByLabels(String t, List<String> labels) {
-    for (final l in labels) {
-      final m = RegExp('${RegExp.escape(l)}[^0-9]{0,12}([0-9]{4,25})', caseSensitive: false).firstMatch(t);
-      if (m != null) return m.group(1);
-    }
-    return null;
-  }
-
-  static String? _extractByLabel(String t, List<String> labels) {
-    for (final l in labels) {
-      final m = RegExp('${RegExp.escape(l)}[^0-9a-zA-Z\u0600-\u06FF]*([0-9a-zA-Z\u0600-\u06FF][^\n]{0,60})', caseSensitive: false).firstMatch(t);
-      if (m != null) return m.group(1)!.trim();
-    }
-    return null;
-  }
-
-  static String? _extractType(String t) {
-    final low = t.toLowerCase();
-    if (low.contains('واریز') || low.contains('دریافت') || low.contains('deposit') || low.contains('credit')) return 'دریافت';
-    if (low.contains('برداشت') || low.contains('پرداخت') || low.contains('withdraw') || low.contains('debit')) return 'پرداخت';
-    if (low.contains('انتقال') || low.contains('transfer')) return 'انتقال';
-    return null;
-  }
-
-  static List<String> _extractCards(String t) {
-    final cards = <String>[];
-    // ۱۶ رقم با فاصله یا بدون
-    for (final m in RegExp(r'\b(\d{4}[\s\-]?\d{4}[\s\-]?\d{4}[\s\-]?\d{4})\b').allMatches(t)) {
-      final c = m.group(1)!.replaceAll(RegExp(r'[\s\-]'), '');
-      if (c.length == 16 && !cards.contains(c)) cards.add(c);
-    }
-    // ۶ رقم پایانی کارت در برخی رسیدها
-    return cards;
-  }
-
-  /// تفکیک کارت مبدأ/مقصد با بررسی برچسب نزدیک هر شماره کارت
-  static ({String? source, String? dest}) _labelCards(String text, List<String> cards) {
-    String? source, dest;
-    for (final c in cards) {
-      final pos = _cardPosition(text, c);
-      final before = pos <= 0 ? '' : text.substring(pos > 30 ? pos - 30 : 0, pos);
-      // نزدیک‌ترین برچسب به شماره کارت تعیین‌کننده است
-      const sourceLabels = ['مبدأ', 'از کارت', 'فرستنده', 'برداشت', 'پرداخت کننده'];
-      const destLabels = ['مقصد', 'به کارت', 'به نام', 'گیرنده', 'واریز'];
-      var lastSource = -1;
-      var lastDest = -1;
-      for (final l in sourceLabels) {
-        final i = before.lastIndexOf(l);
-        if (i > lastSource) lastSource = i;
-      }
-      for (final l in destLabels) {
-        final i = before.lastIndexOf(l);
-        if (i > lastDest) lastDest = i;
-      }
-      if (lastSource < 0 && lastDest < 0) continue;
-      if (lastDest >= lastSource) {
-        dest ??= c;
-      } else {
-        source ??= c;
-      }
-    }
-    // بدون برچسب: اولین کارت مبدأ، دومین مقصد
-    if (cards.length >= 2) {
-      source ??= cards[0];
-      dest ??= cards[1];
-      if (source == dest) dest = cards.firstWhere((c) => c != source, orElse: () => cards.last);
-    } else if (cards.length == 1) {
-      final type = _extractType(text);
-      if (dest == null && source == null) {
-        if (type == 'دریافت') {
-          dest = cards[0];
-        } else {
-          source = cards[0];
+    // ۱ دی ۱۴۰۵ / 15 آذر 1405 / دی 1405
+    for (var i = 0; i < _monthNames.length; i++) {
+      final month = _monthNames[i];
+      final re = RegExp('(\\d{1,2})\\s*$month\\s*(\\d{2,4})');
+      final mm = re.firstMatch(t);
+      if (mm != null) {
+        var year = int.parse(mm.group(2)!);
+        if (year < 100) year += 1400;
+        final day = int.parse(mm.group(1)!);
+        if (day >= 1 && day <= 31) {
+          return '$year/${(i + 1).toString().padLeft(2, '0')}/${day.toString().padLeft(2, '0')}';
         }
       }
-      if (source != null && dest == null && type == 'دریافت') dest = cards[0];
-      if (dest != null && source == null && type == 'پرداخت') source = cards[0];
-    }
-    return (source: source, dest: dest);
-  }
-
-  /// موقعیت شماره کارت در متن، با تحمل جداکننده‌ها (فاصله/خط تیره)
-  static int _cardPosition(String text, String card) {
-    if (card.length < 4) return -1;
-    final pattern = RegExp(card.split('').join(r'[\s\-]?'));
-    final m = pattern.firstMatch(text);
-    return m?.start ?? -1;
-  }
-
-  static List<String> _extractAccounts(String t) {
-    final accs = <String>[];
-    for (final m in RegExp(r'(?:حساب|account)[^0-9]*([0-9]{8,24})', caseSensitive: false).allMatches(t)) {
-      final a = m.group(1)!;
-      if (!accs.contains(a)) accs.add(a);
-    }
-    return accs;
-  }
-
-  static String? _extractBank(String t) {
-    const banks = ['ملی', 'ملت', 'صادرات', 'تجارت', 'مسکن', 'سپه', 'کشاورزی', 'پارسیان', 'پاسارگاد', 'اقتصاد نوین', 'سامان', 'سینا', 'شهر', 'آینده', 'دی', 'رفاه', 'کارآفرین', 'خاورمیانه', 'سرمایه', 'پست بانک', 'مهر ایران', 'گردشگری', 'حکمت', 'توسعه صادرات', 'صنعت و معدن', 'توسعه تعاون', 'قوامین', 'انصار', 'ایران زمین', 'بلو', '۷۸۷'];
-    for (final b in banks) {
-      if (t.contains(b)) return 'بانک $b';
-    }
-    return null;
-  }
-
-  static String? _extractName(String t, List<String> labels) {
-    for (final l in labels) {
-      final m = RegExp('${RegExp.escape(l)}[^:：\n]*?[:：]?\s*([^\n]{2,40})').firstMatch(t);
-      if (m != null) {
-        final v = m.group(1)!.trim();
-        if (v.isNotEmpty && v.length < 40) return v;
+      final re2 = RegExp('$month\\s*(\\d{1,2})\\s*،?\\s*(\\d{4})');
+      final mm2 = re2.firstMatch(t);
+      if (mm2 != null) {
+        final day = int.parse(mm2.group(1)!);
+        final year = int.parse(mm2.group(2)!);
+        if (day >= 1 && day <= 31) {
+          return '$year/${(i + 1).toString().padLeft(2, '0')}/${day.toString().padLeft(2, '0')}';
+        }
       }
     }
     return null;
+  }
+
+  // ---------- ساعت ----------
+  static void _parseTime(ParsedReceipt r, String text, Map<_Field, String> found) {
+    final src = found[_Field.time] ?? text;
+    final m = RegExp(r'(\d{1,2}):(\d{2})(?::(\d{2}))?').firstMatch(src) ??
+        RegExp(r'(?:ساعت|زمان)\s*(\d{1,2}):(\d{2})').firstMatch(text);
+    if (m != null) {
+      final h = int.parse(m.group(1)!);
+      final mi = int.parse(m.group(2)!);
+      if (h <= 23 && mi <= 59) {
+        r.time = '${h.toString().padLeft(2, '0')}:${mi.toString().padLeft(2, '0')}';
+      }
+    }
+  }
+
+  // ---------- شناسه‌ها ----------
+  static void _parseIdentifiers(ParsedReceipt r, String text, Map<_Field, String> found) {
+    r.trackingNumber = _digitsFrom(found[_Field.tracking]);
+    r.referenceNumber = _digitsFrom(found[_Field.reference]);
+    r.transactionId = _digitsFrom(found[_Field.txId]);
+
+    // اگر برچسب پیدا نشد، الگوی متنی معمول را امتحان کن
+    if (r.trackingNumber == null) {
+      final m = RegExp(r'(?:شماره پیگیری|کد پیگیری|پیگیری)[^0-9]{0,12}(\d{4,25})').firstMatch(text);
+      r.trackingNumber = m?.group(1);
+    }
+    if (r.referenceNumber == null) {
+      final m = RegExp(r'(?:شماره مرجع|کد مرجع|کد رهگیری|شماره سند)[^0-9]{0,12}(\d{4,25})').firstMatch(text);
+      r.referenceNumber = m?.group(1);
+    }
+    if (r.transactionId == null) {
+      final m = RegExp(r'(?:شناسه تراکنش|شماره تراکنش|کد تراکنش|شناسه انتقال)[^0-9]{0,12}(\d{4,25})').firstMatch(text);
+      r.transactionId = m?.group(1);
+    }
+    // جلوگیری از تکرار یک شماره در چند فیلد
+    if (r.trackingNumber != null && r.trackingNumber == r.referenceNumber) r.referenceNumber = null;
+  }
+
+  static String? _digitsFrom(String? value) {
+    if (value == null) return null;
+    final m = RegExp(r'\d{4,25}').firstMatch(value);
+    return m?.group(0);
+  }
+
+  // ---------- کارت و حساب ----------
+  static void _parseCards(ParsedReceipt r, String text, Map<_Field, String> found) {
+    // شماره کارت‌های ۱۶ رقمی (پیوسته یا گروه‌بندی‌شده)
+    final cards = <String>[];
+    for (final m in RegExp(r'(?<!\d)(\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})(?!\d)').allMatches(text)) {
+      final c = m.group(1)!.replaceAll(RegExp(r'[\s-]'), '');
+      if (c.length == 16 && !cards.contains(c)) cards.add(c);
+    }
+
+    // مبدأ/مقصد از روی برچسب
+    String? srcCard = _firstCardIn(found[_Field.sourceCard]);
+    String? dstCard = _firstCardIn(found[_Field.destCard]);
+
+    // از روی خود متن: «از کارت ...» و «به کارت ...»
+    srcCard ??= _cardAfterLabel(text, ['از کارت', 'کارت مبدأ', 'حساب مبدأ', 'برداشت از', 'مبدأ']);
+    dstCard ??= _cardAfterLabel(text, ['به کارت', 'کارت مقصد', 'حساب مقصد', 'واریز به کارت', 'واریز به حساب', 'مقصد']);
+
+    // باقی‌مانده‌ها بر اساس جهت تراکنش
+    final remaining = cards.where((c) => c != srcCard && c != dstCard).toList();
+    if (srcCard == null && dstCard == null) {
+      if (remaining.length >= 2) {
+        srcCard = remaining[0];
+        dstCard = remaining[1];
+      } else if (remaining.length == 1) {
+        final type = _typeKeyword(text);
+        if (type == 'پرداخت') {
+          srcCard = remaining.first;
+        } else {
+          dstCard = remaining.first;
+        }
+      }
+    } else if (srcCard != null && dstCard == null && remaining.isNotEmpty) {
+      dstCard = remaining.firstWhere((c) => c != srcCard, orElse: () => '');
+      if (dstCard!.isEmpty) dstCard = null;
+    } else if (dstCard != null && srcCard == null && remaining.isNotEmpty) {
+      srcCard = remaining.firstWhere((c) => c != dstCard, orElse: () => '');
+      if (srcCard!.isEmpty) srcCard = null;
+    }
+
+    r.sourceCard = srcCard;
+    r.destCard = dstCard;
+
+    // حساب (غیر کارت): ۸ تا ۲۴ رقم بعد از برچسب «حساب»
+    final accValue = found[_Field.account] ?? '';
+    final accMatch = RegExp(r'\d{8,24}').firstMatch(accValue);
+    if (accMatch != null && !_looksLikeCard(accMatch.group(0)!)) {
+      final digits = accMatch.group(0)!;
+      if (digits != r.sourceCard && digits != r.destCard) {
+        if (r.sourceCard == null && r.destCard != null) {
+          r.sourceAccount = digits;
+        } else {
+          r.sourceAccount ??= digits;
+        }
+      }
+    }
+  }
+
+  static String? _firstCardIn(String? value) {
+    if (value == null) return null;
+    final m = RegExp(r'(?<!\d)(\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4})(?!\d)').firstMatch(value);
+    return m?.group(1)?.replaceAll(RegExp(r'[\s-]'), '');
+  }
+
+  static String? _cardAfterLabel(String text, List<String> labels) {
+    for (final l in labels) {
+      final re = RegExp('${RegExp.escape(l)}[^0-9]{0,10}((?:\\d{4}[\\s-]?){3}\\d{4}|\\d{16})');
+      final m = re.firstMatch(text);
+      if (m != null) {
+        final c = m.group(1)!.replaceAll(RegExp(r'[\s-]'), '');
+        if (c.length == 16) return c;
+      }
+    }
+    return null;
+  }
+
+  // ---------- نام‌ها ----------
+  static void _parseNames(ParsedReceipt r, String text, Map<_Field, String> found) {
+    r.sourceName = _cleanName(found[_Field.sourceName]) ?? _nameAfterLabels(text, const [
+      'انتقال دهنده', 'واریزکننده', 'واریز کننده', 'پرداخت کننده', 'فرستنده', 'از طرف', 'مبدأ',
+    ]);
+    r.destName = _cleanName(found[_Field.destName]) ?? _nameAfterLabels(text, const [
+      'دریافت کننده', 'دریافت‌کننده', 'گیرنده', 'ذینفع', 'به نام', 'مقصد',
+    ]);
+    if (r.sourceName != null && r.sourceName == r.destName) r.destName = null;
+  }
+
+  static String? _cleanName(String? value) {
+    if (value == null) return null;
+    var v = value.trim();
+    // حذف کارت/عدد و علائم اضافی
+    v = v.replaceAll(RegExp(r'\d{4,}'), '').replaceAll(RegExp(r'[:،,\-/|]+'), ' ').trim();
+    if (v.length < 2 || v.length > 60) return null;
+    if (RegExp(r'^\d+$').hasMatch(v)) return null;
+    return v;
+  }
+
+  static String? _nameAfterLabels(String text, List<String> labels) {
+    for (final l in labels) {
+      final m = RegExp('${RegExp.escape(l)}\\s*[:،]?\\s*([^\\n:]{2,60})').firstMatch(text);
+      if (m != null) {
+        final v = _cleanName(m.group(1));
+        if (v != null) return v;
+      }
+    }
+    return null;
+  }
+
+  // ---------- بانک ----------
+  static void _parseBank(ParsedReceipt r, String text, Map<_Field, String> found) {
+    final fromLabel = found[_Field.bankName];
+    if (fromLabel != null) {
+      final cleaned = fromLabel.replaceAll(RegExp(r'\d{3,}'), '').replaceAll(RegExp(r'[:|،,]+'), ' ').trim();
+      if (cleaned.isNotEmpty && cleaned.length <= 40) {
+        r.bankName = cleaned.startsWith('بانک') ? cleaned : 'بانک $cleaned';
+        return;
+      }
+    }
+    // نام بانک بدون پیشوند «بانک» (مثل خطوط کوتاه رسید)
+    for (final line in text.split('\n')) {
+      final l = line.trim();
+      if (l.length > 25) continue;
+      for (final b in _banks) {
+        if (b == 'دی') continue; // با ماه دی اشتباه نشود
+        if (RegExp('(^|\\s)$b(\\s|$|\\.)').hasMatch(l) && b.length >= 3) {
+          r.bankName = 'بانک $b';
+          return;
+        }
+      }
+    }
+    for (final b in _banks) {
+      final m = RegExp('بانک\\s*$b').firstMatch(text);
+      if (m != null) {
+        r.bankName = m.group(0)!;
+        return;
+      }
+    }
+  }
+
+  // ---------- توضیحات ----------
+  static void _parseDescription(ParsedReceipt r, Map<_Field, String> found) {
+    final v = found[_Field.description];
+    if (v == null) return;
+    final cleaned = v.trim();
+    if (cleaned.isNotEmpty && cleaned.length <= 120) r.description = cleaned;
+  }
+
+  // ---------- نوع تراکنش ----------
+  static void _parseType(ParsedReceipt r, String text) {
+    r.transactionType = _typeKeyword(text);
+  }
+
+  static String? _typeKeyword(String text) {
+    final t = text.toLowerCase();
+    final hasCredit = t.contains('واریز') || t.contains('دریافت') || t.contains('deposit') || t.contains('credit');
+    final hasDebit = t.contains('برداشت') || t.contains('پرداخت') || t.contains('withdraw') || t.contains('debit');
+    if (hasCredit && !hasDebit) return 'دریافت';
+    if (hasDebit && !hasCredit) return 'پرداخت';
+    if (t.contains('انتقال') || t.contains('transfer')) {
+      return hasCredit ? 'دریافت' : (hasDebit ? 'پرداخت' : 'انتقال');
+    }
+    return null;
+  }
+
+  // ---------- اعتبارسنجی نهایی ----------
+  static void _sanitize(ParsedReceipt r) {
+    // مبلغ غیرمنطقی (مثلاً شماره کارت/حساب که به‌اشتباه مبلغ شده) رد می‌شود
+    if (r.amount != null) {
+      final digits = r.amount.toString();
+      if (digits.length > 13 || r.amount! >= 100000000000) {
+        r.warnings.add('مقدار مبلغ غیرمنطقی بود و کنار گذاشته شد (احتمالاً شماره کارت/حساب)');
+        r.amount = null;
+        r.amountUnit = null;
+      }
+    }
+    // مبلغ برابر با شماره کارت شناسایی‌شده؟ رد کن
+    if (r.amount != null) {
+      final a = r.amount.toString();
+      for (final c in [r.sourceCard, r.destCard]) {
+        if (c == null) continue;
+        if (a == c || c.endsWith(a) && a.length >= 8) {
+          r.warnings.add('مبلغ با شماره کارت اشتباه گرفته شده بود و حذف شد');
+          r.amount = null;
+          break;
+        }
+      }
+    }
+    // شناسه‌ها نباید با شماره کارت یکی باشند
+    if (r.trackingNumber != null && (r.trackingNumber == r.sourceCard || r.trackingNumber == r.destCard)) {
+      r.trackingNumber = null;
+    }
+    if (r.referenceNumber != null && (r.referenceNumber == r.sourceCard || r.referenceNumber == r.destCard)) {
+      r.referenceNumber = null;
+    }
   }
 }
 
