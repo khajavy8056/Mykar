@@ -326,6 +326,33 @@ jobs:
           if [ "$APK_FP" != "$KS_FP" ]; then echo "::error::APK certificate does not match keystore"; exit 1; fi
           echo "✅ امضا با keystore رسمی تطبیق دارد."
 
+      - name: Record signature proof (commit comment)
+        if: steps.keystore.outputs.signed == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK_FP=$(grep -iE "certificate SHA-256 digest" apksigner.txt | head -1 | sed -E 's/.*digest: *//I' | tr -d ':' | tr 'a-f' 'A-F')
+          SCHEMES=$(grep -E 'Verified using v[0-9] scheme' apksigner.txt | tr '\n' ' ')
+          ABIS=$(unzip -l artifacts/mykar-universal-release.apk | grep -E "lib/(arm64-v8a|armeabi-v7a|x86_64)/" | awk '{print $4}' | cut -d/ -f2 | sort -u | tr '\n' ' ')
+          {
+            echo "### ✅ تأیید امضای رسمی Release — run ${{ github.run_number }}"
+            echo ""
+            echo "| مورد | مقدار |"
+            echo "|------|-------|"
+            echo "| اثر انگشت گواهی APK (SHA-256) | \`$APK_FP\` |"
+            echo "| تطبیق با keystore (alias \`$KEY_ALIAS\`) | ✅ یکسان |"
+            echo "| طرح‌های امضا | $SCHEMES |"
+            echo "| معماری‌های موجود در APK یونیورسال | $ABIS |"
+            echo "| نسخه | $(sed -n 's/^version: *//p' pubspec.yaml) |"
+            echo ""
+            echo "APK یونیورسال: \`mykar-universal-release.apk\` — سه APK تفکیک‌شده هم منتشر شده‌اند."
+          } > /tmp/sig_proof.md
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
+            -f body="$(cat /tmp/sig_proof.md)" >/dev/null 2>&1 || echo "::warning::ثبت کامنت تأیید امضا ناموفق بود"
+
       - name: Verify universal APK contains all ABIs
         if: success()
         run: |
