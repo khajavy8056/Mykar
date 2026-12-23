@@ -8,8 +8,9 @@ import '../utils/persian_utils.dart';
 /// وضعیت در حافظهٔ دستگاه ذخیره می‌شود تا بین اجراها فراموش نشود.
 class MoneyVisibility extends StateNotifier<bool> {
   /// پیش‌فرض: مبالغ مخفی هستند (ستاره) تا در نگاه اول در جمع/محیط کار لو نروند
-  MoneyVisibility() : super(true) {
-    _load();
+  /// [initial] فقط برای تست است؛ در برنامهٔ واقعی مقدار ذخیره‌شده خوانده می‌شود.
+  MoneyVisibility({bool? initial}) : super(initial ?? true) {
+    if (initial == null) _load();
   }
 
   static const String _prefsKey = 'money_hidden';

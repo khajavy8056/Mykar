@@ -80,18 +80,16 @@ void main() {
     });
 
     testWidgets('پس از روشن‌کردن چشم، مبلغ واقعی دیده می‌شود', (tester) async {
-      SharedPreferences.setMockInitialValues({'money_hidden': false});
-      final notifier = MoneyVisibility();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [moneyVisibilityProvider.overrideWith((ref) => notifier)],
+          overrides: [moneyVisibilityProvider.overrideWith((ref) => MoneyVisibility(initial: false))],
           child: MaterialApp(home: Scaffold(body: MoneyText(1234567, withToman: true))),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('۶'), findsWidgets);
       expect(find.text('••••••'), findsNothing);
+      expect(find.textContaining('۱٬۲۳۴٬۵۶۷'), findsOneWidget);
     });
 
     testWidgets('StatCard با amount از همان قاعدهٔ چشم استفاده می‌کند', (tester) async {
