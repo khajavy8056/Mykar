@@ -15,6 +15,7 @@ import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/receipt_parser.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 import '../../core/widgets/receipt_import.dart';
 
 /// فرم دو مرحله‌ای ثبت دریافت/پرداخت + پیست رسید بانکی
@@ -131,13 +132,20 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               Consumer(builder: (c, ref, _) {
                 final projects = ref.watch(projectsProvider);
                 return projects.when(
-                  data: (list) => DropdownButtonFormField<String>(
+                  data: (list) => SearchSelectField(
+                    label: 'پروژه مرتبط',
+                    icon: Icons.apartment,
                     value: _projectId,
-                    decoration: const InputDecoration(labelText: 'پروژه مرتبط'),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('بدون پروژه')),
-                      ...list.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))),
-                    ],
+                    allowNone: true,
+                    noneLabel: 'بدون پروژه',
+                    searchHint: 'نام پروژه را تایپ کنید…',
+                    options: searchOptionsFromRows(
+                      list,
+                      label: (p) => (p['name'] ?? '').toString(),
+                      subtitle: (p) => (p['client_name'] ?? '').toString(),
+                      keywords: (p) => '${p['code'] ?? ''} ${p['city'] ?? ''}',
+                      dimmed: (p) => p['status'] != null && p['status'] != 'فعال',
+                    ),
                     onChanged: (v) => setState(() => _projectId = v),
                   ),
                   loading: () => const LinearProgressIndicator(),
@@ -189,21 +197,19 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   return emps.when(
                     data: (list) {
                       final active = list.where((e) => e['status'] == 'فعال').toList();
-                      return DropdownButtonFormField<String?>(
+                      return SearchSelectField(
+                        label: 'شخص مرتبط با این هزینه (اختیاری)',
+                        icon: Icons.person_outline,
                         value: _employeeId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'شخص مرتبط با این هزینه (اختیاری)',
-                          prefixIcon: Icon(Icons.person_outline),
-                          helperText: 'اگر این هزینه مربوط به یک کارمند است، همان‌جا در پروفایل مالی او ثبت می‌شود',
+                        allowNone: true,
+                        noneLabel: 'بدون شخص (هزینهٔ عمومی)',
+                        searchHint: 'نام کارمند را تایپ کنید…',
+                        options: searchOptionsFromRows(
+                          active,
+                          label: (e) => '${e['first_name']} ${e['last_name']}',
+                          subtitle: (e) => (e['position'] ?? e['specialty'] ?? '').toString(),
+                          keywords: (e) => '${e['mobile'] ?? ''}',
                         ),
-                        items: [
-                          const DropdownMenuItem<String?>(value: null, child: Text('بدون شخص (هزینهٔ عمومی)')),
-                          ...active.map((e) => DropdownMenuItem<String?>(
-                                value: e['id'] as String,
-                                child: Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(fontSize: 12)),
-                              )),
-                        ],
                         onChanged: (v) => setState(() {
                           _employeeId = v;
                           if (v != null) {
@@ -224,21 +230,19 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     data: (list) {
                       final active = list.where((e) => e['status'] == 'فعال').toList();
                       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        DropdownButtonFormField<String?>(
+                        SearchSelectField(
+                          label: 'کارمند دریافت‌کننده حقوق',
+                          icon: Icons.badge_outlined,
                           value: _employeeId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'کارمند دریافت‌کننده حقوق',
-                            prefixIcon: Icon(Icons.badge_outlined),
-                            helperText: 'پرداخت حقوق، تسویه بدهی کارمند است و هزینه جدید نمی‌سازد',
+                          allowNone: true,
+                          noneLabel: 'خارج از کارکنان (شخص دیگر)',
+                          searchHint: 'نام کارمند را تایپ کنید…',
+                          options: searchOptionsFromRows(
+                            active,
+                            label: (e) => '${e['first_name']} ${e['last_name']}',
+                            subtitle: (e) => (e['position'] ?? e['specialty'] ?? '').toString(),
+                            keywords: (e) => '${e['mobile'] ?? ''}',
                           ),
-                          items: [
-                            const DropdownMenuItem<String?>(value: null, child: Text('خارج از کارکنان (شخص دیگر)')),
-                            ...active.map((e) => DropdownMenuItem<String?>(
-                                  value: e['id'] as String,
-                                  child: Text('${e['first_name']} ${e['last_name']}'),
-                                )),
-                          ],
                           onChanged: (v) => setState(() {
                             _employeeId = v;
                             if (v != null) {

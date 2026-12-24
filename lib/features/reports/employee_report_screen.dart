@@ -12,6 +12,7 @@ import '../../core/theme/decor.dart';
 import '../../core/utils/error_text.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 import 'employee_report_data.dart';
 import 'employee_report_export.dart';
 
@@ -341,17 +342,19 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
           ),
         ]),
         const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          value: _projectId,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'پروژه (اختیاری)', isDense: true),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('همهٔ پروژه‌ها', style: TextStyle(fontSize: 12))),
-            ..._projects.map((p) => DropdownMenuItem(
-                  value: p['id'] as String,
-                  child: Text((p['name'] as String?) ?? 'پروژه', style: const TextStyle(fontSize: 12)),
-                )),
-          ],
+        SearchSelectField(
+          label: 'پروژه (اختیاری)',
+          icon: Icons.apartment,
+          value: _projectId.isEmpty ? null : _projectId,
+          allowNone: true,
+          noneLabel: 'همهٔ پروژه‌ها',
+          searchHint: 'نام پروژه را تایپ کنید…',
+          options: searchOptionsFromRows(
+            _projects,
+            label: (p) => (p['name'] ?? '').toString(),
+            subtitle: (p) => (p['client_name'] ?? '').toString(),
+            keywords: (p) => '${p['code'] ?? ''} ${p['status'] ?? ''}',
+          ),
           onChanged: (v) => setState(() => _projectId = v ?? ''),
         ),
       ]),

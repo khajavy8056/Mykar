@@ -14,6 +14,7 @@ import '../../core/tools/tool_stock.dart';
 import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
 import '../../core/media/photo_service.dart';
@@ -924,15 +925,18 @@ class _ToolTransferScreenState extends State<ToolTransferScreen> {
           ]),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        SearchSelectField(
+          label: 'ابزار *',
+          icon: Icons.handyman,
           value: _toolId,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'ابزار *', prefixIcon: Icon(Icons.handyman)),
-          items: _tools
-              .map((t) => DropdownMenuItem(
-                  value: t['id'] as String,
-                  child: Text('${t['name']} (${t['code'] ?? '-'})', overflow: TextOverflow.ellipsis)))
-              .toList(),
+          searchHint: 'نام، کد یا سریال ابزار را تایپ کنید…',
+          emptyText: 'ابزاری با این مشخصات پیدا نشد',
+          options: searchOptionsFromRows(
+            _tools,
+            label: (t) => '${t['name']} (${t['code'] ?? '-'})',
+            subtitle: (t) => (t['serial_number'] ?? '').toString(),
+            keywords: (t) => '${t['code'] ?? ''} ${t['serial_number'] ?? ''} ${t['brand'] ?? ''}',
+          ),
           onChanged: (v) async {
             setState(() {
               _toolId = v;
@@ -1011,11 +1015,17 @@ class _ToolTransferScreenState extends State<ToolTransferScreen> {
             ]),
             if (_toType == 'پروژه') ...[
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
+              SearchSelectField(
+                label: 'پروژه مقصد *',
+                icon: Icons.apartment,
                 value: _toProjectId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'پروژه مقصد *', prefixIcon: Icon(Icons.apartment)),
-                items: _projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+                searchHint: 'نام پروژه را تایپ کنید…',
+                options: searchOptionsFromRows(
+                  _projects,
+                  label: (p) => (p['name'] ?? '').toString(),
+                  subtitle: (p) => (p['client_name'] ?? '').toString(),
+                  keywords: (p) => '${p['code'] ?? ''}',
+                ),
                 onChanged: (v) => setState(() => _toProjectId = v),
               ),
             ],
@@ -1142,11 +1152,18 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
       appBar: AppBar(title: Text(widget.eventType)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         tools.when(
-          data: (list) => DropdownButtonFormField<String>(
+          data: (list) => SearchSelectField(
+            label: 'انتخاب ابزار *',
+            icon: Icons.handyman,
             value: _toolId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'انتخاب ابزار *', prefixIcon: Icon(Icons.handyman)),
-            items: list.map((t) => DropdownMenuItem(value: t['id'] as String, child: Text('${t['name']} (${t['code'] ?? '-'})'))).toList(),
+            searchHint: 'نام، کد یا سریال ابزار را تایپ کنید…',
+            emptyText: 'ابزاری با این مشخصات پیدا نشد',
+            options: searchOptionsFromRows(
+              list,
+              label: (t) => '${t['name']} (${t['code'] ?? '-'})',
+              subtitle: (t) => (t['serial_number'] ?? '').toString(),
+              keywords: (t) => '${t['code'] ?? ''} ${t['serial_number'] ?? ''} ${t['brand'] ?? ''}',
+            ),
             onChanged: (v) => setState(() => _toolId = v),
           ),
           loading: () => const LinearProgressIndicator(),

@@ -69,6 +69,16 @@ class ListOrdering {
     return indexed.map((e) => e.row).toList();
   }
 
+  /// پروژه‌های قابل انتخاب برای ثبت کار جدید (حضور، هزینه، وظیفه، …).
+  /// پروژه‌های تکمیل‌شده/لغوشده/متوقف نمی‌آیند تا در چند سال، فهرست کوتاه و
+  /// سریع بماند؛ سابقه‌شان در گزارش‌ها هست.
+  static List<Map<String, dynamic>> openProjects(Iterable<Map<String, dynamic>> projects) =>
+      projects.where((p) => projectRank(p['status'] as String?) == 0).toList();
+
+  /// کارمندهای قابل انتخاب (غیرفعال/پایان همکاری نمی‌آیند)
+  static List<Map<String, dynamic>> activeEmployees(Iterable<Map<String, dynamic>> employees) =>
+      employees.where((e) => employeeRank(e['status'] as String?) == 0).toList();
+
   /// آیا این ردیف باید خاکستری/کم‌رنگ نمایش داده شود؟
   static bool isDimmed(int rank) => rank > 0;
 

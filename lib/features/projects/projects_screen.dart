@@ -905,6 +905,7 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
     return;
   }
   final selected = <String>{};
+  var memberQuery = '';
   var type = 'روزمزد';
   final rate = TextEditingController(text: moneyFieldText(1500000));
   final effective = TextEditingController(text: PersianUtils.todayJalali());
@@ -924,7 +925,20 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
             Text('چند نفر را تیک بزنید؛ دستمزد مشترک برای همه ثبت می‌شود و بعداً برای هر نفر جداگانه قابل تغییر است',
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted(Theme.of(c).brightness))),
             const SizedBox(height: 8),
-            ...candidates.map((e) {
+            TextField(
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'جستجوی نیرو: نام، سمت یا موبایل…',
+                prefixIcon: Icon(Icons.search, size: 20),
+              ),
+              onChanged: (v) => setSheet(() => memberQuery = v.trim()),
+            ),
+            const SizedBox(height: 4),
+            ...candidates
+                .where((e) => memberQuery.isEmpty ||
+                    '${e['first_name']} ${e['last_name']} ${e['position'] ?? ''} ${e['specialty'] ?? ''} ${e['mobile'] ?? ''}'
+                        .contains(memberQuery))
+                .map((e) {
               final id = e['id'] as String;
               final name = '${e['first_name']} ${e['last_name']}';
               return CheckboxListTile(

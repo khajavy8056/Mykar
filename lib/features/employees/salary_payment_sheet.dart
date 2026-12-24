@@ -15,6 +15,7 @@ import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/money_input.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 
 /// فرم «واریز حقوق/دستمزد» — از پروفایل خود کارمند باز می‌شود.
 ///
@@ -112,21 +113,19 @@ Future<void> showSalaryPaymentSheet(
               ]),
               const SizedBox(height: 12),
               if (projects.isNotEmpty)
-                DropdownButtonFormField<String?>(
+                SearchSelectField(
+                  label: 'تخصیص این پرداخت به پروژه (اختیاری)',
+                  icon: Icons.apartment,
                   value: projectId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'تخصیص این پرداخت به پروژه (اختیاری)',
-                    prefixIcon: Icon(Icons.apartment),
-                    helperText: 'با انتخاب پروژه، این پرداخت در پروفایل و گزارش مالی همان پروژه هم دیده می‌شود',
+                  allowNone: true,
+                  noneLabel: 'بدون پروژه (اداری)',
+                  searchHint: 'نام پروژه را تایپ کنید…',
+                  options: searchOptionsFromRows(
+                    projects,
+                    label: (x) => (x['name'] ?? '').toString(),
+                    subtitle: (x) => (x['client_name'] ?? '').toString(),
+                    keywords: (x) => '${x['code'] ?? ''}',
                   ),
-                  items: [
-                    const DropdownMenuItem<String?>(value: null, child: Text('بدون پروژه (اداری)')),
-                    ...projects.map((x) => DropdownMenuItem<String?>(
-                          value: x['id'] as String,
-                          child: Text(x['name'] as String, style: const TextStyle(fontSize: 12)),
-                        )),
-                  ],
                   onChanged: (v) => setState(() => projectId = v),
                 ),
               if (projects.isNotEmpty) const SizedBox(height: 12),

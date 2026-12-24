@@ -13,6 +13,7 @@ import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 
 final chequesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   return AppDatabase.query('cheques', orderBy: 'due_date ASC');
@@ -338,11 +339,19 @@ Future<void> showChequeSheet(BuildContext context, {String direction = 'دریا
                 onChanged: (v) => setState(() => accountId = v),
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
+              SearchSelectField(
+                label: 'پروژه مرتبط',
+                icon: Icons.apartment,
                 value: projectId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'پروژه مرتبط'),
-                items: projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+                allowNone: true,
+                noneLabel: 'بدون پروژه',
+                searchHint: 'نام پروژه را تایپ کنید…',
+                options: searchOptionsFromRows(
+                  projects,
+                  label: (p) => (p['name'] ?? '').toString(),
+                  subtitle: (p) => (p['client_name'] ?? '').toString(),
+                  keywords: (p) => '${p['code'] ?? ''} ${p['city'] ?? ''}',
+                ),
                 onChanged: (v) => setState(() => projectId = v),
               ),
               const SizedBox(height: 10),
