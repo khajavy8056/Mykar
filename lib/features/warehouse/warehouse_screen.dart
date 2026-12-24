@@ -10,6 +10,8 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/database/entity_deletion.dart';
+import '../../core/widgets/entity_delete_sheet.dart';
 
 class WarehouseScreen extends ConsumerStatefulWidget {
   const WarehouseScreen({super.key});
@@ -91,6 +93,21 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
         ListTile(leading: const Icon(Icons.assignment_return, color: AppColors.accent), title: const Text('برگشت / ضایعات'), onTap: () { Navigator.pop(c); _movement(context, i, 'ضایعات'); }),
         ListTile(leading: const Icon(Icons.edit, color: Colors.grey), title: const Text('ویرایش کالا'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryItemFormScreen(existing: i))); }),
         ListTile(leading: const Icon(Icons.history, color: AppColors.secondary), title: const Text('گردش کالا'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryMovementsScreen(itemId: i['id'] as String))); }),
+        ListTile(
+          leading: const Icon(Icons.delete_outline, color: AppColors.danger),
+          title: const Text('حذف کامل کالا…'),
+          subtitle: const Text('اول همهٔ گردش‌های وابسته نشان داده می‌شود', style: TextStyle(fontSize: 10)),
+          onTap: () async {
+            Navigator.pop(c);
+            final done = await showEntityDeleteSheet(
+              context,
+              kind: EntityKind.inventoryItem,
+              id: i['id'] as String,
+              name: (i['name'] as String?) ?? 'کالا',
+            );
+            if (done && context.mounted) ref.invalidate(inventoryProvider);
+          },
+        ),
       ])),
     );
   }

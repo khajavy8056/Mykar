@@ -16,6 +16,8 @@ import '../attendance/attendance_screen.dart';
 import 'salary_payment_sheet.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/database/entity_deletion.dart';
+import '../../core/widgets/entity_delete_sheet.dart';
 import 'employee_profile.dart';
 
 class EmployeesScreen extends ConsumerStatefulWidget {
@@ -482,6 +484,22 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             AdjustmentList(employeeId: widget.employeeId),
             const SizedBox(height: 16),
             EmployeeWorkAndFinance(employeeId: widget.employeeId),
+            const SizedBox(height: 24),
+            // دکمهٔ حذف عمداً در انتهای پرونده است تا با لمس اتفاقی فعال نشود
+            DangerDeleteSection(
+              kind: EntityKind.employee,
+              id: widget.employeeId,
+              name: '${e['first_name']} ${e['last_name']}',
+              title: 'حذف کامل این کارمند',
+              description: 'حذف کارمند، اطلاعات و سوابق همین کارمند را پاک می‌کند و بازگشتی ندارد. '
+                  'اگر فقط همکاری تمام شده، به‌جای حذف وضعیت او را «پایان همکاری» یا «غیرفعال» کنید تا سوابق بماند.',
+              onDeleted: () async {
+                ref.invalidate(employeesProvider);
+                ref.invalidate(accountingProvider);
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+            const SizedBox(height: 16),
           ]),
         ));
       },

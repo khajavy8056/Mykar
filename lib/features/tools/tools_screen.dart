@@ -13,6 +13,8 @@ import '../../core/theme/decor.dart';
 import '../../core/tools/tool_stock.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/database/entity_deletion.dart';
+import '../../core/widgets/entity_delete_sheet.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/media/stock_image_service.dart';
 
@@ -759,6 +761,20 @@ class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
               Text('توضیحات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary(brightness))),
               const SizedBox(height: 4),
               Text((t['description'] as String?)?.isEmpty == true ? '—' : (t['description'] as String? ?? '—'), style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 24),
+              // دکمهٔ حذف در انتهای صفحه تا با لمس اتفاقی فعال نشود
+              DangerDeleteSection(
+                kind: EntityKind.tool,
+                id: widget.toolId,
+                name: (t['name'] as String?) ?? 'ابزار',
+                title: 'حذف کامل این ابزار',
+                description: 'همهٔ رویدادها و موجودیِ همین ابزار پاک می‌شود و بازگشتی ندارد. '
+                    'اگر ابزار خراب است، به‌جای حذف از دکمهٔ «ضایعات» استفاده کنید تا سابقه بماند.',
+                onDeleted: () async {
+                  ref.invalidate(toolsProvider);
+                  if (context.mounted) Navigator.pop(context);
+                },
+              ),
               const SizedBox(height: 40),
             ]),
           ),
