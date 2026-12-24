@@ -676,21 +676,6 @@ class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
         return Scaffold(
           appBar: AppBar(title: Text(t['name'] as String), actions: [
             IconButton(
-              tooltip: 'حذف ابزار',
-              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-              onPressed: () async {
-                final done = await showEntityDeleteSheet(
-                  context,
-                  kind: EntityKind.tool,
-                  id: widget.toolId,
-                  name: (t['name'] as String?) ?? 'ابزار',
-                );
-                if (!done || !mounted) return;
-                ref.invalidate(toolsProvider);
-                Navigator.pop(context);
-              },
-            ),
-            IconButton(
               icon: const Icon(Icons.edit),
               onPressed: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolFormScreen(existing: t)));
@@ -776,6 +761,20 @@ class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
               Text('توضیحات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary(brightness))),
               const SizedBox(height: 4),
               Text((t['description'] as String?)?.isEmpty == true ? '—' : (t['description'] as String? ?? '—'), style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 24),
+              // دکمهٔ حذف در انتهای صفحه تا با لمس اتفاقی فعال نشود
+              DangerDeleteSection(
+                kind: EntityKind.tool,
+                id: widget.toolId,
+                name: (t['name'] as String?) ?? 'ابزار',
+                title: 'حذف کامل این ابزار',
+                description: 'همهٔ رویدادها و موجودیِ همین ابزار پاک می‌شود و بازگشتی ندارد. '
+                    'اگر ابزار خراب است، به‌جای حذف از دکمهٔ «ضایعات» استفاده کنید تا سابقه بماند.',
+                onDeleted: () async {
+                  ref.invalidate(toolsProvider);
+                  if (context.mounted) Navigator.pop(context);
+                },
+              ),
               const SizedBox(height: 40),
             ]),
           ),

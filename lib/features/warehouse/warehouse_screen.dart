@@ -95,8 +95,8 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
         ListTile(leading: const Icon(Icons.history, color: AppColors.secondary), title: const Text('گردش کالا'), onTap: () { Navigator.pop(c); Navigator.push(context, MaterialPageRoute(builder: (_) => InventoryMovementsScreen(itemId: i['id'] as String))); }),
         ListTile(
           leading: const Icon(Icons.delete_outline, color: AppColors.danger),
-          title: const Text('حذف کالا'),
-          subtitle: const Text('با نمایش همهٔ گردش‌های وابسته', style: TextStyle(fontSize: 10)),
+          title: const Text('حذف کامل کالا…'),
+          subtitle: const Text('اول همهٔ گردش‌های وابسته نشان داده می‌شود', style: TextStyle(fontSize: 10)),
           onTap: () async {
             Navigator.pop(c);
             final done = await showEntityDeleteSheet(

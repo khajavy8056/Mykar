@@ -438,25 +438,6 @@ class ProjectDetailScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('جزئیات پروژه'), actions: [
         const SectionHelpButton(sectionId: 'projects'),
         const MoneyVisibilityButton(),
-        IconButton(
-          tooltip: 'حذف پروژه',
-          icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-          onPressed: () async {
-            final p = await ref.read(projectDetailProvider(projectId).future);
-            if (p == null || !context.mounted) return;
-            final done = await showEntityDeleteSheet(
-              context,
-              kind: EntityKind.project,
-              id: projectId,
-              name: (p['name'] as String?) ?? 'پروژه',
-            );
-            if (!done || !context.mounted) return;
-            ref.invalidate(projectsProvider);
-            ref.invalidate(projectDetailProvider(projectId));
-            ref.invalidate(accountingProvider);
-            Navigator.pop(context);
-          },
-        ),
         IconButton(icon: const Icon(Icons.edit), onPressed: () async {
           final p = await ref.read(projectDetailProvider(projectId).future);
           if (p != null && context.mounted) {
@@ -526,11 +507,11 @@ class ProjectDetailScreen extends ConsumerWidget {
   }
 }
 
-class _SummaryTab extends StatelessWidget {
+class _SummaryTab extends ConsumerWidget {
   final Map<String, dynamic> project;
   const _SummaryTab({required this.project});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListView(padding: const EdgeInsets.all(16), children: [
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         MoneyValue(project['contract_amount'] as int? ?? 0, withToman: true, prefix: 'قرارداد: ', style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -547,6 +528,23 @@ class _SummaryTab extends StatelessWidget {
       ])),
       const SizedBox(height: 12),
       _ProjectActivity(projectId: project['id'] as String),
+      const SizedBox(height: 24),
+      // دکمهٔ حذف عمداً در انتهای صفحه است تا با لمس اتفاقی فعال نشود
+      DangerDeleteSection(
+        kind: EntityKind.project,
+        id: project['id'] as String,
+        name: (project['name'] as String?) ?? 'پروژه',
+        title: 'حذف کامل این پروژه',
+        description: 'حذف پروژه، تمام اطلاعات همین پروژه را پاک می‌کند و بازگشتی ندارد. '
+            'اگر فقط می‌خواهید پروژه از فهرست فعال‌ها خارج شود، از دکمهٔ ویرایش وضعیت آن را «متوقف» کنید.',
+        onDeleted: () async {
+          ref.invalidate(projectsProvider);
+          ref.invalidate(projectDetailProvider(project['id'] as String));
+          ref.invalidate(accountingProvider);
+          if (context.mounted) Navigator.pop(context);
+        },
+      ),
+      const SizedBox(height: 16),
     ]);
   }
 }

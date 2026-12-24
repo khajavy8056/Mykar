@@ -131,6 +131,29 @@ void main() {
       expect(log.isNotEmpty, isTrue, reason: 'حذف باید در تاریخچه ثبت شود');
     });
 
+    test('حذف کامل: سوابق مالی هم پاک می‌شوند و در حساب‌ها نمی‌مانند', () async {
+      await seedProjectTree();
+      final impact = await EntityDeletion.inspect(EntityKind.project, projectId);
+      expect(impact.hasFinancial, isTrue, reason: 'تراکنش/سند پروژه باید مالی شمرده شوند');
+      expect(impact.completeRows, greaterThanOrEqualTo(impact.deletedRows));
+
+      await EntityDeletion.delete(
+        EntityKind.project,
+        projectId,
+        scope: DeleteScope.complete,
+        confirmedWithHistory: true,
+      );
+
+      expect((await AppDatabase.query('projects')).isEmpty, isTrue);
+      expect((await AppDatabase.query('attendance')).isEmpty, isTrue);
+      expect((await AppDatabase.query('tasks')).isEmpty, isTrue);
+      expect((await AppDatabase.query('transactions')).isEmpty, isTrue,
+          reason: 'در حذف کامل، تراکنش پروژه هم پاک می‌شود');
+      expect((await AppDatabase.query('documents')).isEmpty, isTrue);
+      expect((await AppDatabase.query('employees')).length, 1,
+          reason: 'کارمند به‌خاطر حذف پروژه نباید پاک شود');
+    });
+
     test('پروژهٔ بدون سابقه: حذف ساده', () async {
       await AppDatabase.insert('projects', {
         'id': 'prj-empty',
@@ -166,6 +189,32 @@ void main() {
       final emp = (await AppDatabase.query('employees')).single;
       expect(emp['status'], 'غیرفعال');
       expect((await AppDatabase.query('attendance')).length, 1);
+    });
+
+    test('حذف کامل کارمند: تراکنش و سندِ خودش هم پاک می‌شود، تراکنش پروژه می‌ماند', () async {
+      await seedProjectTree();
+      await AppDatabase.insert('transactions', {
+        'id': 'tx-project-only',
+        'type': 'دریافت',
+        'title': 'دریافت از کارفرما',
+        'amount': 900000,
+        'date': '2026-01-15T00:00:00.000',
+        'project_id': projectId,
+        'created_at': '2026-01-15T00:00:00.000',
+        'updated_at': '2026-01-15T00:00:00.000',
+      });
+
+      await EntityDeletion.delete(
+        EntityKind.employee,
+        employeeId,
+        scope: DeleteScope.complete,
+        confirmedWithHistory: true,
+      );
+
+      final txs = await AppDatabase.query('transactions');
+      expect(txs.length, 1, reason: 'فقط تراکنشِ خود کارمند پاک می‌شود');
+      expect(txs.single['id'], 'tx-project-only');
+      expect((await AppDatabase.query('documents')).isEmpty, isTrue);
     });
   });
 
@@ -235,21 +284,48 @@ void main() {
     });
   });
 
-  group('اتصال صفحه‌ها', () {
+  group('اتصال صفحه‌ها و تأیید سخت', () {
     String read(String path) => File(path).readAsStringSync();
 
-    test('هر چهار صفحه دکمهٔ حذف دارند', () {
-      expect(read('lib/features/projects/projects_screen.dart').contains('showEntityDeleteSheet'), isTrue);
-      expect(read('lib/features/employees/employees_screen.dart').contains('showEntityDeleteSheet'), isTrue);
-      expect(read('lib/features/tools/tools_screen.dart').contains('showEntityDeleteSheet'), isTrue);
-      expect(read('lib/features/warehouse/warehouse_screen.dart').contains('showEntityDeleteSheet'), isTrue);
+    test('هر چهار صفحه مسیر حذف دارند و دکمه در انتهای صفحه است', () {
+      for (final path in [
+        'lib/features/projects/projects_screen.dart',
+        'lib/features/employees/employees_screen.dart',
+        'lib/features/tools/tools_screen.dart',
+      ]) {
+        final src = read(path);
+        expect(src.contains('DangerDeleteSection'), isTrue, reason: '$path → منطقهٔ خطر');
+        expect(src.contains('showEntityDeleteSheet'), isFalse,
+            reason: '$path → حذف باید فقط از انتهای صفحه (DangerDeleteSection) باشد، نه دکمهٔ مستقیم');
+      }
+      final wh = read('lib/features/warehouse/warehouse_screen.dart');
+      expect(wh.contains('showEntityDeleteSheet'), isTrue, reason: 'انبار → حذف کالا از منوی کارت');
+      expect(wh.contains('حذف کامل کالا'), isTrue);
     });
 
-    test('پیام تأیید، تیک آگاهی و گزینهٔ بایگانی دارد', () {
+    test('دکمهٔ حذف در AppBar پروژه/کارمند/ابزار نیست (لمس اتفاقی)', () {
+      for (final path in [
+        'lib/features/projects/projects_screen.dart',
+        'lib/features/employees/employees_screen.dart',
+        'lib/features/tools/tools_screen.dart',
+      ]) {
+        final src = read(path);
+        expect(src.contains("tooltip: 'حذف"), isFalse, reason: '$path → دکمهٔ حذف در نوار بالا نباید باشد');
+      }
+    });
+
+    test('تأیید حذف: تیک آگاهی + تایپ کلمهٔ «حذف» + پرسش نهایی', () {
       final src = read('lib/core/widgets/entity_delete_sheet.dart');
-      expect(src.contains('می‌دانم و می‌خواهم با همهٔ سوابقش حذف شود'), isTrue);
+      expect(src.contains("const String kDeleteConfirmWord = 'حذف'"), isTrue);
+      expect(src.contains('برای فعال شدن دکمه، کلمهٔ'), isTrue);
+      expect(src.contains('آیا مطمئن هستید؟'), isTrue);
+      expect(src.contains('این عمل قابل بازگشت نیست'), isTrue);
+      expect(src.contains('می‌دانم این اطلاعات برای همیشه پاک می‌شود'), isTrue);
+      // دو حالت حذف، جدا از «غیرفعال/توقف»
+      expect(src.contains('حذف کامل برای همیشه'), isTrue);
       expect(src.contains('به‌جای حذف'), isTrue);
-      expect(src.contains('این کار قابل بازگشت نیست'), isTrue);
+      expect(src.contains('canDelete ? _askFinal : null'), isTrue,
+          reason: 'دکمهٔ حذف تا تکمیل تأییدها غیرفعال باشد');
     });
   });
 }

@@ -353,22 +353,6 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
         return MoneyScope(child: Scaffold(
           appBar: AppBar(title: Text('${e['first_name']} ${e['last_name']}'), actions: [
             const MoneyVisibilityButton(),
-            IconButton(
-              tooltip: 'حذف کارمند',
-              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-              onPressed: () async {
-                final done = await showEntityDeleteSheet(
-                  context,
-                  kind: EntityKind.employee,
-                  id: widget.employeeId,
-                  name: '${e['first_name']} ${e['last_name']}',
-                );
-                if (!done || !mounted) return;
-                ref.invalidate(employeesProvider);
-                ref.invalidate(accountingProvider);
-                Navigator.pop(context);
-              },
-            ),
             IconButton(icon: const Icon(Icons.edit), onPressed: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeFormScreen(existing: e)));
               setState(() {});
@@ -500,6 +484,22 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             AdjustmentList(employeeId: widget.employeeId),
             const SizedBox(height: 16),
             EmployeeWorkAndFinance(employeeId: widget.employeeId),
+            const SizedBox(height: 24),
+            // دکمهٔ حذف عمداً در انتهای پرونده است تا با لمس اتفاقی فعال نشود
+            DangerDeleteSection(
+              kind: EntityKind.employee,
+              id: widget.employeeId,
+              name: '${e['first_name']} ${e['last_name']}',
+              title: 'حذف کامل این کارمند',
+              description: 'حذف کارمند، اطلاعات و سوابق همین کارمند را پاک می‌کند و بازگشتی ندارد. '
+                  'اگر فقط همکاری تمام شده، به‌جای حذف وضعیت او را «پایان همکاری» یا «غیرفعال» کنید تا سوابق بماند.',
+              onDeleted: () async {
+                ref.invalidate(employeesProvider);
+                ref.invalidate(accountingProvider);
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+            const SizedBox(height: 16),
           ]),
         ));
       },
