@@ -30,8 +30,11 @@ class DemoData {
     return rows.isNotEmpty;
   }
 
-  /// حذف کامل داده نمایشی از همه جدول‌ها
+  /// حذف کامل داده نمایشی از همه جدول‌های **دیتابیس دمو**
   static Future<void> clear() async {
+    if (!AppDatabase.isDemoMode) {
+      throw StateError('پاک‌سازی دادهٔ نمایشی فقط در دیتابیس دمو مجاز است');
+    }
     const tables = [
       'employee_adjustments',
       'salary_payments',
@@ -60,8 +63,14 @@ class DemoData {
     } catch (_) {}
   }
 
-  /// ساخت داده نمایشی چندماهه
+  /// ساخت داده نمایشی چندماهه — **فقط** در دیتابیس مستقل دمو
+  ///
+  /// این نگهبان عمداً سخت‌گیرانه است: اگر کسی به‌اشتباه این تابع را در حالت
+  /// معمولی صدا بزند، به‌جای آلوده‌کردن اطلاعات واقعی، خطا می‌دهد.
   static Future<int> seed() async {
+    if (!AppDatabase.isDemoMode) {
+      throw StateError('دادهٔ نمایشی فقط در دیتابیس مستقل دمو ساخته می‌شود (DemoSession.enter)');
+    }
     await clear();
     final db = await AppDatabase.database;
     final batch = db.batch();

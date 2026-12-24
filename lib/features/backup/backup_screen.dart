@@ -9,7 +9,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/accounting/accounting_repository.dart';
-import '../../core/demo/demo_data.dart';
+import '../../core/database/app_database.dart';
+import '../../core/demo/demo_session.dart';
+import '../../core/demo/demo_switch_ui.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
@@ -35,8 +37,6 @@ class BackupScreen extends ConsumerStatefulWidget {
 class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool _busy = false;
   bool _demoBusy = false;
-  bool _demoExists = false;
-  int _demoRows = 0;
   List<Map<String, dynamic>> _backups = [];
   String? _lastAt;
   String? _lastSize;
@@ -90,11 +90,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final at = await BackupService.getSetting('last_backup_at');
     final size = await BackupService.getSetting('last_backup_size');
     final status = await BackupService.getSetting('last_backup_status');
-    var demoExists = false;
     try {
-      demoExists = await DemoData.exists();
     } catch (_) {}
-    if (mounted) setState(() { _backups = list; _lastAt = at; _lastSize = size; _lastStatus = status; _demoExists = demoExists; });
+    if (mounted) setState(() { _backups = list; _lastAt = at; _lastSize = size; _lastStatus = status; });
   }
 
   void _refreshAll() {
@@ -116,40 +114,32 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     ref.invalidate(unreadNotificationsProvider);
   }
 
-  Future<void> _seedDemo() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ساخت داده نمایشی'),
-        content: const Text('چند ماه داده واقع‌نما در همه بخش‌ها ساخته می‌شود:\n\n۴ پروژه، ۶ نیرو، حضور ۱۵۰ روز، دوره‌های حقوق، پاداش و جریمه، ۶ ابزار با موجودی چندمحلی، انبار قطعات، تراکنش‌های مالی، چک‌ها و وظایف.\n\nداده‌های فعلی شما حذف نمی‌شوند؛ رکوردهای نمایشی جدا و با یک دکمه قابل پاک‌شدن هستند.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('بساز')),
-        ],
-      ),
-    );
-    if (ok != true) return;
+  Future<void> _enterDemo() async {
+    setState(() => _demoBusy = true);
+    // دیتابیس دمو ساخته/پر می‌شود و برنامه به همان فایل می‌رود
+    await switchDemoMode(context, enter: true);
+    if (mounted) setState(() => _demoBusy = false);
+  }
+
+  Future<void> _exitDemo() async {
     setState(() => _demoBusy = true);
     try {
-      final rows = await DemoData.seed();
-      _refreshAll();
       if (!mounted) return;
-      setState(() { _demoBusy = false; _demoExists = true; _demoRows = rows; });
-      showAppSnack(context, 'داده نمایشی ساخته شد (${PersianUtils.toFaNum(rows)} رکورد) — حالا نسخه پشتیبان بگیرید');
-      await _load();
+      setState(() => _demoBusy = false);
+      await switchDemoMode(context, enter: false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _demoBusy = false);
-      showAppSnack(context, friendlyError(e, action: 'ساخت داده نمایشی'), isError: true);
+      showAppSnack(context, friendlyError(e, action: 'خروج از پیش‌نمایش'), isError: true);
     }
   }
 
-  Future<void> _clearDemo() async {
+  Future<void> _deleteDemoDb() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('حذف داده نمایشی'),
-        content: const Text('همه رکوردهای نمایشی (با پیشوند demo) حذف می‌شوند. داده‌های واقعی شما دست نمی‌خورد. ادامه می‌دهید؟'),
+        title: const Text('حذف فایل پیش‌نمایش'),
+        content: const Text('فایل دیتابیس نمایشی (mykar-demo.db) حذف می‌شود. اطلاعات واقعی شما هیچ ارتباطی به این فایل ندارد و دست نمی‌خورد.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف کن')),
@@ -157,18 +147,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       ),
     );
     if (ok != true) return;
-    setState(() => _demoBusy = true);
-    try {
-      await DemoData.clear();
-      _refreshAll();
-      if (!mounted) return;
-      setState(() { _demoBusy = false; _demoExists = false; _demoRows = 0; });
-      showAppSnack(context, 'داده نمایشی حذف شد');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _demoBusy = false);
-      showAppSnack(context, friendlyError(e, action: 'حذف داده نمایشی'), isError: true);
-    }
+    final done = await DemoSession.deleteDemoDatabase();
+    if (!mounted) return;
+    showAppSnack(context, done ? 'فایل پیش‌نمایش حذف شد' : 'حذف فایل پیش‌نمایش انجام نشد', isError: !done);
   }
 
   @override
@@ -304,28 +285,55 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           ])),
           const SizedBox(height: 16),
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [Icon(Icons.auto_awesome, color: AppColors.secondary, size: 20), SizedBox(width: 6), Text('داده نمایشی برای کارفرما', style: TextStyle(fontWeight: FontWeight.bold))]),
+            const Row(children: [Icon(Icons.auto_awesome, color: AppColors.secondary, size: 20), SizedBox(width: 6), Text('پیش‌نمایش با دیتابیس جداگانه', style: TextStyle(fontWeight: FontWeight.bold))]),
             const SizedBox(height: 8),
-            const Text('شبیه‌سازی چند ماه استفاده واقعی در همه بخش‌ها: پروژه‌ها، نیروها، حضور و غیاب، حقوق، پاداش/جریمه، ابزارها، انبار، تراکنش‌ها، چک‌ها و وظایف.', style: TextStyle(fontSize: 11)),
+            const Text(
+              'دادهٔ نمایشی (۴ پروژه، ۶ نیرو، حضور چندماهه، حقوق، پاداش، ابزار، انبار، تراکنش و چک) دیگر داخل اطلاعات شما ساخته نمی‌شود؛ '
+              'یک فایل دیتابیس مستقل به نام mykar-demo.db دارد. با ورود به پیش‌نمایش، برنامه به همان فایل وصل می‌شود و با خروج، '
+              'دوباره اطلاعات واقعی خودتان برمی‌گردد — بدون یک رکورد تغییر.',
+              style: TextStyle(fontSize: 11, height: 1.75),
+            ),
+            const SizedBox(height: 8),
+            if (!AppDatabase.isDemoMode) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _demoBusy ? null : _enterDemo,
+                  icon: _demoBusy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Icon(Icons.play_circle_outline, size: 18),
+                  label: const Text('ورود به پیش‌نمایش (دیتابیس جدا)', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _demoBusy ? null : _deleteDemoDb,
+                  icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                  label: const Text('حذف فایل پیش‌نمایش', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.14), borderRadius: BorderRadius.circular(9)),
+                child: const Text('الان در حالت پیش‌نمایش هستید؛ اعداد این صفحه نمایشی‌اند و پشتیبان‌گیری/بازیابی در این حالت انجام نمی‌شود.',
+                    style: TextStyle(fontSize: 10.5, height: 1.7)),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _demoBusy ? null : _exitDemo,
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text('خروج از پیش‌نمایش و بازگشت به اطلاعات من', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+            ],
             const SizedBox(height: 6),
-            Text(_demoExists ? 'وضعیت: داده نمایشی فعال است' : 'وضعیت: داده نمایشی وجود ندارد', style: TextStyle(fontSize: 11, color: _demoExists ? AppColors.success : AppColors.textMuted(Theme.of(context).brightness), fontWeight: FontWeight.bold)),
-            if (_demoRows > 0) Text('${PersianUtils.toFaNum(_demoRows)} رکورد نمایشی ساخته شد', style: const TextStyle(fontSize: 11)),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: ElevatedButton.icon(
-                onPressed: _demoBusy ? null : _seedDemo,
-                icon: _demoBusy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Icon(Icons.play_circle_outline, size: 18),
-                label: const Text('ایجاد داده نمایشی', style: TextStyle(fontSize: 12)),
-              )),
-              const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(
-                onPressed: (_demoBusy || !_demoExists) ? null : _clearDemo,
-                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                label: const Text('حذف داده نمایشی', style: TextStyle(fontSize: 12)),
-              )),
-            ]),
-            const SizedBox(height: 6),
-            const Text('بعد از ساخت داده نمایشی، دکمه «ایجاد نسخه پشتیبان» را بزنید تا فایل .mkb آماده نمایش به کارفرما شود.', style: TextStyle(fontSize: 10)),
+            Text('نسخهٔ قدیمی (پیش از ۱.۹) داده را داخل دیتابیس واقعی می‌ساخت؛ در این نسخه با نسخهٔ اضطراری، فقط رکوردهای demo- و وابسته‌هایشان پاک می‌شوند.',
+                style: TextStyle(fontSize: 10, height: 1.6, color: AppColors.textMuted(Theme.of(context).brightness))),
           ])),
           const SizedBox(height: 16),
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

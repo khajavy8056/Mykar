@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/database/app_database.dart';
+import 'core/demo/demo_cleanup.dart';
 import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/app_sounds.dart';
@@ -76,7 +77,19 @@ class _AppBootstrapState extends State<AppBootstrap> {
       _phase = 'در حال آماده‌سازی پایگاه داده…';
     });
     try {
+      // همیشه با دیتابیس واقعی بالا می‌آییم؛ پیش‌نمایش هرگز خودکار شروع نمی‌شود
+      AppDatabase.isDemoMode = false;
       await AppDatabase.database.timeout(const Duration(seconds: 40));
+      // پاک‌سازی یک‌بارهٔ بقایای دادهٔ نمایشی نسخه‌های قدیمی از دیتابیس واقعی
+      // (با نسخهٔ اضطراری؛ فقط رکوردهای شناسه‌دار demo- و وابسته‌هایشان)
+      try {
+        final cleanup = await DemoCleanup.runOnce().timeout(const Duration(seconds: 20));
+        if (cleanup.removed > 0) {
+          await AppDatabase.logStartupError('DEMO_CLEANUP: ${cleanup.report}');
+        }
+      } catch (e) {
+        AppDatabase.logStartupError('DEMO_CLEANUP_FAILED: $e');
+      }
       // ساعت ذخیره‌شده بارگذاری و در پس‌زمینه با اینترنت همگام می‌شود
       // (اجرای برنامه را معطل نمی‌کند؛ در نبود اینترنت ساعت گوشی استفاده می‌شود)
       try {

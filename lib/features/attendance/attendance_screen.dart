@@ -3,6 +3,7 @@ import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
@@ -287,126 +288,311 @@ int _elapsedMinutes(Map<String, dynamic> attendance, {DateTime? nowInput}) =>
     AttendanceTime.elapsedMinutes(attendance, nowInput: nowInput ?? ClockService.now());
 
 /// شیت ثبت خروج: ساعت خودکار، قابل ویرایش، با پیش‌نمایش محاسبه
+///
+/// برای نیروی روزمزد، فیلد «دستمزد این شیفت» اضافه شده است؛ مقدار پیش‌فرض آن
+/// نرخ معتبر قرارداد همان پروژه در همان روز است و اگر کاربر آن را تغییر دهد،
+/// فقط برای همین رکورد حضور ذخیره می‌شود (نرخ قرارداد دست نمی‌خورد).
 Future<void> showCheckOutSheet(BuildContext context, Map<String, dynamic> attendance) async {
-  final now = TimeOfDay.fromDateTime(ClockService.now());
-  var out = now;
-  var breakMinutes = (attendance['break_minutes'] as int?) ?? 0;
-  var note = (attendance['note'] as String?) ?? '';
-  final inText = (attendance['check_in'] as String?) ?? '';
-
   await showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (c) => StatefulBuilder(builder: (c, setState) {
-      final minutes = _workedMinutesFor(attendance, out, breakMinutes);
-      return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('ثبت خروج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 4),
-              Text('ساعت ورود: ${PersianUtils.toFa(inText)} — ساعت خروج به‌صورت خودکار الان ثبت می‌شود',
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-              const SizedBox(height: 14),
-              GlassCard(
-                padding: const EdgeInsets.all(14),
-                onTap: () async {
-                  final picked = await showTimePicker(context: c, initialTime: out);
-                  if (picked != null) setState(() => out = picked);
-                },
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  const Text('ساعت خروج', style: TextStyle(fontSize: 12)),
-                  Text(PersianUtils.toFa('${out.hour.toString().padLeft(2, '0')}:${out.minute.toString().padLeft(2, '0')}'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const Icon(Icons.edit, size: 16),
-                ]),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                const Text('استراحت (دقیقه)', style: TextStyle(fontSize: 12)),
-                Expanded(
-                  child: Slider(
-                    value: breakMinutes.toDouble(),
-                    max: 120,
-                    divisions: 24,
-                    label: '$breakMinutes',
-                    onChanged: (v) => setState(() => breakMinutes = v.round()),
-                  ),
-                ),
-                Text(PersianUtils.toFaNum(breakMinutes), style: const TextStyle(fontSize: 12)),
+    builder: (c) => CheckOutSheet(attendance: attendance),
+  );
+}
+
+/// بدنهٔ شیت ثبت خروج (ویجت مستقل تا وضعیت نرخ/مبلغ پایدار بماند)
+class CheckOutSheet extends ConsumerStatefulWidget {
+  final Map<String, dynamic> attendance;
+  const CheckOutSheet({super.key, required this.attendance});
+
+  @override
+  ConsumerState<CheckOutSheet> createState() => _CheckOutSheetState();
+}
+
+class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
+  late TimeOfDay out = TimeOfDay.fromDateTime(ClockService.now());
+  late int breakMinutes = (widget.attendance['break_minutes'] as int?) ?? 0;
+  late String note = (widget.attendance['note'] as String?) ?? '';
+  final _shiftWage = TextEditingController();
+  AccountingEngine? _engine;
+  bool _loadingRate = true;
+  String _wageType = 'روزمزد';
+  int _contractRate = 0;
+
+  Map<String, dynamic> get attendance => widget.attendance;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRate();
+  }
+
+  @override
+  void dispose() {
+    _shiftWage.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRate() async {
+    try {
+      final engine = await AccountingRepository.load();
+      final empId = (attendance['employee_id'] ?? '').toString();
+      final projectId = attendance['project_id'] as String?;
+      final date = DateTime.tryParse((attendance['date'] as String?) ?? '') ?? ClockService.now();
+      final type = engine.wageTypeAt(empId, date, projectId: projectId);
+      final rate = engine.rateAt(empId, date, projectId: projectId);
+      if (!mounted) return;
+      setState(() {
+        _engine = engine;
+        _wageType = type;
+        _contractRate = rate;
+        _loadingRate = false;
+        // پیش‌فرض = نرخ قرارداد همان روز؛ اگر قبلاً برای این شیفت مبلغ اختصاصی ثبت شده، همان
+        final custom = engine.customShiftWage(attendance);
+        _shiftWage.text = moneyFieldText(custom ?? rate);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingRate = false);
+    }
+  }
+
+  bool get _customChanged {
+    final v = parseMoneyOrNull(_shiftWage.text);
+    return v != null && v != _contractRate;
+  }
+
+  /// آیا کاربر مبلغ را دست‌کاری کرده و نامعتبر است؟
+  String? get _wageError => moneyInputError(_shiftWage.text);
+
+  int get _previewAmount {
+    if (_engine == null) return 0;
+    final sample = Map<String, dynamic>.from(attendance)
+      ..['work_minutes'] = _normalMinutes(out, breakMinutes)
+      ..['overtime_minutes'] = _overtimeMinutes(out, breakMinutes)
+      ..['shift_wage'] = _customChanged ? parseMoneyOrNull(_shiftWage.text) : null;
+    return _engine!.attendanceEarning(sample);
+  }
+
+  int _totalMinutes(TimeOfDay out, int breakMinutes) => _workedMinutesFor(attendance, out, breakMinutes);
+
+  int _standardMinutes() {
+    if (_engine == null) return 8 * 60;
+    try {
+      final emp = (attendance['employee_id'] ?? '').toString();
+      final date = DateTime.tryParse((attendance['date'] as String?) ?? '') ?? ClockService.now();
+      final hours = _engine!.dailyHoursOf(emp, date: date, projectId: attendance['project_id'] as String?);
+      return (hours <= 0 ? 8 : hours) * 60;
+    } catch (_) {
+      return 8 * 60;
+    }
+  }
+
+  int _normalMinutes(TimeOfDay out, int breakMinutes) {
+    final total = _totalMinutes(out, breakMinutes);
+    final standard = _standardMinutes();
+    return total > standard ? standard : total;
+  }
+
+  int _overtimeMinutes(TimeOfDay out, int breakMinutes) {
+    final total = _totalMinutes(out, breakMinutes);
+    final standard = _standardMinutes();
+    return total > standard ? total - standard : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = _totalMinutes(out, breakMinutes);
+    final inText = (attendance['check_in'] as String?) ?? '';
+    final isDaily = _wageType != 'ساعتی';
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('ثبت خروج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 4),
+            Text('ساعت ورود: ${PersianUtils.toFa(inText)} — ساعت خروج به‌صورت خودکار الان ثبت می‌شود',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+            const SizedBox(height: 14),
+            GlassCard(
+              padding: const EdgeInsets.all(14),
+              onTap: () async {
+                final picked = await showTimePicker(context: context, initialTime: out);
+                if (picked != null) setState(() => out = picked);
+              },
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                const Text('ساعت خروج', style: TextStyle(fontSize: 12)),
+                Text(PersianUtils.toFa('${out.hour.toString().padLeft(2, '0')}:${out.minute.toString().padLeft(2, '0')}'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const Icon(Icons.edit, size: 16),
               ]),
-              TextField(
-                decoration: const InputDecoration(labelText: 'توضیحات', hintText: 'مثلاً: خروج زودتر / مأموریت'),
-                onChanged: (v) => note = v,
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              const Text('استراحت (دقیقه)', style: TextStyle(fontSize: 12)),
+              Expanded(
+                child: Slider(
+                  value: breakMinutes.toDouble(),
+                  max: 120,
+                  divisions: 24,
+                  label: '$breakMinutes',
+                  onChanged: (v) => setState(() => breakMinutes = v.round()),
+                ),
               ),
-              const SizedBox(height: 12),
-              GlassCard(
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(PersianUtils.toFaNum(breakMinutes), style: const TextStyle(fontSize: 12)),
+            ]),
+            const SizedBox(height: 4),
+            if (_loadingRate)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Row(children: [
+                  SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                  SizedBox(width: 8),
+                  Text('در حال خواندن نرخ قرارداد این پروژه...', style: TextStyle(fontSize: 10.5)),
+                ]),
+              )
+            else if (isDaily) ...[
+              const SizedBox(height: 6),
+              TextField(
+                controller: _shiftWage,
+                keyboardType: TextInputType.number,
+                inputFormatters: const [MoneyInputFormatter()],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'دستمزد این شیفت (تومان)',
+                  helperText: _wageError != null
+                      ? _wageError
+                      : (moneyFieldText(_contractRate).isEmpty
+                          ? 'برای این نیرو در این پروژه قراردادی ثبت نشده است'
+                          : _customChanged
+                              ? 'مبلغ اختصاصی فقط برای همین شیفت ذخیره می‌شود — نرخ قرارداد تغییری نمی‌کند'
+                              : 'پیش‌فرض از قرارداد این پروژه در همین روز خوانده شده است'),
+                  helperMaxLines: 3,
+                  suffixIcon: _customChanged
+                      ? IconButton(
+                          tooltip: 'بازگشت به نرخ قرارداد',
+                          icon: const Icon(Icons.restore, size: 18),
+                          onPressed: () => setState(() => _shiftWage.text = moneyFieldText(_contractRate)),
+                        )
+                      : null,
+                ),
+              ),
+              if (_customChanged && _contractRate > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    const Icon(Icons.info_outline, size: 14, color: AppColors.warning),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text('نرخ قرارداد: ${PersianUtils.formatMoneyToman(_contractRate)} — این تغییر روی شبفت‌های دیگر اثر ندارد',
+                          style: const TextStyle(fontSize: 10, color: AppColors.warning)),
+                    ),
+                  ]),
+                ),
+            ] else
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('دستمزد این نیرو ساعتی است؛ محاسبه بر اساس ساعت کارکرد و اضافه‌کاری انجام می‌شود.',
+                    style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
+              ),
+            const SizedBox(height: 10),
+            TextField(
+              decoration: const InputDecoration(labelText: 'توضیحات', hintText: 'مثلاً: خروج زودتر / مأموریت'),
+              onChanged: (v) => note = v,
+            ),
+            const SizedBox(height: 12),
+            GlassCard(
+              child: Column(children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   const Text('کارکرد محاسبه‌شده', style: TextStyle(fontSize: 12)),
                   Text(PersianUtils.durationText(Duration(minutes: minutes)),
                       style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
                 ]),
+                if (!_loadingRate && minutes > 0 && _engine != null) ...[
+                  const SizedBox(height: 6),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    const Text('دستمزد این شیفت', style: TextStyle(fontSize: 12)),
+                    Text(PersianUtils.formatMoneyToman(_previewAmount),
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.success)),
+                  ]),
+                  if (isDaily && _customChanged)
+                    const Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('با مبلغ اختصاصی همین شیفت محاسبه شد',
+                          style: TextStyle(fontSize: 9.5, color: AppColors.warning)),
+                    ),
+                ],
+              ]),
+            ),
+            if (minutes <= 0) ...[
+              const SizedBox(height: 8),
+              const Text('زمان کارکرد نامعتبر است؛ ساعت خروج را بررسی کنید.', style: TextStyle(fontSize: 11, color: AppColors.danger)),
+            ],
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  if (minutes <= 0) {
+                    showAppSnack(context, 'زمان کارکرد نامعتبر است', isError: true);
+                    return;
+                  }
+                  if (isDaily && _wageError != null) {
+                    showAppSnack(context, _wageError!, isError: true);
+                    return;
+                  }
+                  final nowIso = ClockService.now().toIso8601String();
+                  // تفکیک کارکرد عادی و اضافه‌کاری بر پایه ساعت کاری روزانه کارمند
+                  final empRows = await AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]);
+                  final dailyHours = (empRows.isNotEmpty ? (empRows.first['daily_hours'] as int?) : null) ?? 8;
+                  final standard = (dailyHours <= 0 ? 8 : dailyHours) * 60;
+                  final normalMinutes = minutes > standard ? standard : minutes;
+                  final overtimeMinutes = minutes > standard ? minutes - standard : 0;
+                  // مبلغ اختصاصی فقط اگر کاربر آن را تغییر داده باشد ذخیره می‌شود
+                  final custom = isDaily && _customChanged ? parseMoneyOrNull(_shiftWage.text) : null;
+                  await AppDatabase.update('attendance', {
+                    'check_out': PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, out.hour, out.minute)),
+                    'work_minutes': normalMinutes,
+                    'overtime_minutes': overtimeMinutes,
+                    'break_minutes': breakMinutes,
+                    'status': 'بسته',
+                    'note': note,
+                    'shift_wage': custom,
+                    'shift_wage_source': custom != null ? shiftWageSourceCustom : shiftWageSourceContract,
+                    'shift_base_rate': _contractRate,
+                    'updated_at': nowIso,
+                  }, where: 'id = ?', whereArgs: [attendance['id']]);
+                  await AppDatabase.logAudit('attendance', attendance['id'] as String, 'check_out',
+                      '${minutes}m${custom != null ? ' • دستمزد اختصاصی $custom' : ''}');
+                  await ActivityLog.add(
+                    entityType: 'attendance',
+                    entityId: attendance['id'] as String,
+                    projectId: attendance['project_id'] as String?,
+                    employeeId: attendance['employee_id'] as String?,
+                    action: 'ثبت خروج',
+                    after: '${PersianUtils.durationText(Duration(minutes: minutes))}'
+                        '${custom != null ? ' — دستمزد اختصاصی ${PersianUtils.formatMoneyToman(custom)}' : ''}',
+                  );
+                  // صدا فقط بعد از ثبت قطعی خروج
+                  await AppSounds.play(AppSound.checkout);
+                  await NotificationEngine.sync();
+                  if (!mounted) return;
+                  Navigator.pop(context);
+                  showAppSnack(context, 'خروج ثبت شد — ${PersianUtils.durationText(Duration(minutes: minutes))}');
+                },
+                icon: const Icon(Icons.check),
+                label: const Text('ثبت خروج'),
               ),
-              if (minutes <= 0) ...[
-                const SizedBox(height: 8),
-                const Text('زمان کارکرد نامعتبر است؛ ساعت خروج را بررسی کنید.', style: TextStyle(fontSize: 11, color: AppColors.danger)),
-              ],
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    if (minutes <= 0) {
-                      showAppSnack(context, 'زمان کارکرد نامعتبر است', isError: true);
-                      return;
-                    }
-                    final nowIso = ClockService.now().toIso8601String();
-                    // تفکیک کارکرد عادی و اضافه‌کاری بر پایه ساعت کاری روزانه کارمند
-                    final empRows = await AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]);
-                    final dailyHours = (empRows.isNotEmpty ? (empRows.first['daily_hours'] as int?) : null) ?? 8;
-                    final standard = (dailyHours <= 0 ? 8 : dailyHours) * 60;
-                    final normalMinutes = minutes > standard ? standard : minutes;
-                    final overtimeMinutes = minutes > standard ? minutes - standard : 0;
-                    await AppDatabase.update('attendance', {
-                      'check_out': PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, out.hour, out.minute)),
-                      'work_minutes': normalMinutes,
-                      'overtime_minutes': overtimeMinutes,
-                      'break_minutes': breakMinutes,
-                      'status': 'بسته',
-                      'note': note,
-                      'updated_at': nowIso,
-                    }, where: 'id = ?', whereArgs: [attendance['id']]);
-                    await AppDatabase.logAudit('attendance', attendance['id'] as String, 'check_out', '${minutes}m');
-                    await ActivityLog.add(
-                      entityType: 'attendance',
-                      entityId: attendance['id'] as String,
-                      projectId: attendance['project_id'] as String?,
-                      employeeId: attendance['employee_id'] as String?,
-                      action: 'ثبت خروج',
-                      after: '${PersianUtils.durationText(Duration(minutes: minutes))}',
-                    );
-                    // صدا فقط بعد از ثبت قطعی خروج
-                    await AppSounds.play(AppSound.checkout);
-                    await NotificationEngine.sync();
-                    if (c.mounted) {
-                      Navigator.pop(c);
-                      showAppSnack(context, 'خروج ثبت شد — ${PersianUtils.durationText(Duration(minutes: minutes))}');
-                    }
-                  },
-                  icon: const Icon(Icons.check),
-                  label: const Text('ثبت خروج'),
-                ),
-              ),
-            ]),
-          ),
+            ),
+          ]),
         ),
-      );
-    }),
-  );
+      ),
+    );
+  }
 }
 
 /// کارکرد بین لحظه ورود ثبت‌شده و ساعت خروج انتخابی (شیفت شبانه هم درست است)
@@ -418,19 +604,29 @@ int _workedMinutesFor(Map<String, dynamic> attendance, TimeOfDay out, int breakM
 }
 
 /// لیست سوابق (تکمیل‌شده)
-class _AttendanceTile extends StatelessWidget {
+class _AttendanceTile extends ConsumerWidget {
   final Map<String, dynamic> attendance;
   final VoidCallback onChanged;
   const _AttendanceTile({required this.attendance, required this.onChanged});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final engineAsync = ref.watch(accountingProvider);
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]),
       builder: (c, snap) {
         final emp = (snap.data?.isNotEmpty ?? false) ? snap.data!.first : null;
         final minutes = (attendance['work_minutes'] as int?) ?? 0;
         final open = _isOpen(attendance);
+        final engine = engineAsync.valueOrNull;
+        ShiftEarning? earning;
+        if (engine != null && !open) {
+          try {
+            earning = engine.earningDetail(attendance);
+          } catch (_) {
+            earning = null;
+          }
+        }
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: GlassCard(
@@ -453,6 +649,19 @@ class _AttendanceTile extends StatelessWidget {
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(open ? 'باز' : PersianUtils.durationText(Duration(minutes: minutes)),
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: open ? AppColors.warning : null)),
+                if (earning != null && earning.amount > 0)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    MoneyText(earning.amount, withToman: true,
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success)),
+                    if (earning.isCustom) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.16), borderRadius: BorderRadius.circular(5)),
+                        child: const Text('اختصاصی', style: TextStyle(fontSize: 8, color: AppColors.warning, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ]),
                 if (open)
                   TextButton(
                     style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 24)),
@@ -654,7 +863,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف', style: TextStyle(fontSize: 12))),
           FilledButton(
             onPressed: () async {
-              final amount = int.tryParse(PersianUtils.toEnDigits(rate.text).replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+              final amount = parseMoney(rate.text);
               if (amount <= 0) return;
               final iso = DateTime.now().toIso8601String().substring(0, 10);
               await AppDatabase.insert('project_contracts', {

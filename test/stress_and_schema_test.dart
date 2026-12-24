@@ -118,11 +118,34 @@ void main() {
     expect(tb.difference.abs(), lessThanOrEqualTo(1), reason: 'جمع بدهکار و بستانکار باید برابر باشد');
   });
 
-  group('قرارداد اسکیمای دیتابیس (نسخه ۷)', () {
+  group('قرارداد اسکیمای دیتابیس (نسخه ۸)', () {
     final src = File('lib/core/database/app_database.dart').readAsStringSync();
 
-    test('نسخهٔ دیتابیس ۷ است', () {
-      expect(src.contains('static const int dbVersion = 7;'), isTrue);
+    test('نسخهٔ دیتابیس ۸ است', () {
+      expect(src.contains('static const int dbVersion = 8;'), isTrue);
+    });
+
+    test('مایگریشن v8 فقط ستون اضافه می‌کند (بدون حذف/بازسازی جدول)', () {
+      expect(src.contains('if (oldVersion < 8)'), isTrue);
+      expect(src.contains("_addColumnIfMissing(db, 'attendance', 'shift_wage', 'INTEGER')"), isTrue);
+      expect(src.contains("_addColumnIfMissing(db, 'attendance', 'shift_wage_source'"), isTrue);
+      expect(src.contains("_addColumnIfMissing(db, 'attendance', 'shift_base_rate'"), isTrue);
+    });
+
+    test('ستون‌های شیفت در CREATE TABLE و ترمیم ساختار هم هستند', () {
+      expect(src.contains('shift_wage INTEGER'), isTrue);
+      expect(src.contains("['attendance', 'shift_wage', 'INTEGER']"), isTrue);
+      expect(src.contains("['attendance', 'shift_base_rate', 'INTEGER NOT NULL DEFAULT 0']"), isTrue);
+    });
+
+    test('هیچ DROP TABLE یا بازسازی مخرب دیتابیس وجود ندارد', () {
+      expect(src.contains('DROP TABLE'), isFalse);
+      expect(src.contains('deleteDatabase(path)'), isFalse, reason: 'فایل دیتابیس واقعی هرگز حذف نمی‌شود');
+    });
+
+    test('ستون‌های جدید مقدار پیش‌فرض دارند تا رکوردهای قدیمی سالم بمانند', () {
+      expect(src.contains("shift_wage_source TEXT NOT NULL DEFAULT 'قرارداد'"), isTrue);
+      expect(src.contains('shift_base_rate INTEGER NOT NULL DEFAULT 0'), isTrue);
     });
 
     test('جداول کلیدی وجود دارند', () {

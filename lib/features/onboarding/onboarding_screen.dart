@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_info.dart';
 import '../../core/database/app_database.dart';
-import '../../core/demo/demo_data.dart';
+import '../../core/demo/demo_session.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_settings.dart';
@@ -170,7 +170,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _startDemo() async {
     setState(() => _busy = true);
     try {
-      await DemoData.seed();
+      // پیش‌نمایش در دیتابیس مستقل خودش اجرا می‌شود؛ اطلاعات واقعی کاربر دست نمی‌خورد
+      await DemoSession.enter();
+      resetDataCaches(context);
       await AppSettings.set(AppSettings.onboardingDone, '1');
       await AppSettings.load(force: true);
       if (!mounted) return;
@@ -418,7 +420,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           'bank': bank.text.trim(),
           'title': title.text.trim().isEmpty ? 'حساب اصلی' : title.text.trim(),
           'card': card.text.trim(),
-          'balance': '${int.tryParse(balance.text.replaceAll(RegExp(r'\D'), '')) ?? 0}',
+          'balance': '${parseMoney(balance.text)}',
         });
       });
     }
@@ -503,7 +505,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await AppSettings.set(AppSettings.currency, _currency);
     await AppSettings.set(AppSettings.workHours, '${int.tryParse(_hours.text.trim()) ?? 8}');
     await AppSettings.set(
-        AppSettings.overtimeRateDefault, '${int.tryParse(_overtime.text.replaceAll(RegExp(r'\D'), '')) ?? 0}');
+        AppSettings.overtimeRateDefault, '${parseMoney(_overtime.text)}');
 
     // حساب‌های بانکی
     for (final acc in _accounts) {

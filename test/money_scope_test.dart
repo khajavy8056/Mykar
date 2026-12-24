@@ -122,7 +122,6 @@ void main() {
       'lib/core/widgets/employee_adjustment.dart', // داخل همان صفحه
       'lib/core/widgets/common_widgets.dart', // StatCard مشترک
       'lib/core/widgets/expandable_row.dart', // DetailLine مشترک
-      'lib/features/finance/transaction_form_screen.dart', // ورودی مبلغ، داخل صفحهٔ تراکنش‌ها
       'lib/features/onboarding/onboarding_screen.dart', // فقط دادهٔ نمونه در راه‌اندازی
       'lib/core/utils/persian_utils.dart', // توابع قالب‌بندی
       'lib/core/accounting/payroll_service.dart', // محاسبات، بدون UI

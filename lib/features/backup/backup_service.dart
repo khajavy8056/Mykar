@@ -34,6 +34,10 @@ class BackupService {
   /// پشتیبان کامل: دیتابیس + پوشه اسناد و تصاویر
   static Future<BackupResult> createBackup({String? password, bool encrypt = true}) async {
     try {
+      // دادهٔ نمایشی هرگز بکاپ گرفته نمی‌شود (وگرنه می‌تواند به دیتابیس واقعی برگردد)
+      if (AppDatabase.isDemoMode) {
+        return BackupResult(success: false, error: 'در حالت پیش‌نمایش پشتیبان‌گیری انجام نمی‌شود — ابتدا از پیش‌نمایش خارج شوید');
+      }
       final dbPath = await AppDatabase.databasePath;
       // اطمینان از نوشته شدن WAL — این PRAGMA خروجی دارد و باید با rawQuery اجرا شود
       // (اجرای آن با execute باعث خطای پشتیبان‌گیری می‌شد)
@@ -175,8 +179,24 @@ class BackupService {
   }
 
   /// بازیابی اتمیک: ابتدا نسخه اضطراری از وضعیت فعلی، سپس جایگزینی
+  /// آیا دیتابیسی که در این آرشیو هست، «نمایشی» است؟
+  /// نشانه‌ها: نام فایل/فایل آرشیو دمو، یا تمام پروژه‌های آن با شناسهٔ demo شروع شود.
+  static bool looksLikeDemoDatabase(List<int> dbBytes, {String? fileName}) {
+    final name = (fileName ?? '').toLowerCase();
+    if (name.contains('demo')) return true;
+    final text = String.fromCharCodes(dbBytes.take(300000));
+    final demoProjects = RegExp(r'demo-prj-').allMatches(text).length;
+    final realProjects = RegExp(r'prj-1\d{9,}').allMatches(text).length;
+    // اگر نشانهٔ دمو دیده شود و نشانهٔ دادهٔ واقعی نباشد → نسخهٔ نمایشی است
+    return demoProjects > 0 && realProjects == 0;
+  }
+
   static Future<BackupResult> restore(String path, {String? password}) async {
     try {
+      // در حالت پیش‌نمایش هرگز دیتابیس واقعی بازنویسی نمی‌شود
+      if (AppDatabase.isDemoMode) {
+        return BackupResult(success: false, error: 'در حالت پیش‌نمایش بازیابی انجام نمی‌شود — ابتدا از پیش‌نمایش خارج شوید');
+      }
       final check = await validateBackup(path, password: password);
       if (!check.ok) return BackupResult(success: false, error: check.message);
 
@@ -194,11 +214,20 @@ class BackupService {
       }
       final archive = ZipDecoder().decodeBytes(bytes);
       final dbEntry = archive.files.firstWhere((f) => f.name == 'data/mykar.db');
+      // محافظ حیاتی: فایل نمایشی هرگز روی اطلاعات واقعی بازیابی نمی‌شود
+      final dbBytes = List<int>.from(dbEntry.content as List<int>);
+      if (looksLikeDemoDatabase(dbBytes, fileName: p.basename(path))) {
+        return BackupResult(
+          success: false,
+          error: 'این فایل، «نسخهٔ نمایشی» است و روی اطلاعات واقعی بازیابی نمی‌شود. '
+              'برای دیدن نمونه، از بخش پیش‌نمایش استفاده کنید که دیتابیس جداگانه دارد.',
+        );
+      }
 
       // نوشتن در فایل موقت، سپس جابه‌جایی اتمیک
       final dbPath = await AppDatabase.databasePath;
       final tmp = File('$dbPath.restore_tmp');
-      await tmp.writeAsBytes(dbEntry.content as List<int>);
+      await tmp.writeAsBytes(dbBytes);
 
       await AppDatabase.close();
       final current = File(dbPath);

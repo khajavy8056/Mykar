@@ -222,7 +222,7 @@ class _ChequeList extends ConsumerWidget {
 /// فرم ثبت/ویرایش چک
 Future<void> showChequeSheet(BuildContext context, {String direction = 'دریافتی', Map<String, dynamic>? existing}) async {
   final number = TextEditingController(text: (existing?['cheque_number'] as String?) ?? '');
-  final amount = TextEditingController(text: existing == null ? '' : '${existing['amount']}');
+  final amount = TextEditingController(text: existing == null ? '' : moneyFieldText(existing['amount']));
   final bank = TextEditingController(text: (existing?['bank_name'] as String?) ?? '');
   final issuer = TextEditingController(text: (existing?['issuer_name'] as String?) ?? '');
   final receiver = TextEditingController(text: (existing?['receiver_name'] as String?) ?? '');
@@ -344,7 +344,7 @@ Future<void> showChequeSheet(BuildContext context, {String direction = 'دریا
                 child: ElevatedButton(
                   onPressed: () async {
                     final n = number.text.trim();
-                    final a = int.tryParse(amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+                    final a = parseMoney(amount.text);
                     if (n.isEmpty) {
                       showAppSnack(context, 'شماره چک الزامی است', isError: true);
                       return;

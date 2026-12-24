@@ -209,7 +209,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
             onChanged: (v) => setState(() => _to = v),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _amount, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ (تومان) *', helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)), onChanged: (_) => setState(() {})),
+          TextField(controller: _amount, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ (تومان) *', helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(parseMoney(_amount.text))), onChanged: (_) => setState(() {})),
           const SizedBox(height: 12),
           TextField(controller: _tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
           const SizedBox(height: 12),
@@ -224,7 +224,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
   }
 
   Future<void> _save() async {
-    final amount = int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final amount = parseMoney(_amount.text);
     if (_from == null || _to == null) { showAppSnack(context, 'حساب مبدأ و مقصد را انتخاب کنید', isError: true); return; }
     if (_from == _to) { showAppSnack(context, 'حساب مبدأ و مقصد نباید یکی باشند', isError: true); return; }
     if (amount <= 0) { showAppSnack(context, 'مبلغ نامعتبر است', isError: true); return; }

@@ -4,6 +4,9 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/backup/auto_backup.dart';
+import '../../core/database/app_database.dart';
+import '../../core/demo/demo_session.dart';
+import '../../core/providers.dart';
 import '../../core/media/stock_image_service.dart';
 import '../../core/settings/app_sounds.dart';
 import '../../core/theme/app_colors.dart';
@@ -82,7 +85,40 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     ];
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
+      body: Column(children: [
+        if (AppDatabase.isDemoMode)
+          Material(
+            color: AppColors.warning.withOpacity(0.16),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                child: Row(children: [
+                  const Icon(Icons.visibility_outlined, size: 16, color: AppColors.warning),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text('حالت پیش‌نمایش — داده‌های نمایشی (دیتابیس جدا از اطلاعات شما)',
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.warning)),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await DemoSession.exit();
+                      if (!context.mounted) return;
+                      resetDataCaches(context);
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('از پیش‌نمایش خارج شدید — اطلاعات واقعی شما بازگشت')),
+                      );
+                    },
+                    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 30)),
+                    child: const Text('خروج', style: TextStyle(fontSize: 11)),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        Expanded(child: IndexedStack(index: _index, children: pages)),
+      ]),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(

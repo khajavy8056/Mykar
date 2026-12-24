@@ -142,7 +142,7 @@ Future<void> showAdjustmentSheet(
                   prefixIcon: const Icon(Icons.payments_outlined),
                   helperText: amount.text.isEmpty
                       ? null
-                      : PersianUtils.formatMoneyToman(int.tryParse(amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0),
+                      : PersianUtils.formatMoneyToman(parseMoney(amount.text)),
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -167,7 +167,7 @@ Future<void> showAdjustmentSheet(
                   onPressed: saving
                       ? null
                       : () async {
-                          final value = int.tryParse(amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+                          final value = parseMoney(amount.text);
                           if (value <= 0) {
                             showAppSnack(c, 'مبلغ معتبر وارد کنید', isError: true);
                             return;

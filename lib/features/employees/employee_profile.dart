@@ -100,7 +100,12 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
               ]),
             )
           else
-            ...data.groups.map((g) => _ProjectWorkCard(group: g, adjustments: data.adjustments, transactions: data.transactions)),
+            ...data.groups.map((g) => _ProjectWorkCard(
+                  group: g,
+                  engine: data.engine,
+                  adjustments: data.adjustments,
+                  transactions: data.transactions,
+                )),
           const SizedBox(height: 18),
           _PaymentsSection(data: data, account: account),
           const SizedBox(height: 18),
@@ -362,9 +367,10 @@ class _SummaryCard extends StatelessWidget {
 // ---------------------------------------------------------------------------
 class _ProjectWorkCard extends StatelessWidget {
   final _ProjectGroup group;
+  final AccountingEngine engine;
   final List<Map<String, dynamic>> adjustments;
   final List<Map<String, dynamic>> transactions;
-  const _ProjectWorkCard({required this.group, required this.adjustments, required this.transactions});
+  const _ProjectWorkCard({required this.group, required this.engine, required this.adjustments, required this.transactions});
 
   @override
   Widget build(BuildContext context) {
@@ -406,7 +412,7 @@ class _ProjectWorkCard extends StatelessWidget {
             ]),
             children: [
               const Divider(height: 12),
-              ...group.rows.map((a) => _WorkRow(attendance: a)),
+              ...group.rows.map((a) => _WorkRow(attendance: a, engine: engine)),
               if (group.overtime > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -453,7 +459,8 @@ class _ProjectWorkCard extends StatelessWidget {
 /// یک ردیف کارکرد روزانه: تاریخ + ساعت ورود/خروج + مدت + اضافه‌کاری
 class _WorkRow extends StatelessWidget {
   final Map<String, dynamic> attendance;
-  const _WorkRow({required this.attendance});
+  final AccountingEngine engine;
+  const _WorkRow({required this.attendance, required this.engine});
 
   @override
   Widget build(BuildContext context) {
@@ -466,6 +473,8 @@ class _WorkRow extends StatelessWidget {
     final outText = isOpen ? 'باز' : PersianUtils.timeText(outRaw);
     final type = (attendance['type'] as String?) ?? 'حضور';
     final date = DateTime.tryParse((attendance['date'] as String?) ?? '');
+    // دستمزد همین روز — با منبع نرخ (قرارداد یا اختصاصی همین شیفت)
+    final earning = engine.earningDetail(attendance);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -479,6 +488,19 @@ class _WorkRow extends StatelessWidget {
           DetailLine(label: 'کارکرد', value: PersianUtils.durationText(Duration(minutes: work)), icon: Icons.timelapse),
           DetailLine(label: 'اضافه‌کاری', value: PersianUtils.durationText(Duration(minutes: overtime)), icon: Icons.more_time),
           DetailLine(label: 'نوع رکورد', value: type, icon: Icons.category_outlined),
+          DetailLine(label: 'نوع دستمزد این روز', value: earning.wageType, icon: Icons.payments_outlined),
+          DetailLine(
+              label: earning.isCustom ? 'دستمزد اختصاصی این شیفت' : 'نرخ قرارداد در این روز',
+              amount: earning.baseRate,
+              withToman: true,
+              icon: Icons.price_change_outlined,
+              color: earning.isCustom ? AppColors.warning : null),
+          if (earning.isCustom)
+            DetailLine(label: 'نرخ قرارداد همان روز', amount: earning.contractRate, withToman: true, icon: Icons.receipt_long_outlined),
+          DetailLine(label: 'مبلغ کارکرد عادی', amount: earning.baseAmount, withToman: true, icon: Icons.work_outline),
+          if (earning.overtimePay > 0)
+            DetailLine(label: 'مبلغ اضافه‌کاری', amount: earning.overtimePay, withToman: true, icon: Icons.more_time, color: AppColors.accent),
+          DetailLine(label: 'مبلغ نهایی این شیفت', amount: earning.amount, withToman: true, icon: Icons.summarize_outlined, color: AppColors.primary),
           if (((attendance['note'] ?? '') as String).isNotEmpty)
             DetailLine(label: 'توضیح', value: attendance['note'] as String, icon: Icons.notes),
         ],
@@ -510,6 +532,22 @@ class _WorkRow extends StatelessWidget {
               isOpen ? 'رکورد باز — خروج ثبت نشده' : PersianUtils.durationText(Duration(minutes: work)),
               style: TextStyle(fontSize: 10, color: muted),
             ),
+            if (!isOpen && earning.amount > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(children: [
+                  MoneyText(earning.amount, withToman: true,
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.success)),
+                  if (earning.isCustom) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.16), borderRadius: BorderRadius.circular(6)),
+                      child: const Text('اختصاصی این شیفت', style: TextStyle(fontSize: 8.5, color: AppColors.warning, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ]),
+              ),
           ]),
         ),
         if (overtime > 0)

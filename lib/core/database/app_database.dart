@@ -2,14 +2,30 @@ import 'dart:async';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 /// دیتابیس محلی SQLite — آفلاین، بدون سرور
 /// نسخه‌بندی و مایگریشن امن
 class AppDatabase {
   static const String dbName = 'mykar.db';
-  static const int dbVersion = 7;
+
+  /// دیتابیس مستقل «پیش‌نمایش/دمو» — هرگز با دیتابیس واقعی قاطی نمی‌شود
+  static const String demoDbName = 'mykar-demo.db';
+  static const int dbVersion = 8;
   static Database? _db;
+
+  /// آیا الان به دیتابیس نمایشی وصل هستیم؟
+  static bool isDemoMode = false;
+
+  /// نام فایل فعال (واقعی یا نمایشی)
+  static String get activeDbName => isDemoMode ? demoDbName : dbName;
+
+  /// مسیر فایل دیتابیس واقعی (همیشه برای بکاپ/پاک‌سازی امن)
+  static Future<String> get realDatabasePath async {
+    final dir = await getApplicationDocumentsDirectory();
+    return p.join(dir.path, dbName);
+  }
 
   /// آخرین خطای راه‌اندازی دیتابیس (برای نمایش در صفحه خطا)
   static String? lastError;
@@ -81,6 +97,16 @@ class AppDatabase {
       await _db?.close();
     } catch (_) {}
     _db = null;
+    // در حالت نمایشی، ریست فقط فایل دمو را پاک می‌کند
+    if (isDemoMode) {
+      final dir = await getApplicationDocumentsDirectory();
+      final demoPath = p.join(dir.path, demoDbName);
+      for (final suffix in ['', '-wal', '-shm']) {
+        final f = File('$demoPath$suffix');
+        if (await f.exists()) await f.delete();
+      }
+      return;
+    }
     final path = await databasePath;
     for (final suffix in ['', '-wal', '-shm']) {
       final f = File('$path$suffix');
@@ -103,7 +129,54 @@ class AppDatabase {
 
   static Future<String> get databasePath async {
     final dir = await getApplicationDocumentsDirectory();
-    return p.join(dir.path, dbName);
+    return p.join(dir.path, activeDbName);
+  }
+
+  // -------------------------------------------------------------------------
+  // جدا کردن کامل دیتای نمایشی از اطلاعات واقعی
+  // -------------------------------------------------------------------------
+
+  /// ورود به حالت پیش‌نمایش: دیتابیس واقعی بسته می‌شود و فایل مستقل دمو باز می‌شود.
+  /// هیچ کوئری‌ای در این حالت روی فایل واقعی اجرا نمی‌شود.
+  static Future<void> enterDemoMode() async {
+    if (isDemoMode) return;
+    await close();
+    isDemoMode = true;
+    _db = null;
+    try {
+      await database; // ساخت/باز کردن فایل دمو با همان ساختار
+    } catch (e) {
+      isDemoMode = false;
+      _db = null;
+      rethrow;
+    }
+  }
+
+  /// خروج از پیش‌نمایش: بستن فایل دمو و بازگشت به دیتابیس واقعی
+  static Future<void> exitDemoMode() async {
+    if (!isDemoMode) return;
+    await close();
+    isDemoMode = false;
+    _db = null;
+    await database;
+  }
+
+  /// پاک کردن کامل فایل دمو (فقط فایل دمو؛ هرگز به فایل واقعی دست نمی‌زند)
+  static Future<bool> deleteDemoDatabase() async {
+    final wasDemo = isDemoMode;
+    try {
+      if (wasDemo) await close();
+      final dir = await getApplicationDocumentsDirectory();
+      final path = p.join(dir.path, demoDbName);
+      for (final suffix in ['', '-wal', '-shm']) {
+        final f = File('$path$suffix');
+        if (await f.exists()) await f.delete();
+      }
+      if (wasDemo) await database;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> _onCreate(Database db, int version) async {
@@ -225,6 +298,9 @@ class AppDatabase {
         type TEXT NOT NULL DEFAULT 'حضور',
         status TEXT NOT NULL DEFAULT 'بسته',
         note TEXT,
+        shift_wage INTEGER,
+        shift_wage_source TEXT NOT NULL DEFAULT 'قرارداد',
+        shift_base_rate INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -583,6 +659,13 @@ class AppDatabase {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 8) {
+      // دستمزد اختصاصی هر شیفت — کاملاً مستقل از نرخ قرارداد پروژه
+      // ستون shift_wage خالی/null یعنی «همان نرخ قرارداد»؛ پس محاسبات قبلی تغییر نمی‌کند.
+      await _addColumnIfMissing(db, 'attendance', 'shift_wage', 'INTEGER');
+      await _addColumnIfMissing(db, 'attendance', 'shift_wage_source', "TEXT NOT NULL DEFAULT 'قرارداد'");
+      await _addColumnIfMissing(db, 'attendance', 'shift_base_rate', 'INTEGER NOT NULL DEFAULT 0');
+    }
     if (oldVersion < 7) {
       await _addColumnIfMissing(db, 'salary_payments', 'project_id', 'TEXT');
       await db.execute('''CREATE TABLE IF NOT EXISTS payroll_snapshots (
@@ -814,6 +897,9 @@ class AppDatabase {
       ['tools', 'current_project_id', 'TEXT'],
       ['tools', 'return_due_date', 'TEXT'],
       ['attendance', 'status', "TEXT NOT NULL DEFAULT 'بسته'"],
+      ['attendance', 'shift_wage', 'INTEGER'],
+      ['attendance', 'shift_wage_source', "TEXT NOT NULL DEFAULT 'قرارداد'"],
+      ['attendance', 'shift_base_rate', 'INTEGER NOT NULL DEFAULT 0'],
       ['transactions', 'employee_id', 'TEXT'],
       ['transactions', 'source', 'TEXT'],
       ['employees', 'photo_path', 'TEXT'],
@@ -955,6 +1041,29 @@ class AppDatabase {
     _db = null;
   }
 
+  // -------------------------------------------------------------------------
+  // قلاب‌های تست — فقط برای آزمودن واقعی SQLite/مایگریشن در تست‌ها
+  // -------------------------------------------------------------------------
+  @visibleForTesting
+  static void attachDatabaseForTests(Database db, {bool demo = false}) {
+    _db = db;
+    isDemoMode = demo;
+  }
+
+  @visibleForTesting
+  static void detachDatabaseForTests() {
+    _db = null;
+    isDemoMode = false;
+  }
+
+  /// ساخت کامل ساختار روی یک دیتابیس (مثل نصب تازه)
+  @visibleForTesting
+  static Future<void> createSchemaForTests(Database db) => _onCreate(db, dbVersion);
+
+  /// اجرای مایگریشن افزایشی بین دو نسخه (برای تست ارتقای دیتابیس کاربر)
+  @visibleForTesting
+  static Future<void> migrateForTests(Database db, int from, int to) => _onUpgrade(db, from, to);
+
   // ---- Helpers ----
   static Future<List<Map<String, dynamic>>> query(String table, {String? where, List<dynamic>? whereArgs, String? orderBy, int? limit}) async {
     final db = await database;
@@ -996,6 +1105,34 @@ class AppDatabase {
   static Future<int> delete(String table, {required String where, required List<dynamic> whereArgs}) async {
     final db = await database;
     return db.delete(table, where: where, whereArgs: whereArgs);
+  }
+
+  /// کوئری خام (برای شمارش/پاک‌سازی محافظه‌کارانه)
+  static Future<List<Map<String, dynamic>>> rawQuery(String sql, [List<dynamic>? args]) async {
+    final db = await database;
+    return db.rawQuery(sql, args);
+  }
+
+  /// حذف خام با پارامتر — برای حذف‌های وابسته (فقط با اثبات تعلق)
+  static Future<int> rawDelete(String sql, [List<dynamic>? args]) async {
+    final db = await database;
+    return db.rawDelete(sql, args);
+  }
+
+  static Future<String?> getSetting(String key) async {
+    try {
+      final rows = await query('settings', where: 'key = ?', whereArgs: [key], limit: 1);
+      return rows.isEmpty ? null : rows.first['value'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setSetting(String key, String value) async {
+    try {
+      final db = await database;
+      await db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+    } catch (_) {}
   }
 
   static Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'accounting/accounting_repository.dart';
 import 'database/app_database.dart';
@@ -107,3 +108,24 @@ final dashboardStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async 
     'issues': findings.where((f) => f.severity != 'info').length,
   };
 });
+
+/// پاک‌کردن همهٔ کش‌های داده — بعد از عوض شدن دیتابیس (ورود/خروج پیش‌نمایش)
+void resetDataCaches(BuildContext context) {
+  try {
+    final c = ProviderScope.containerOf(context, listen: false);
+    c.invalidate(accountingProvider);
+    c.invalidate(accountsProvider);
+    c.invalidate(totalBalanceProvider);
+    c.invalidate(incomeExpenseProvider);
+    c.invalidate(projectsProvider);
+    c.invalidate(projectDetailProvider);
+    c.invalidate(employeesProvider);
+    c.invalidate(attendanceProvider);
+    c.invalidate(transactionsProvider);
+    c.invalidate(toolsProvider);
+    c.invalidate(inventoryProvider);
+    c.invalidate(tasksProvider);
+    c.invalidate(documentsProvider);
+    c.invalidate(dashboardStatsProvider);
+  } catch (_) {}
+}

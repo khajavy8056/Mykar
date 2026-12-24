@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/activity_log.dart';
+import '../database/app_database.dart';
 import '../../features/backup/backup_service.dart';
 import '../../features/backup/drive_service.dart';
 import '../../features/backup/drive_settings.dart';
@@ -94,6 +95,8 @@ class AutoBackup {
   /// خروجی: نام فایل ساخته‌شده یا null (وقتی کاری لازم نبود/شکست خورد).
   static Future<String?> runIfDue({bool force = false}) async {
     try {
+      // در حالت پیش‌نمایش، هیچ بکاپی از دادهٔ نمایشی ساخته نمی‌شود
+      if (AppDatabase.isDemoMode) return null;
       final prefs = await SharedPreferences.getInstance();
       final enabled = prefs.getBool(_enabledKey) ?? true;
       if (!enabled && !force) return null;
