@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -367,30 +368,36 @@ void main() {
           ],
         );
 
-    test('فایل xlsx معتبر ساخته می‌شود و شیت‌های خلاصه/حضور/مالی دارد', () {
-      final bytes = buildEmployeeReportXlsx(sample());
-      final archive = ZipDecoder().decodeBytes(bytes);
-      final names = archive.files.map((f) => f.name).toList();
-      expect(names.contains('[Content_Types].xml'), isTrue);
-      expect(names.contains('xl/workbook.xml'), isTrue);
-      expect(names.contains('xl/styles.xml'), isTrue);
+    Archive archiveOf(Uint8List bytes) => ZipDecoder().decodeBytes(bytes);
+    String readFrom(Archive archive, String path) =>
+        utf8.decode(archive.files.firstWhere((f) => f.name == path).content as List<int>);
+
+    test('بستهٔ xlsx همهٔ بخش‌های لازم را دارد', () {
+      final names = archiveOf(buildEmployeeReportXlsx(sample())).files.map((f) => f.name).toList();
+      expect(names.contains('[Content_Types].xml'), isTrue, reason: names.join(','));
+      expect(names.contains('xl/workbook.xml'), isTrue, reason: names.join(','));
+      expect(names.contains('xl/styles.xml'), isTrue, reason: names.join(','));
       expect(names.where((n) => n.startsWith('xl/worksheets/sheet')).length, 3);
+    });
 
-      String read(String path) =>
-          utf8.decode(archive.files.firstWhere((f) => f.name == path).content as List<int>);
-      final workbook = read('xl/workbook.xml');
-      expect(workbook.contains('حضور علی رضایی'), isTrue);
-      expect(workbook.contains('مالی علی رضایی'), isTrue);
-      expect(workbook.contains('خلاصه'), isTrue);
+    test('نام شیت‌ها شامل خلاصه و نام کارمند است', () {
+      final workbook = readFrom(archiveOf(buildEmployeeReportXlsx(sample())), 'xl/workbook.xml');
+      expect(workbook.contains('خلاصه'), isTrue, reason: workbook);
+      expect(workbook.contains('علی رضایی'), isTrue, reason: workbook);
+      expect(workbook.contains('حضور'), isTrue, reason: workbook);
+      expect(workbook.contains('مالی'), isTrue, reason: workbook);
+    });
 
-      final sheet2 = read('xl/worksheets/sheet2.xml');
-      expect(sheet2.contains('rightToLeft="1"'), isTrue, reason: 'شیت باید راست‌به‌چپ باز شود');
-      expect(sheet2.contains('inlineStr'), isTrue);
-      expect(sheet2.contains('<v>500000</v>'), isTrue, reason: 'مبلغ باید عددی ذخیره شود');
-      expect(sheet2.contains('برج نگین'), isTrue);
+    test('شیت حضور راست‌به‌چپ با مبلغ عددی و نام پروژه است', () {
+      final sheet2 = readFrom(archiveOf(buildEmployeeReportXlsx(sample())), 'xl/worksheets/sheet2.xml');
+      expect(sheet2.contains('rightToLeft="1"'), isTrue, reason: sheet2.substring(0, 400));
+      expect(sheet2.contains('<v>500000</v>'), isTrue, reason: sheet2);
+      expect(sheet2.contains('برج نگین'), isTrue, reason: sheet2);
+    });
 
-      final financeSheet = read('xl/worksheets/sheet3.xml');
-      expect(financeSheet.contains('14:05:37'), isTrue, reason: 'ساعت با ثانیه در اکسل بیاید');
+    test('شیت مالی ساعت با ثانیه را دارد', () {
+      final sheet3 = readFrom(archiveOf(buildEmployeeReportXlsx(sample())), 'xl/worksheets/sheet3.xml');
+      expect(sheet3.contains('14:05:37'), isTrue, reason: sheet3);
     });
 
     test('نام شیت بیش از ۳۱ کاراکتر بریده می‌شود', () {

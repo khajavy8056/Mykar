@@ -113,8 +113,11 @@ class EmployeeReportSection {
   int get totalCashIn => finance.where((r) => r.direction == 'واریز به کارمند').fold<int>(0, (s, r) => s + r.amount);
   int get totalCashOut => finance.where((r) => r.direction == 'دریافت از کارمند').fold<int>(0, (s, r) => s + r.amount);
 
-  /// مانده: کارکرد + پاداش − جریمه − واریزی
-  int get balance => totalEarned + totalBonus - totalPenalty - totalSalary - totalCashIn + totalCashOut;
+  /// مانده: کارکرد + پاداش − جریمه − همهٔ واریزی‌های نقدی به کارمند
+  ///
+  /// توجه: پرداخت حقوق خودش یکی از «واریزی به کارمند» است؛ پس یک‌بار کم می‌شود
+  /// (کم کردن جداگانهٔ [totalSalary] باعث دوباره‌شماری می‌شد).
+  int get balance => totalEarned + totalBonus - totalPenalty - totalCashIn + totalCashOut;
 
   String get fileSafeName => name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 }

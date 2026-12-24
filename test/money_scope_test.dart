@@ -127,6 +127,7 @@ void main() {
       'lib/core/accounting/payroll_service.dart', // محاسبات، بدون UI
       'lib/core/demo/demo_data.dart', // دادهٔ نمونه
       'lib/features/reports/employee_report_export.dart', // سازندهٔ فایل اکسل/PDF، بدون UI
+      'lib/features/attendance/group_checkout.dart', // شیت جاسازی‌شده در صفحات چشم‌دار
     };
 
     test('رهگیری خودکار: هر فایل دارای نمایش مبلغ یا چشم دارد یا در فهرست مستثنی‌هاست', () {
