@@ -51,8 +51,9 @@ void main() {
         contractRate: 300000,
         updatedAt: DateTime(2026, 1, 10, 17),
       );
+      // ۰۸:۰۰ تا ۱۷:۳۰ = ۵۷۰ دقیقه، منهای ۳۰ دقیقه استراحت = ۵۴۰ → ۴۸۰ کارکرد + ۶۰ اضافه‌کاری
       expect(f['work_minutes'], 480);
-      expect(f['overtime_minutes'], 90);
+      expect(f['overtime_minutes'], 60);
       expect(f['break_minutes'], 30);
     });
 
