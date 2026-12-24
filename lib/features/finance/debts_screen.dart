@@ -87,7 +87,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                     MoneyText(r.receivable, withToman: true, style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 12)),
                                   ]),
                                   const SizedBox(height: 4),
-                                  Text('قرارداد ${PersianUtils.formatMoney(r.contractAmount)} • درآمد شناسایی‌شده ${PersianUtils.formatMoney(r.recognizedRevenue)} • دریافت نقدی ${PersianUtils.formatMoney(r.cashIn)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                  Wrap(spacing: 8, runSpacing: 2, children: [
+                                    MoneyValue(r.contractAmount, prefix: 'قرارداد ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                    MoneyValue(r.recognizedRevenue, prefix: 'درآمد ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                    MoneyValue(r.cashIn, prefix: 'دریافت نقدی ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                  ]),
                                   const SizedBox(height: 6),
                                   ProgressBar(value: r.contractAmount > 0 ? r.cashIn / r.contractAmount * 100 : 0),
                                 ]),
@@ -112,7 +116,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                   const SizedBox(width: 10),
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text('دستمزد ${PersianUtils.formatMoney(p.accrued)} • پرداختی ${PersianUtils.formatMoney(p.paid)}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                    Wrap(spacing: 8, children: [
+                                      MoneyValue(p.accrued, prefix: 'دستمزد ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                      MoneyValue(p.paid, prefix: 'پرداختی ', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                    ]),
                                     Text(bal > 0 ? 'مجموعه بدهکار است' : 'کارمند اضافه‌پرداخت دارد (طلب مجموعه)', style: TextStyle(fontSize: 10, color: bal > 0 ? AppColors.danger : AppColors.accent)),
                                   ])),
                                   MoneyText(bal.abs(), style: TextStyle(fontWeight: FontWeight.bold, color: bal > 0 ? AppColors.danger : AppColors.accent)),

@@ -254,6 +254,15 @@ class BackupService {
     await db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// مسیر پوشهٔ پشتیبان‌های محلی (برای نمایش در تنظیمات)
+  static Future<String> directoryPath() async {
+    try {
+      return (await _backupDir()).path;
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<String?> getSetting(String key) async {
     final rows = await AppDatabase.query('settings', where: 'key = ?', whereArgs: [key]);
     return rows.isEmpty ? null : rows.first['value'] as String?;

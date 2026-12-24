@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/activity_log.dart';
 import '../../features/backup/backup_service.dart';
+import '../../features/backup/drive_service.dart';
+import '../../features/backup/drive_settings.dart';
 import '../../features/backup/webdav_service.dart';
 import '../../features/backup/webdav_settings.dart';
 
@@ -28,6 +30,9 @@ class AutoBackup {
 
   /// حداکثر نسخه‌های نگه‌داری‌شده (بیش از یک هفته نگه نمی‌داریم)
   static const int keepCount = 7;
+
+  /// دورهٔ پشتیبان‌گیری: هر روز (بعد از نیمه‌شب، اولین فرصتی که برنامه باز شود)
+  static const Duration period = Duration(days: 1);
 
   static const String destinationDevice = 'device';
   static const String destinationDrive = 'drive';
@@ -131,8 +136,23 @@ class AutoBackup {
           remoteNote = 'آپلود خودکار هاست خاموش است — فقط حافظهٔ گوشی';
         }
       } else if (dest == destinationDrive) {
-        await prefs.setBool(_drivePendingKey, true);
-        remoteNote = 'آمادهٔ ارسال به Google Drive (از صفحهٔ پشتیبان‌گیری)';
+        final drive = await DriveSettings.load();
+        if (drive.isConfigured && drive.autoUpload && localFile != null && await localFile.exists()) {
+          final up = await DriveService(settings: drive).upload(localFile);
+          if (up.ok) {
+            await prefs.setBool(_drivePendingKey, false);
+            remoteNote = 'ارسال خودکار به Google Drive انجام شد';
+          } else {
+            await prefs.setBool(_drivePendingKey, true);
+            remoteNote = 'ارسال خودکار به Drive ناموفق: ${up.message} — نسخه روی گوشی ذخیره شد';
+          }
+        } else if (drive.isConfigured) {
+          await prefs.setBool(_drivePendingKey, true);
+          remoteNote = 'کلیدهای Drive ثبت شده ولی آپلود خودکار خاموش است';
+        } else {
+          await prefs.setBool(_drivePendingKey, true);
+          remoteNote = 'کلیدهای Google Drive وارد نشده — نسخه روی گوشی';
+        }
       }
 
       await ActivityLog.add(

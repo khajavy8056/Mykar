@@ -125,7 +125,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         Text(t['title'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
         _row('نوع', t['type'] as String),
-        _row('مبلغ', PersianUtils.formatMoneyToman(t['amount'] as int? ?? 0)),
+        _rowMoney('مبلغ', t['amount'] as int? ?? 0),
         _row('تاریخ', PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())),
         _row('دسته', (t['category'] ?? '-').toString()),
         _row('روش', (t['method'] ?? '-').toString()),
@@ -152,6 +152,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Widget _row(String l, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(l, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)), Flexible(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), textAlign: TextAlign.left))]));
+
+  Widget _rowMoney(String l, int amount) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(l, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          MoneyText(amount, withToman: true, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        ]),
+      );
 }
 
 /// انتقال بین حساب‌ها — نه درآمد، نه هزینه

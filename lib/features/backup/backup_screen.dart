@@ -17,7 +17,10 @@ import '../../core/widgets/common_widgets.dart';
 import '../finance/cheques_screen.dart';
 import '../notifications/notification_center_screen.dart';
 import '../../core/backup/auto_backup.dart';
+import 'backup_account_cards.dart';
 import 'backup_guides.dart';
+import 'drive_service.dart';
+import 'drive_settings.dart';
 import 'backup_service.dart';
 import 'webdav_service.dart';
 import 'webdav_settings.dart';
@@ -40,16 +43,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   String? _lastStatus;
   String _destination = AutoBackup.destinationDevice;
   bool _autoEnabled = true;
-  bool _autoOnHost = false;
   String? _lastAutoDay;
   bool _drivePending = false;
-  final _davUrl = TextEditingController();
-  final _davUser = TextEditingController();
-  final _davPass = TextEditingController();
-  final _davDir = TextEditingController(text: 'mykar');
-  String? _davStatus;
+  String? _hostStatus;
   List<Map<String, dynamic>> _remote = [];
-  bool _davBusy = false;
+  bool _hostBusy = false;
+  ({bool notifications, bool battery})? _perm;
 
   @override
   void initState() {
@@ -57,43 +56,17 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     _load();
   }
 
-  @override
-  void dispose() {
-    _davUrl.dispose();
-    _davUser.dispose();
-    _davPass.dispose();
-    _davDir.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadDavPrefs() async {
-    final dav = await WebDavSettings.load();
-    _davUrl.text = dav.url;
-    _davUser.text = dav.username;
-    _davPass.text = dav.password;
-    _davDir.text = dav.dir;
-  }
-
-  WebDavService get _dav => WebDavService(baseUrl: _davUrl.text, username: _davUser.text, password: _davPass.text, remoteDir: _davDir.text);
-
-  Future<void> _saveDavPrefs({bool? autoUpload}) async {
-    final current = await WebDavSettings.load();
-    final next = WebDavSettings(
-      url: _davUrl.text.trim(),
-      username: _davUser.text.trim(),
-      password: _davPass.text,
-      dir: _davDir.text.trim().isEmpty ? 'mykar' : _davDir.text.trim(),
-      autoUpload: autoUpload ?? current.autoUpload,
-    );
-    await next.save();
-    if (mounted) setState(() => _autoOnHost = next.autoUpload);
+  /// سرویس هاست با کلیدهای ذخیره‌شده (فیلد ورودی‌اش در کارت «کلیدهای هاست شخصی» است)
+  Future<WebDavService?> _savedDav() async {
+    final d = await WebDavSettings.load();
+    if (!d.isConfigured) return null;
+    return WebDavService(baseUrl: d.url, username: d.username, password: d.password, remoteDir: d.dir);
   }
 
   Future<void> _loadAuto() async {
     final enabled = await AutoBackup.isEnabled();
     final dest = await AutoBackup.destination();
     final last = await AutoBackup.lastRunDay();
-    final dav = await WebDavSettings.load();
     final pending = await AutoBackup.hasPendingDriveUpload();
     if (!mounted) return;
     setState(() {
@@ -101,13 +74,18 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       _destination = dest;
       _lastAutoDay = last;
       _drivePending = pending;
-      _autoOnHost = dav.autoUpload;
     });
   }
 
+  Future<void> _refreshPerm() async {
+    final st = await StartupPermissions.status();
+    if (!mounted) return;
+    setState(() => _perm = (notifications: st.notifications, battery: st.battery));
+  }
+
   Future<void> _load() async {
-    await _loadDavPrefs();
     await _loadAuto();
+    await _refreshPerm();
     final list = await BackupService.listBackups();
     final at = await BackupService.getSetting('last_backup_at');
     final size = await BackupService.getSetting('last_backup_size');
@@ -280,10 +258,30 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   ]),
                 ),
               const SizedBox(height: 6),
+              if (_perm != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(children: [
+                    Icon(_perm!.notifications ? Icons.notifications_active : Icons.notifications_off_outlined,
+                        size: 14, color: _perm!.notifications ? AppColors.success : AppColors.warning),
+                    const SizedBox(width: 4),
+                    Text('اعلان: ${_perm!.notifications ? 'فعال' : 'خاموش'}',
+                        style: TextStyle(fontSize: 10, color: _perm!.notifications ? AppColors.success : AppColors.warning)),
+                    const SizedBox(width: 12),
+                    Icon(_perm!.battery ? Icons.battery_charging_full : Icons.battery_alert,
+                        size: 14, color: _perm!.battery ? AppColors.success : AppColors.warning),
+                    const SizedBox(width: 4),
+                    Text('باتری: ${_perm!.battery ? 'بدون محدودیت' : 'بهینه‌شده'}',
+                        style: TextStyle(fontSize: 10, color: _perm!.battery ? AppColors.success : AppColors.warning)),
+                  ]),
+                ),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () => showStartupPermissionsDialog(context, firstRun: false),
+                  onPressed: () async {
+                    await showStartupPermissionsDialog(context, firstRun: false);
+                    await _refreshPerm();
+                  },
                   icon: const Icon(Icons.verified_user_outlined, size: 16),
                   label: const Text('فعال‌سازی اجازه‌های لازم برای خودکارسازی', style: TextStyle(fontSize: 11)),
                 ),
@@ -332,72 +330,70 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           const SizedBox(height: 16),
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('ارسال فوری نسخه', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text(
+              'اگر کلیدهای Google Drive را وارد کرده باشید، فایل بی‌صدا و مستقیم در Drive آپلود می‌شود؛ '
+              'در غیر این صورت اپ Drive باز می‌شود تا خودتان تأیید کنید.',
+              style: TextStyle(fontSize: 10.5, height: 1.6, color: AppColors.textMuted(Theme.of(context).brightness)),
+            ),
             const SizedBox(height: 8),
-            if (_destination == AutoBackup.destinationDrive) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: AppColors.warning.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-                child: const Text('نسخه پشتیبان ابتدا روی گوشی ساخته می‌شود؛ سپس با دکمه «ارسال به Google Drive» فایل به اپ Drive منتقل می‌شود (بدون نیاز به ورود حساب داخل اپ).', style: TextStyle(fontSize: 11)),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                onPressed: _sendLatestToDrive,
-                icon: const Icon(Icons.cloud_upload_outlined),
-                label: const Text('ارسال آخرین نسخه به Google Drive'),
-              )),
-            ],
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: _sendLatestToDrive,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('ارسال آخرین نسخه به Google Drive'),
+            )),
           ])),
           const SizedBox(height: 16),
-          if (_destination == AutoBackup.destinationWebDav)
-            GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Row(children: [Icon(Icons.dns, color: AppColors.primary, size: 18), SizedBox(width: 6), Text('اتصال WebDAV', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))]),
-              const SizedBox(height: 10),
-              TextField(controller: _davUrl, decoration: const InputDecoration(labelText: 'آدرس سرور', hintText: 'https://example.com/remote.php/dav/files/user')),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: TextField(controller: _davUser, decoration: const InputDecoration(labelText: 'نام کاربری'))),
-                const SizedBox(width: 8),
-                Expanded(child: TextField(controller: _davPass, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور'))),
-              ]),
-              const SizedBox(height: 10),
-              TextField(controller: _davDir, decoration: const InputDecoration(labelText: 'مسیر ذخیره‌سازی')),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: OutlinedButton.icon(onPressed: _davBusy ? null : _saveDav, icon: const Icon(Icons.save_outlined, size: 16), label: const Text('ذخیرهٔ تنظیمات'))),
-                const SizedBox(width: 8),
-                Expanded(child: OutlinedButton.icon(onPressed: _davBusy ? null : _testDav, icon: const Icon(Icons.wifi_tethering, size: 16), label: const Text('تست اتصال'))),
-              ]),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(onPressed: _davBusy ? null : _uploadDav, icon: const Icon(Icons.cloud_upload, size: 16), label: const Text('ارسال آخرین نسخه')),
+          // ---------- کلیدهای ابری: جایی که کلیدها وارد می‌شوند ----------
+          const CloudKeysSection(),
+          const SizedBox(height: 12),
+          // ---------- دوره، زمان‌بندی و محل ذخیره ----------
+          BackupScheduleCard(destination: _destination, onRunNow: _runAutoBackupNow),
+          const SizedBox(height: 12),
+          // ---------- ارسال دستی به هاست ----------
+          GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.cloud_upload_outlined, color: AppColors.secondary, size: 18),
+              SizedBox(width: 6),
+              Text('ارسال نسخهٔ فعلی به هاست شخصی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            ]),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _hostBusy ? null : _uploadLatestToHost,
+                icon: _hostBusy
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.dns_outlined, size: 16),
+                label: const Text('ارسال آخرین نسخه به هاست', style: TextStyle(fontSize: 11)),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _autoOnHost,
-                activeColor: AppColors.success,
-                title: const Text('آپلود خودکار روزانه روی هاست', style: TextStyle(fontSize: 12)),
-                subtitle: const Text('هر روز نسخهٔ تازه خودکار ساخته و روی هاست آپلود می‌شود', style: TextStyle(fontSize: 10)),
-                onChanged: (v) async {
-                  await _saveDavPrefs(autoUpload: v);
-                  if (!mounted) return;
-                  setState(() => _autoOnHost = v);
-                  showAppSnack(context, v ? 'آپلود خودکار هاست روشن شد' : 'آپلود خودکار هاست خاموش شد');
-                },
+            ),
+            if (_hostStatus != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(_hostStatus!, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
               ),
-              if (_davStatus != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_davStatus!, style: const TextStyle(fontSize: 11))),
-              const SizedBox(height: 8),
-              Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _davBusy ? null : _listDav, icon: const Icon(Icons.refresh, size: 16), label: const Text('نمایش نسخه‌های روی سرور'))),
-              ..._remote.map((r) => ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.cloud, size: 18, color: AppColors.secondary),
-                title: Text(r['name'] as String, style: const TextStyle(fontSize: 11)),
-                subtitle: Text(r['size'] != null && (r['size'] as int) > 0 ? '${((r['size'] as int) / 1024).toStringAsFixed(0)} کیلوبایت' : '', style: const TextStyle(fontSize: 10)),
-                trailing: TextButton(onPressed: () => _downloadDav(r), child: const Text('دانلود', style: TextStyle(fontSize: 11))),
-              )),
-            ])),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _hostBusy ? null : _listRemote,
+                icon: const Icon(Icons.cloud_queue, size: 16),
+                label: const Text('نمایش نسخه‌های روی هاست', style: TextStyle(fontSize: 11)),
+              ),
+            ),
+            ..._remote.take(6).map((r) => ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.cloud, size: 18, color: AppColors.secondary),
+                  title: Text(r['name'] as String, style: const TextStyle(fontSize: 11)),
+                  subtitle: Text(
+                      r['size'] != null && (r['size'] as int) > 0
+                          ? '${((r['size'] as int) / 1024).toStringAsFixed(0)} کیلوبایت'
+                          : '',
+                      style: const TextStyle(fontSize: 10)),
+                  trailing: TextButton(onPressed: () => _downloadRemote(r), child: const Text('دانلود', style: TextStyle(fontSize: 11))),
+                )),
+          ])),
           const SizedBox(height: 16),
           SizedBox(height: 52, child: ElevatedButton.icon(
             onPressed: _busy ? null : _createBackup,
@@ -519,23 +515,44 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
   }
 
-  /// ذخیرهٔ تنظیمات اتصال (بدون تست)
-  Future<void> _saveDav() async {
-    await _saveDavPrefs();
+  /// اجرای فوری پشتیبان‌گیری خودکار (بدون صبر تا فردا)
+  Future<void> _runAutoBackupNow() async {
+    setState(() => _busy = true);
+    final name = await AutoBackup.runIfDue(force: true);
+    await _load();
     if (!mounted) return;
-    showAppSnack(context, 'تنظیمات هاست ذخیره شد');
+    setState(() => _busy = false);
+    showAppSnack(context, name == null ? 'پشتیبان‌گیری انجام نشد — مقصد و کلیدها را بررسی کنید' : 'نسخهٔ تازه ساخته شد: $name');
   }
 
-  /// ارسال آخرین نسخهٔ ساخته‌شده به Google Drive (از طریق منوی اشتراک‌گذاری اندروید)
+  /// ارسال آخرین نسخه به Google Drive.
+  /// اگر کلیدهای Drive ذخیره شده باشد → آپلود مستقیم و بی‌صدا؛
+  /// در غیر این صورت → باز شدن اپ Drive از طریق منوی اشتراک‌گذاری.
   Future<void> _sendLatestToDrive() async {
     final list = await BackupService.listBackups();
     if (list.isEmpty) {
       if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true);
       return;
     }
+    final file = File(list.first['path'] as String);
+    final settings = await DriveSettings.load();
+    if (settings.isConfigured) {
+      setState(() => _drivePending = true);
+      final res = await DriveService(settings: settings).upload(file);
+      if (!mounted) return;
+      setState(() => _drivePending = false);
+      if (res.ok) {
+        await AutoBackup.markDriveUploaded();
+        if (!mounted) return;
+        showAppSnack(context, res.message);
+      } else {
+        showAppSnack(context, res.message, isError: true);
+      }
+      return;
+    }
     try {
       await Share.shareXFiles(
-        [XFile(list.first['path'] as String)],
+        [XFile(file.path)],
         text: 'نسخه پشتیبان «کار من» — برای آپلود در Google Drive، اپ Drive را انتخاب کنید',
       );
       await AutoBackup.markDriveUploaded();
@@ -548,38 +565,67 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
   }
 
-  Future<void> _testDav() async {
-    setState(() { _davBusy = true; _davStatus = 'در حال بررسی...'; });
-    await _saveDavPrefs();
-    final r = await _dav.testConnection();
-    setState(() { _davBusy = false; _davStatus = r.message; });
-  }
-
-  Future<void> _uploadDav() async {
-    setState(() { _davBusy = true; _davStatus = 'در حال ارسال...'; });
-    await _saveDavPrefs();
+  /// ارسال آخرین نسخه به هاست با کلیدهای ذخیره‌شده
+  Future<void> _uploadLatestToHost() async {
+    setState(() {
+      _hostBusy = true;
+      _hostStatus = 'در حال ارسال به هاست...';
+    });
+    final dav = await _savedDav();
     final backups = await BackupService.listBackups();
-    if (backups.isEmpty) {
-      setState(() { _davBusy = false; _davStatus = 'ابتدا یک نسخه پشتیبان بسازید'; });
+    if (dav == null) {
+      if (mounted) setState(() { _hostBusy = false; _hostStatus = 'کلیدهای هاست هنوز وارد نشده است'; });
       return;
     }
-    final r = await _dav.upload(File(backups.first['path'] as String));
-    setState(() { _davBusy = false; _davStatus = r.message; });
+    if (backups.isEmpty) {
+      if (mounted) setState(() { _hostBusy = false; _hostStatus = 'ابتدا یک نسخه بسازید'; });
+      return;
+    }
+    final r = await dav.upload(File(backups.first['path'] as String));
+    if (!mounted) return;
+    setState(() {
+      _hostBusy = false;
+      _hostStatus = r.message;
+    });
   }
 
-  Future<void> _listDav() async {
-    setState(() { _davBusy = true; _davStatus = 'در حال دریافت فهرست...'; });
-    await _saveDavPrefs();
-    final list = await _dav.list();
-    setState(() { _davBusy = false; _remote = list; _davStatus = list.isEmpty ? 'نسخه‌ای روی سرور یافت نشد' : '${list.length} نسخه روی سرور' ; });
+  Future<void> _listRemote() async {
+    setState(() {
+      _hostBusy = true;
+      _hostStatus = 'در حال دریافت فهرست...';
+    });
+    final dav = await _savedDav();
+    if (dav == null) {
+      if (mounted) setState(() { _hostBusy = false; _hostStatus = 'کلیدهای هاست هنوز وارد نشده است'; });
+      return;
+    }
+    final list = await dav.list();
+    if (!mounted) return;
+    setState(() {
+      _hostBusy = false;
+      _remote = list;
+      _hostStatus = list.isEmpty ? 'نسخه‌ای روی هاست یافت نشد' : '${list.length} نسخه روی هاست';
+    });
   }
 
-  Future<void> _downloadDav(Map<String, dynamic> r) async {
-    setState(() { _davBusy = true; _davStatus = 'در حال دانلود...'; });
+  Future<void> _downloadRemote(Map<String, dynamic> r) async {
+    setState(() {
+      _hostBusy = true;
+      _hostStatus = 'در حال دانلود...';
+    });
+    final dav = await _savedDav();
+    if (dav == null) {
+      if (mounted) setState(() { _hostBusy = false; _hostStatus = 'کلیدهای هاست هنوز وارد نشده است'; });
+      return;
+    }
     final dir = await getApplicationDocumentsDirectory();
     final target = p.join(dir.path, 'backups', r['name'] as String);
-    final res = await _dav.download(r['href'] as String, target);
-    setState(() { _davBusy = false; _davStatus = res.message; });
+    final res = await dav.download(r['href'] as String, target);
+    if (!mounted) return;
+    setState(() {
+      _hostBusy = false;
+      _hostStatus = res.message;
+    });
     if (res.ok) {
       await _load();
       if (mounted) showAppSnack(context, 'نسخه دانلود شد — از فهرست نسخه‌ها بازیابی کنید');
