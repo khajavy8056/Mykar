@@ -8,6 +8,7 @@ import '../../core/help/help_widgets.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/database/entity_deletion.dart';
@@ -30,7 +31,18 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
       body: items.when(
         data: (list) {
           final lowStock = list.where((i) => ((i['stock'] as int?) ?? 0) <= ((i['min_stock'] as int?) ?? 0)).length;
-          final filtered = list.where((i) => _query.isEmpty || (i['name'] as String).contains(_query) || ((i['code'] as String?) ?? '').contains(_query)).toList();
+          final q = _query.trim();
+          final matched = list.where((i) =>
+              q.isEmpty ||
+              (i['name'] as String).contains(q) ||
+              ((i['code'] as String?) ?? '').contains(q) ||
+              ((i['category'] as String?) ?? '').contains(q) ||
+              ((i['unit'] as String?) ?? '').contains(q));
+          // کالاهای تمام‌شده (موجودی صفر) انتهای فهرست و خاکستری
+          final filtered = ListOrdering.sortByRank(
+            matched,
+            (i) => ListOrdering.inventoryRank(i['stock'] as int?),
+          );
           return ListView(padding: const EdgeInsets.all(16), children: [
             Row(children: [
               Expanded(child: StatCard(title: 'اقلام مختلف', value: PersianUtils.toFaNum(list.length), icon: Icons.inventory_2, color: AppColors.moduleWarehouse)),
@@ -45,9 +57,12 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
               final stock = (i['stock'] as int?) ?? 0;
               final minStock = (i['min_stock'] as int?) ?? 0;
               final isLow = stock <= minStock;
+              final out = ListOrdering.inventoryRank(stock) > 0;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: GlassCard(
+                child: Opacity(
+                  opacity: out ? 0.6 : 1,
+                  child: GlassCard(
                   onTap: () async {
                     await _showItemMenu(context, i);
                     ref.invalidate(inventoryProvider);
@@ -61,6 +76,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
                       Text('موجودی انبار: ${PersianUtils.toFaNum(stock)} • در پروژه: ${PersianUtils.toFaNum(i['project_stock'] ?? 0)}', style: TextStyle(fontSize: 11, color: isLow ? AppColors.danger : Colors.grey.shade600)),
                     ])),
                   ]),
+                  ),
                 ),
               );
             }),

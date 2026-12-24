@@ -36,68 +36,33 @@ Future<bool> showEntityDeleteSheet(
   return done ?? false;
 }
 
-/// «منطقهٔ خطر» برای انتهای صفحه — دکمهٔ حذف دور از دست و با توضیح، تا
-/// با یک لمس اتفاقی چیزی پاک نشود.
-class DangerDeleteSection extends StatelessWidget {
+/// آیکون کوچک حذف — کنار آیکون ویرایش (مداد) در نوار بالای صفحه.
+/// با زدنش همان صفحهٔ تأیید حذف باز می‌شود؛ خودِ تأییدها در [_DeleteSheet] است.
+class DeleteIconButton extends StatelessWidget {
   final EntityKind kind;
   final String id;
   final String name;
-  final String title;
-  final String description;
 
   /// بعد از حذف موفق (بازخوانی فهرست‌ها/بستن صفحه)
   final Future<void> Function()? onDeleted;
 
-  const DangerDeleteSection({
+  const DeleteIconButton({
     super.key,
     required this.kind,
     required this.id,
     required this.name,
-    required this.title,
-    required this.description,
     this.onDeleted,
   });
 
   @override
   Widget build(BuildContext context) {
-    final muted = AppColors.textMuted(Theme.of(context).brightness);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.danger.withOpacity(0.06),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.danger.withOpacity(0.55)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 20),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(title,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.danger)),
-          ),
-        ]),
-        const SizedBox(height: 6),
-        Text(description, style: TextStyle(fontSize: 10, height: 1.7, color: muted)),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          height: 42,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.danger,
-              side: const BorderSide(color: AppColors.danger),
-            ),
-            onPressed: () async {
-              final done = await showEntityDeleteSheet(context, kind: kind, id: id, name: name);
-              if (done && context.mounted) await onDeleted?.call();
-            },
-            icon: const Icon(Icons.delete_forever, size: 18),
-            label: const Text('حذف کامل و برای همیشه…', style: TextStyle(fontSize: 12)),
-          ),
-        ),
-      ]),
+    return IconButton(
+      tooltip: 'حذف ${kind.noun}',
+      icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+      onPressed: () async {
+        final done = await showEntityDeleteSheet(context, kind: kind, id: id, name: name);
+        if (done && context.mounted) await onDeleted?.call();
+      },
     );
   }
 }

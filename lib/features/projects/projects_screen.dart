@@ -14,6 +14,7 @@ import '../../core/accounting/wage_rules.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/clock_service.dart';
+import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/database/entity_deletion.dart';
@@ -68,12 +69,23 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           Expanded(
             child: projects.when(
               data: (list) {
-                var filtered = list.where((p) {
+                final matched = list.where((p) {
                   final q = _query.trim();
-                  final matchQ = q.isEmpty || (p['name'] as String).contains(q) || ((p['client_name'] as String?) ?? '').contains(q) || ((p['code'] as String?) ?? '').contains(q);
+                  final matchQ = q.isEmpty ||
+                      (p['name'] as String).contains(q) ||
+                      ((p['client_name'] as String?) ?? '').contains(q) ||
+                      ((p['code'] as String?) ?? '').contains(q) ||
+                      ((p['city'] as String?) ?? '').contains(q) ||
+                      ((p['province'] as String?) ?? '').contains(q) ||
+                      ((p['client_phone'] as String?) ?? '').contains(q);
                   final matchS = _statusFilter == null || p['status'] == _statusFilter;
                   return matchQ && matchS;
-                }).toList();
+                });
+                // تکمیل‌شده/لغو‌شده/متوقف همیشه انتهای فهرست
+                final filtered = ListOrdering.sortByRank(
+                  matched,
+                  (p) => ListOrdering.projectRank(p['status'] as String?),
+                );
                 if (filtered.isEmpty) {
                   return EmptyState(icon: Icons.apartment, message: 'پروژه‌ای یافت نشد', actionLabel: 'پروژه جدید', onAction: () => _openForm(context));
                 }
@@ -85,9 +97,12 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     itemBuilder: (c, i) {
                       final p = filtered[i];
                       final progress = (p['progress'] as int?) ?? 0;
+                      final closed = ListOrdering.projectRank(p['status'] as String?) > 0;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: GlassCard(
+                        child: Opacity(
+                          opacity: closed ? 0.62 : 1,
+                          child: GlassCard(
                           onTap: () => _openDetail(context, p),
                           padding: EdgeInsets.zero,
                           child: Column(
@@ -169,6 +184,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                                 ]),
                               ),
                             ],
+                          ),
                           ),
                         ),
                       );
@@ -446,6 +462,17 @@ class ProjectDetailScreen extends ConsumerWidget {
             ref.invalidate(projectsProvider);
           }
         }),
+        DeleteIconButton(
+          kind: EntityKind.project,
+          id: projectId,
+          name: (detail.valueOrNull?['name'] as String?) ?? 'این پروژه',
+          onDeleted: () async {
+            ref.invalidate(projectsProvider);
+            ref.invalidate(projectDetailProvider(projectId));
+            ref.invalidate(accountingProvider);
+            if (context.mounted) Navigator.pop(context);
+          },
+        ),
       ]),
       body: detail.when(
         data: (p) {
@@ -507,11 +534,11 @@ class ProjectDetailScreen extends ConsumerWidget {
   }
 }
 
-class _SummaryTab extends ConsumerWidget {
+class _SummaryTab extends StatelessWidget {
   final Map<String, dynamic> project;
   const _SummaryTab({required this.project});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(16), children: [
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         MoneyValue(project['contract_amount'] as int? ?? 0, withToman: true, prefix: 'قرارداد: ', style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -528,23 +555,6 @@ class _SummaryTab extends ConsumerWidget {
       ])),
       const SizedBox(height: 12),
       _ProjectActivity(projectId: project['id'] as String),
-      const SizedBox(height: 24),
-      // دکمهٔ حذف عمداً در انتهای صفحه است تا با لمس اتفاقی فعال نشود
-      DangerDeleteSection(
-        kind: EntityKind.project,
-        id: project['id'] as String,
-        name: (project['name'] as String?) ?? 'پروژه',
-        title: 'حذف کامل این پروژه',
-        description: 'حذف پروژه، تمام اطلاعات همین پروژه را پاک می‌کند و بازگشتی ندارد. '
-            'اگر فقط می‌خواهید پروژه از فهرست فعال‌ها خارج شود، از دکمهٔ ویرایش وضعیت آن را «متوقف» کنید.',
-        onDeleted: () async {
-          ref.invalidate(projectsProvider);
-          ref.invalidate(projectDetailProvider(project['id'] as String));
-          ref.invalidate(accountingProvider);
-          if (context.mounted) Navigator.pop(context);
-        },
-      ),
-      const SizedBox(height: 16),
     ]);
   }
 }

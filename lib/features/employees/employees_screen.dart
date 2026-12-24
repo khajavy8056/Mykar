@@ -14,6 +14,7 @@ import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
 import '../attendance/attendance_screen.dart';
 import 'salary_payment_sheet.dart';
+import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/database/entity_deletion.dart';
@@ -41,16 +42,29 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
         ),
         Expanded(child: employees.when(
           data: (list) {
-            final filtered = list.where((e) => _query.isEmpty || '${e['first_name']} ${e['last_name']}'.contains(_query) || ((e['specialty'] as String?) ?? '').contains(_query) || ((e['mobile'] as String?) ?? '').contains(_query)).toList();
+            final q = _query.trim();
+            final matched = list.where((e) {
+              if (q.isEmpty) return true;
+              final hay = '${e['first_name']} ${e['last_name']} ${e['specialty'] ?? ''} ${e['position'] ?? ''} ${e['mobile'] ?? ''} ${e['national_id'] ?? ''}';
+              return hay.contains(q);
+            });
+            // غیرفعال / پایان همکاری: انتهای فهرست و خاکستری
+            final filtered = ListOrdering.sortByRank(
+              matched,
+              (e) => ListOrdering.employeeRank(e['status'] as String?),
+            );
             if (filtered.isEmpty) return EmptyState(icon: Icons.groups, message: 'کارمندی یافت نشد', actionLabel: 'کارمند جدید', onAction: () => _openForm(context));
             return ListView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: filtered.length,
               itemBuilder: (c, i) {
                 final e = filtered[i];
+                final inactive = ListOrdering.employeeRank(e['status'] as String?) > 0;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: GlassCard(
+                  child: Opacity(
+                    opacity: inactive ? 0.6 : 1,
+                    child: GlassCard(
                     onTap: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeDetailScreen(employeeId: e['id'] as String)));
                       ref.invalidate(employeesProvider);
@@ -69,6 +83,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
                         if ((e['mobile'] as String?)?.isNotEmpty == true) Text(PersianUtils.toFa(e['mobile'] as String), style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
                       ])),
                     ]),
+                    ),
                   ),
                 );
               },
@@ -357,6 +372,16 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeFormScreen(existing: e)));
               setState(() {});
             }),
+            DeleteIconButton(
+              kind: EntityKind.employee,
+              id: widget.employeeId,
+              name: '${e['first_name']} ${e['last_name']}',
+              onDeleted: () async {
+                ref.invalidate(employeesProvider);
+                ref.invalidate(accountingProvider);
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
           ]),
           body: ListView(padding: const EdgeInsets.all(16), children: [
             ClipRRect(
@@ -484,21 +509,6 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
             AdjustmentList(employeeId: widget.employeeId),
             const SizedBox(height: 16),
             EmployeeWorkAndFinance(employeeId: widget.employeeId),
-            const SizedBox(height: 24),
-            // دکمهٔ حذف عمداً در انتهای پرونده است تا با لمس اتفاقی فعال نشود
-            DangerDeleteSection(
-              kind: EntityKind.employee,
-              id: widget.employeeId,
-              name: '${e['first_name']} ${e['last_name']}',
-              title: 'حذف کامل این کارمند',
-              description: 'حذف کارمند، اطلاعات و سوابق همین کارمند را پاک می‌کند و بازگشتی ندارد. '
-                  'اگر فقط همکاری تمام شده، به‌جای حذف وضعیت او را «پایان همکاری» یا «غیرفعال» کنید تا سوابق بماند.',
-              onDeleted: () async {
-                ref.invalidate(employeesProvider);
-                ref.invalidate(accountingProvider);
-                if (context.mounted) Navigator.pop(context);
-              },
-            ),
             const SizedBox(height: 16),
           ]),
         ));
