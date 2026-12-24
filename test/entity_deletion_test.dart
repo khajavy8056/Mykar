@@ -287,31 +287,37 @@ void main() {
   group('اتصال صفحه‌ها و تأیید سخت', () {
     String read(String path) => File(path).readAsStringSync();
 
-    test('هر چهار صفحه مسیر حذف دارند و دکمه در انتهای صفحه است', () {
+    test('حذف با آیکون کوچک کنار مداد در نوار بالای صفحه است', () {
       for (final path in [
         'lib/features/projects/projects_screen.dart',
         'lib/features/employees/employees_screen.dart',
         'lib/features/tools/tools_screen.dart',
       ]) {
         final src = read(path);
-        expect(src.contains('DangerDeleteSection'), isTrue, reason: '$path → منطقهٔ خطر');
-        expect(src.contains('showEntityDeleteSheet'), isFalse,
-            reason: '$path → حذف باید فقط از انتهای صفحه (DangerDeleteSection) باشد، نه دکمهٔ مستقیم');
+        expect(src.contains('DeleteIconButton'), isTrue, reason: '$path → آیکون حذف');
+        expect(src.contains('DangerDeleteSection'), isFalse,
+            reason: '$path → بخش بزرگ حذف نباید بماند');
+        // آیکون حذف باید بعد از مدادِ ویرایش در همان actions بیاید
+        final editAt = src.indexOf('Icons.edit');
+        final deleteAt = src.indexOf('DeleteIconButton(');
+        expect(editAt, greaterThan(0), reason: '$path → مداد ویرایش');
+        expect(deleteAt, greaterThan(editAt), reason: '$path → حذف کنار مداد و بعد از آن');
       }
       final wh = read('lib/features/warehouse/warehouse_screen.dart');
       expect(wh.contains('showEntityDeleteSheet'), isTrue, reason: 'انبار → حذف کالا از منوی کارت');
       expect(wh.contains('حذف کامل کالا'), isTrue);
     });
 
-    test('دکمهٔ حذف در AppBar پروژه/کارمند/ابزار نیست (لمس اتفاقی)', () {
-      for (final path in [
-        'lib/features/projects/projects_screen.dart',
-        'lib/features/employees/employees_screen.dart',
-        'lib/features/tools/tools_screen.dart',
-      ]) {
-        final src = read(path);
-        expect(src.contains("tooltip: 'حذف"), isFalse, reason: '$path → دکمهٔ حذف در نوار بالا نباید باشد');
-      }
+    test('آیکون حذف، صفحهٔ تأیید را باز می‌کند (نه حذف فوری)', () {
+      final sheet = read('lib/core/widgets/entity_delete_sheet.dart');
+      expect(sheet.contains('class DeleteIconButton'), isTrue);
+      final btStart = sheet.indexOf('class DeleteIconButton');
+      final body = sheet.substring(btStart, sheet.indexOf('class _DeleteSheet'));
+      expect(body.contains('showEntityDeleteSheet'), isTrue,
+          reason: 'آیکون فقط صفحهٔ تأیید را باز می‌کند');
+      expect(body.contains('EntityDeletion.delete'), isFalse,
+          reason: 'حذف مستقیم از آیکون ممنوع است');
+      expect(body.contains("tooltip: 'حذف"), isTrue);
     });
 
     test('تأیید حذف: تیک آگاهی + تایپ کلمهٔ «حذف» + پرسش نهایی', () {

@@ -21,15 +21,33 @@ class DocumentsScreen extends ConsumerStatefulWidget {
 }
 
 class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
+  String _query = '';
+
   @override
   Widget build(BuildContext context) {
     final docs = ref.watch(documentsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('اسناد و فایل‌ها'), actions: const [SectionHelpButton(sectionId: 'documents')]),
       body: docs.when(
-        data: (list) {
-          if (list.isEmpty) return const EmptyState(icon: Icons.folder_open, message: 'سندی ثبت نشده است');
-          return ListView.builder(
+        data: (all) {
+          if (all.isEmpty) return const EmptyState(icon: Icons.folder_open, message: 'سندی ثبت نشده است');
+          final q = _query.trim();
+          final list = all.where((d) {
+            if (q.isEmpty) return true;
+            final hay = '${d['title'] ?? ''} ${d['type'] ?? ''} ${d['description'] ?? ''}';
+            return hay.contains(q);
+          }).toList();
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: TextField(
+                decoration: const InputDecoration(hintText: 'جستجوی سند: عنوان، نوع یا توضیح', prefixIcon: Icon(Icons.search)),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+            Expanded(child: list.isEmpty
+                ? const EmptyState(icon: Icons.search_off, message: 'سندی با این عنوان پیدا نشد')
+                : ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: list.length,
             itemBuilder: (c, i) {
@@ -59,7 +77,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 ),
               );
             },
-          );
+          )),
+          ]);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),

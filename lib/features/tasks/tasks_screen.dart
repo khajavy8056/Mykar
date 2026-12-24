@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
+import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -17,6 +18,7 @@ class TasksScreen extends ConsumerStatefulWidget {
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   String? _statusFilter;
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
@@ -28,10 +30,27 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           _chip('همه', _statusFilter == null, () => setState(() => _statusFilter = null)),
           ...['انجام‌نشده', 'در حال انجام', 'متوقف', 'تکمیل‌شده'].map((s) => _chip(s, _statusFilter == s, () => setState(() => _statusFilter = s))),
         ])),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: TextField(
+            decoration: const InputDecoration(hintText: 'جستجوی وظیفه: عنوان یا توضیح', prefixIcon: Icon(Icons.search)),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
         Expanded(child: tasks.when(
           data: (list) {
-            final filtered = list.where((t) => _statusFilter == null || t['status'] == _statusFilter).toList();
-            if (filtered.isEmpty) return const EmptyState(icon: Icons.task, message: 'وظیفه‌ای ثبت نشده است');
+            final q = _query.trim();
+            final matched = list.where((t) {
+              final matchQ = q.isEmpty || '${t['title'] ?? ''} ${t['description'] ?? ''}'.contains(q);
+              final matchS = _statusFilter == null || t['status'] == _statusFilter;
+              return matchQ && matchS;
+            });
+            // وظیفه‌های تکمیل‌شده انتهای فهرست و کم‌رنگ
+            final filtered = ListOrdering.sortByRank(
+              matched,
+              (t) => t['status'] == 'تکمیل‌شده' ? 1 : 0,
+            );
+            if (filtered.isEmpty) return const EmptyState(icon: Icons.task, message: 'وظیفه‌ای یافت نشد');
             return ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: filtered.length,
@@ -41,7 +60,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 final done = t['status'] == 'تکمیل‌شده';
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: GlassCard(
+                  child: Opacity(
+                    opacity: done ? 0.62 : 1,
+                    child: GlassCard(
                     padding: const EdgeInsets.all(12),
                     child: Row(children: [
                       Checkbox(value: done, activeColor: AppColors.success, onChanged: (v) async {
@@ -67,6 +88,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         }
                       }),
                     ]),
+                  ),
                   ),
                 );
               },

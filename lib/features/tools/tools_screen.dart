@@ -11,6 +11,7 @@ import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/tools/tool_stock.dart';
+import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/database/entity_deletion.dart';
@@ -66,15 +67,25 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
           final healthy = list.where((t) => t['health_status'] == 'سالم').length;
           final needRepair = list.where((t) => t['health_status'] == 'نیازمند تعمیر' || t['health_status'] == 'خراب').length;
           final locations = _stock.values.fold<int>(0, (s, l) => s + l.where((x) => x.locationType == 'پروژه').length);
-          final filtered = list.where((t) {
-            final q = _query;
+          final q = _query.trim();
+          final matched = list.where((t) {
             final matchQ = q.isEmpty ||
                 (t['name'] as String).contains(q) ||
                 ((t['code'] as String?) ?? '').contains(q) ||
-                ((t['serial_number'] as String?) ?? '').contains(q);
+                ((t['serial_number'] as String?) ?? '').contains(q) ||
+                ((t['category'] as String?) ?? '').contains(q) ||
+                ((t['brand'] as String?) ?? '').contains(q) ||
+                ((t['model'] as String?) ?? '').contains(q);
             final matchS = _status == null || t['health_status'] == _status;
             return matchQ && matchS;
-          }).toList();
+          });
+          int rankOf(Map<String, dynamic> t) {
+            final locs = _stock[t['id'] as String] ?? const <ToolLocation>[];
+            final qty = locs.isEmpty ? ((t['quantity'] as int?) ?? 1) : ToolStock.healthyTotal(locs);
+            return ListOrdering.toolRank(health: t['health_status'] as String?, quantity: qty);
+          }
+          // اسقاط/ضایعات/موجودی صفر: انتهای فهرست و خاکستری
+          final filtered = ListOrdering.sortByRank(matched, rankOf);
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(toolsProvider);
@@ -112,9 +123,12 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                 final key = t['id'] as String;
                 final locs = _stock[key] ?? const <ToolLocation>[];
                 final totalQty = locs.isEmpty ? ((t['quantity'] as int?) ?? 1) : ToolStock.healthyTotal(locs);
+                final dim = rankOf(t) > 0;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: GlassCard(
+                  child: Opacity(
+                    opacity: dim ? 0.6 : 1,
+                    child: GlassCard(
                     onTap: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => ToolDetailScreen(toolId: key)));
                       ref.invalidate(toolsProvider);
@@ -138,6 +152,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                         Wrap(spacing: 6, runSpacing: 6, children: locs.map((l) => _locationChip(l)).toList()),
                       ],
                     ]),
+                  ),
                   ),
                 );
               }),
@@ -682,6 +697,15 @@ class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
                 if (mounted) setState(() {});
               },
             ),
+            DeleteIconButton(
+              kind: EntityKind.tool,
+              id: widget.toolId,
+              name: (t['name'] as String?) ?? 'این ابزار',
+              onDeleted: () async {
+                ref.invalidate(toolsProvider);
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
           ]),
           body: RefreshIndicator(
             onRefresh: _load,
@@ -761,20 +785,6 @@ class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
               Text('توضیحات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textSecondary(brightness))),
               const SizedBox(height: 4),
               Text((t['description'] as String?)?.isEmpty == true ? '—' : (t['description'] as String? ?? '—'), style: const TextStyle(fontSize: 12)),
-              const SizedBox(height: 24),
-              // دکمهٔ حذف در انتهای صفحه تا با لمس اتفاقی فعال نشود
-              DangerDeleteSection(
-                kind: EntityKind.tool,
-                id: widget.toolId,
-                name: (t['name'] as String?) ?? 'ابزار',
-                title: 'حذف کامل این ابزار',
-                description: 'همهٔ رویدادها و موجودیِ همین ابزار پاک می‌شود و بازگشتی ندارد. '
-                    'اگر ابزار خراب است، به‌جای حذف از دکمهٔ «ضایعات» استفاده کنید تا سابقه بماند.',
-                onDeleted: () async {
-                  ref.invalidate(toolsProvider);
-                  if (context.mounted) Navigator.pop(context);
-                },
-              ),
               const SizedBox(height: 40),
             ]),
           ),
