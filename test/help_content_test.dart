@@ -217,4 +217,17 @@ void main() {
       expect(src.contains('راهنمای گام‌به‌گام'), isTrue);
     });
   });
+
+  group('انتشار', () {
+    test('متن ریلیز از یک فایل واحد خوانده می‌شود و به‌روز است', () {
+      final notes = File('docs/RELEASE_NOTES.md');
+      expect(notes.existsSync(), isTrue);
+      final body = notes.readAsStringSync();
+      expect(body.contains('mykar-universal-release.apk'), isTrue);
+      expect(body.contains('راهنمای'), isTrue);
+      expect(body.contains('نسخهٔ ۱.۱۰.۰'), isTrue);
+      final workflow = _read('.github/workflows/build-apk.yml');
+      expect(workflow.contains('body_path: docs/RELEASE_NOTES.md'), isTrue);
+    });
+  });
 }
