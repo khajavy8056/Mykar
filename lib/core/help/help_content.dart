@@ -144,7 +144,7 @@ class HelpBook {
   );
 
   static const shiftWage = HelpContent(
-    title: 'دستمزد این شیفت',
+    title: 'دستمزد اختصاصی همین شیفت',
     kind: HelpKind.warning,
     points: [
       'مبلغ پیش‌فرض از نرخ فعلی همین نیرو در همین پروژه خوانده شده است.',

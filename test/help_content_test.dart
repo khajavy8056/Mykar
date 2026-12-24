@@ -64,6 +64,7 @@ void main() {
         'tasks',
         'documents',
         'reports',
+        'payroll_report',
         'backup',
         'settings',
       };
