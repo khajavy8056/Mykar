@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -23,7 +25,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   Widget build(BuildContext context) {
     final docs = ref.watch(documentsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('اسناد و فایل‌ها')),
+      appBar: AppBar(title: const Text('اسناد و فایل‌ها'), actions: const [SectionHelpButton(sectionId: 'documents')]),
       body: docs.when(
         data: (list) {
           if (list.isEmpty) return const EmptyState(icon: Icons.folder_open, message: 'سندی ثبت نشده است');

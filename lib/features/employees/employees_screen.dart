@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
@@ -29,7 +31,7 @@ class _EmployeesScreenState extends ConsumerState<EmployeesScreen> {
   Widget build(BuildContext context) {
     final employees = ref.watch(employeesProvider);
     return MoneyScope(child: Scaffold(
-      appBar: AppBar(title: const Text('کارکنان'), actions: const [MoneyVisibilityButton()]),
+      appBar: AppBar(title: const Text('کارکنان'), actions: const [SectionHelpButton(sectionId: 'employees'), MoneyVisibilityButton()]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -140,7 +142,10 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.existing == null ? 'کارمند جدید' : 'ویرایش کارمند')),
+      appBar: AppBar(
+        title: Text(widget.existing == null ? 'کارمند جدید' : 'ویرایش کارمند'),
+        actions: const [SectionHelpButton(sectionId: 'employees')],
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(
           child: Row(children: [
@@ -195,7 +200,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: _wageType,
-          decoration: const InputDecoration(labelText: 'نوع دستمزد'),
+          decoration: const InputDecoration(labelText: 'نوع دستمزد', suffixIcon: FieldHelpIcon(content: HelpBook.wageType)),
           items: const [
             DropdownMenuItem(value: 'ساعتی', child: Text('ساعتی — بر اساس ساعات واقعی')),
             DropdownMenuItem(value: 'روزمزد', child: Text('روزمزد — روز کاری ۸ ساعت')),
@@ -208,6 +213,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
           keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()],
           decoration: InputDecoration(
             labelText: _wageType == 'ساعتی' ? 'نرخ هر ساعت (تومان) *' : 'دستمزد روزانه (تومان) *',
+            suffixIcon: const FieldHelpIcon(content: HelpBook.contractRate),
             helperText: 'تغییر نرخ، سوابق گذشته را تغییر نمی‌دهد',
           ),
         ),
@@ -218,7 +224,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
               child: TextField(
                 controller: _dailyHours,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'ساعات استاندارد روز', helperText: 'پیش‌فرض ۸ ساعت'),
+                decoration: const InputDecoration(labelText: 'ساعات استاندارد روز', helperText: 'پیش‌فرض ۸ ساعت', suffixIcon: FieldHelpIcon(content: HelpBook.dailyHours)),
               ),
             ),
             const SizedBox(width: 12),
@@ -229,6 +235,7 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                 decoration: const InputDecoration(
                   labelText: 'نرخ اضافه‌کاری (ساعتی)',
                   helperText: 'خالی = ۱.۴ برابر نرخ عادی',
+                  suffixIcon: FieldHelpIcon(content: HelpBook.overtimeRate),
                 ),
               ),
             ),

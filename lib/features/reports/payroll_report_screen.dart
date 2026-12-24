@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/accounting/payroll_service.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -32,6 +34,7 @@ class _PayrollReportScreenState extends State<PayrollReportScreen> {
         appBar: AppBar(
           title: const Text('تاریخچهٔ دستمزد'),
           actions: [
+            const SectionHelpButton(sectionId: 'wages'),
             const MoneyVisibilityButton(),
             IconButton(
               icon: const Icon(Icons.refresh),

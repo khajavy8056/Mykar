@@ -9,6 +9,8 @@ import '../../core/utils/clock_service.dart';
 import '../../core/utils/greeting.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -51,6 +53,7 @@ class DashboardScreen extends ConsumerWidget {
                   Row(
                     children: [
                       const Expanded(child: _GreetingHeader()),
+                      const SectionHelpButton(sectionId: 'dashboard', color: Colors.white, size: 19),
                       const MoneyVisibilityButton(color: Colors.white, size: 19),
                       IconButton(
                         tooltip: 'اعلان‌ها',

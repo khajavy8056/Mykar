@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -20,7 +22,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   Widget build(BuildContext context) {
     final tasks = ref.watch(tasksProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('وظایف')),
+      appBar: AppBar(title: const Text('وظایف'), actions: const [SectionHelpButton(sectionId: 'tasks')]),
       body: Column(children: [
         SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), children: [
           _chip('همه', _statusFilter == null, () => setState(() => _statusFilter = null)),

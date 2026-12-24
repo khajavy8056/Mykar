@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'accounts_screen.dart';
@@ -25,7 +27,11 @@ class FinanceScreen extends ConsumerWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const GradientHeader(title: 'مالی', subtitle: 'حساب‌ها، دریافت‌ها، پرداخت‌ها و انتقال‌ها'),
+          const GradientHeader(
+            title: 'مالی',
+            subtitle: 'حساب‌ها، دریافت‌ها، پرداخت‌ها و انتقال‌ها',
+            trailing: SectionHelpButton(sectionId: 'finance', color: Colors.white),
+          ),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

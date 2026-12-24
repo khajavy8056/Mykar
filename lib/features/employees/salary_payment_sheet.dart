@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
@@ -65,7 +67,7 @@ Future<void> showSalaryPaymentSheet(
                 controller: amount,
                 keyboardType: TextInputType.number,
                 inputFormatters: [MoneyInputFormatter()],
-                decoration: const InputDecoration(labelText: 'مبلغ پرداختی (تومان) *'),
+                decoration: const InputDecoration(labelText: 'مبلغ پرداختی (تومان) *', suffixIcon: FieldHelpIcon(content: HelpBook.salaryPayment)),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(

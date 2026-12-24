@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_sounds.dart';
@@ -66,7 +68,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     return MoneyScope(child: Scaffold(
       appBar: AppBar(
         title: Text('ثبت ${widget.type}'),
-        actions: const [MoneyVisibilityButton()],
+        actions: const [SectionHelpButton(sectionId: 'income_expense'), MoneyVisibilityButton()],
         bottom: PreferredSize(preferredSize: const Size.fromHeight(4), child: LinearProgressIndicator(value: (_step + 1) / 2, minHeight: 4)),
       ),
       body: Stepper(
@@ -110,7 +112,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               TextField(
                 controller: _amount,
                 keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
-                decoration: InputDecoration(labelText: 'مبلغ (تومان) *', prefixIcon: const Icon(Icons.payments_outlined), helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(parseMoney(_amount.text))),
+                decoration: InputDecoration(
+                  labelText: 'مبلغ (تومان) *',
+                  prefixIcon: const Icon(Icons.payments_outlined),
+                  suffixIcon: const FieldHelpIcon(content: HelpBook.transactionAmount),
+                  helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(parseMoney(_amount.text)),
+                ),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
@@ -159,12 +166,18 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               Consumer(builder: (c, ref, _) {
                 final accounts = ref.watch(accountsProvider);
                 return accounts.when(
-                  data: (list) => DropdownButtonFormField<String>(
-                    value: _accountId,
-                    decoration: InputDecoration(labelText: _isIncome ? 'حساب مقصد *' : 'حساب پرداخت‌کننده *'),
-                    items: list.map((a) => DropdownMenuItem(value: a['id'] as String, child: Text('${a['bank_name']} — ${a['title']}${(a['last4'] as String?)?.isNotEmpty == true ? ' (${a['last4']})' : ''}'))).toList(),
-                    onChanged: (v) => setState(() => _accountId = v),
-                  ),
+                  data: (list) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: _accountId,
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: _isIncome ? 'حساب مقصد *' : 'حساب پرداخت‌کننده *'),
+                        items: list.map((a) => DropdownMenuItem(value: a['id'] as String, child: Text('${a['bank_name']} — ${a['title']}${(a['last4'] as String?)?.isNotEmpty == true ? ' (${a['last4']})' : ''}'))).toList(),
+                        onChanged: (v) => setState(() => _accountId = v),
+                      ),
+                    ),
+                    const Padding(padding: EdgeInsets.only(bottom: 6), child: FieldHelpIcon(content: HelpBook.transactionAccount)),
+                  ]),
                   loading: () => const LinearProgressIndicator(),
                   error: (_, __) => const SizedBox.shrink(),
                 );

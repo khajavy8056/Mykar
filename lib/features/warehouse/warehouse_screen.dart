@@ -3,6 +3,8 @@ import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
@@ -22,7 +24,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
   Widget build(BuildContext context) {
     final items = ref.watch(inventoryProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('انبار و قطعات')),
+      appBar: AppBar(title: const Text('انبار و قطعات'), actions: const [SectionHelpButton(sectionId: 'warehouse')]),
       body: items.when(
         data: (list) {
           final lowStock = list.where((i) => ((i['stock'] as int?) ?? 0) <= ((i['min_stock'] as int?) ?? 0)).length;
@@ -114,7 +116,7 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
             TextField(controller: qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد *')),
             const SizedBox(height: 12),
             if (type == 'خرید')
-              TextField(controller: cost, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)')),
+              TextField(controller: cost, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.warehousePurchase))),
             if (type != 'خرید' && type != 'برگشت از پروژه')
               DropdownButtonFormField<String>(
                 value: projectId,
@@ -222,7 +224,7 @@ class _InventoryItemFormScreenState extends State<InventoryItemFormScreen> {
         const SizedBox(height: 12),
         Row(children: [Expanded(child: TextField(controller: _unit, decoration: const InputDecoration(labelText: 'واحد شمارش'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'موجودی اولیه')))]),
         const SizedBox(height: 12),
-        Row(children: [Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'حداقل موجودی')))]),
+        Row(children: [Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.warehousePurchase)))), const SizedBox(width: 12), Expanded(child: TextField(controller: _min, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'حداقل موجودی', suffixIcon: FieldHelpIcon(content: HelpBook.warehouseMinStock))))]),
         const SizedBox(height: 12),
         TextField(controller: _location, decoration: const InputDecoration(labelText: 'محل نگهداری')),
         const SizedBox(height: 12),
