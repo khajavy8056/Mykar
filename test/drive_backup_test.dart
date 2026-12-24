@@ -85,7 +85,7 @@ void main() {
       final svc = DriveService(settings: _full());
       final r = await svc.upload(File('${tmp.path}/nothing.json'));
       expect(r.ok, isFalse);
-      expect(r.message.contains('یافت نشد'), isTrue);
+      expect(r.message.contains('پیدا نشد'), isTrue);
     });
 
     test('آپلود موفق: توکن گرفته می‌شود و فایل در پوشهٔ انتخابی می‌رود', () async {
@@ -105,6 +105,7 @@ void main() {
         return http.Response(
           jsonEncode({'id': 'file-1', 'name': 'mykar-backup.json', 'size': '11'}),
           200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       });
       final r = await DriveService(settings: _full(), client: client).upload(sample());
@@ -139,6 +140,7 @@ void main() {
         return http.Response(
           jsonEncode({'user': {'emailAddress': 'me@example.com', 'displayName': 'من'}}),
           200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       });
       final r = await DriveService(settings: _full(), client: client).test();
