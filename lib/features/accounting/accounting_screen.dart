@@ -8,6 +8,7 @@ import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 import '../../core/widgets/expandable_row.dart';
 import '../../core/settings/money_visibility.dart';
 
@@ -306,13 +307,17 @@ class _EmployeeTabState extends State<_EmployeeTab> {
     final account = _empId == null ? null : engine.employeeAccount(_empId!);
 
     return ListView(padding: const EdgeInsets.all(16), children: [
-      DropdownButtonFormField<String>(
+      SearchSelectField(
+        label: 'انتخاب کارمند',
+        icon: Icons.person_search,
         value: _empId,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'انتخاب کارمند'),
-        items: engine.employees
-            .map((e) => DropdownMenuItem(value: e['id'] as String, child: Text('${e['first_name']} ${e['last_name']}', style: const TextStyle(fontSize: 12))))
-            .toList(),
+        searchHint: 'نام کارمند را تایپ کنید…',
+        options: searchOptionsFromRows(
+          engine.employees,
+          label: (e) => '${e['first_name']} ${e['last_name']}',
+          subtitle: (e) => (e['position'] ?? e['specialty'] ?? '').toString(),
+          keywords: (e) => '${e['mobile'] ?? ''}',
+        ),
         onChanged: (v) => setState(() => _empId = v),
       ),
       const SizedBox(height: 12),

@@ -13,6 +13,7 @@ import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 
 class DocumentsScreen extends ConsumerStatefulWidget {
   const DocumentsScreen({super.key});
@@ -149,10 +150,19 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               onChanged: (v) => setSt(() => selectedType = v ?? selectedType),
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
+            SearchSelectField(
+              label: 'پروژه مرتبط (اختیاری)',
+              icon: Icons.apartment,
               value: projectId,
-              decoration: const InputDecoration(labelText: 'پروژه مرتبط (اختیاری)'),
-              items: [const DropdownMenuItem(value: null, child: Text('بدون پروژه')), ...projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String, style: const TextStyle(fontSize: 12))))],
+              allowNone: true,
+              noneLabel: 'بدون پروژه',
+              searchHint: 'نام پروژه را تایپ کنید…',
+              options: searchOptionsFromRows(
+                projects,
+                label: (p) => (p['name'] ?? '').toString(),
+                subtitle: (p) => (p['client_name'] ?? '').toString(),
+                keywords: (p) => '${p['code'] ?? ''} ${p['city'] ?? ''}',
+              ),
               onChanged: (v) => setSt(() => projectId = v),
             ),
           ]),

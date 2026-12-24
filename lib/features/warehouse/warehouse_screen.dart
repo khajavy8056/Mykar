@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
 
@@ -151,20 +152,32 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
             if (type == 'خرید')
               TextField(controller: cost, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.warehousePurchase))),
             if (type != 'خرید' && type != 'برگشت از پروژه')
-              DropdownButtonFormField<String>(
+              SearchSelectField(
+                label: 'پروژه',
+                icon: Icons.apartment,
                 value: projectId,
-                decoration: const InputDecoration(labelText: 'پروژه'),
-                items: projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+                searchHint: 'نام پروژه را تایپ کنید…',
+                options: searchOptionsFromRows(
+                  projects,
+                  label: (p) => (p['name'] ?? '').toString(),
+                  subtitle: (p) => (p['client_name'] ?? '').toString(),
+                  keywords: (p) => '${p['code'] ?? ''}',
+                ),
                 onChanged: (v) => setState(() => projectId = v),
               ),
             if (type == 'برگشت از پروژه')
               FutureBuilder<List<Map<String, dynamic>>>(
                 future: AppDatabase.query('projects', where: "status != 'لغو‌شده'", orderBy: 'name'),
-                builder: (c2, snap) => DropdownButtonFormField<String>(
+                builder: (c2, snap) => SearchSelectField(
+                  label: 'از کدام پروژه برمی‌گردد؟ *',
+                  icon: Icons.keyboard_return,
                   value: projectId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'از کدام پروژه برمی‌گردد؟ *'),
-                  items: (snap.data ?? const []).map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
+                  searchHint: 'نام پروژه را تایپ کنید…',
+                  options: searchOptionsFromRows(
+                    snap.data ?? const <Map<String, dynamic>>[],
+                    label: (p) => (p['name'] ?? '').toString(),
+                    subtitle: (p) => (p['client_name'] ?? '').toString(),
+                  ),
                   onChanged: (v) => setState(() => projectId = v),
                 ),
               ),

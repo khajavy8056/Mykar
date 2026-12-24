@@ -9,6 +9,7 @@ import '../../core/help/help_widgets.dart';
 import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
@@ -143,10 +144,19 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         TextField(controller: _desc, maxLines: 2, decoration: const InputDecoration(labelText: 'شرح')),
         const SizedBox(height: 12),
         projects.when(
-          data: (list) => DropdownButtonFormField<String>(
+          data: (list) => SearchSelectField(
+            label: 'پروژه',
+            icon: Icons.apartment,
             value: _projectId,
-            decoration: const InputDecoration(labelText: 'پروژه'),
-            items: [const DropdownMenuItem(value: null, child: Text('بدون پروژه')), ...list.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String)))],
+            allowNone: true,
+            noneLabel: 'بدون پروژه',
+            searchHint: 'نام پروژه را تایپ کنید…',
+            options: searchOptionsFromRows(
+              list,
+              label: (p) => (p['name'] ?? '').toString(),
+              subtitle: (p) => (p['client_name'] ?? '').toString(),
+              keywords: (p) => '${p['code'] ?? ''} ${p['city'] ?? ''}',
+            ),
             onChanged: (v) => setState(() => _projectId = v),
           ),
           loading: () => const LinearProgressIndicator(),

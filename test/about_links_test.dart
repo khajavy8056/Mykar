@@ -83,7 +83,7 @@ void main() {
   test('نسخهٔ برنامه ۱.۸.۰ در کد و pubspec هم‌خوان است', () {
     final info = File('lib/core/app_info.dart').readAsStringSync();
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(info, contains("version = '1.15.0'"));
-    expect(pubspec, contains('version: 1.15.0+10'));
+    expect(info, contains("version = '1.15.1'"));
+    expect(pubspec, contains('version: 1.15.1+11'));
   });
 }

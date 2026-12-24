@@ -16,8 +16,10 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/attendance_time.dart';
 import '../../core/utils/clock_service.dart';
 import '../../core/utils/integrity_rules.dart';
+import '../../core/utils/list_ordering.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/search_select.dart';
 import '../../core/settings/money_visibility.dart';
 import 'group_checkout.dart';
 
@@ -1274,25 +1276,61 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         const SizedBox(height: 14),
         const SizedBox(height: 12),
         projects.when(
-          data: (list) => DropdownButtonFormField<String>(
-            value: _projectId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: '۱) پروژه محل فعالیت *',
-              prefixIcon: Icon(Icons.apartment),
-              helperText: 'اول پروژه را انتخاب کنید؛ سپس فقط نیروهای همان پروژه نمایش داده می‌شوند',
-            ),
-            items: list.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String))).toList(),
-            onChanged: (v) {
-              setState(() {
-                _projectId = v;
-                _employeeId = null;
-                _showAll = false;
-              });
-              _loadRegistered();
-              _loadMembers();
-            },
-          ),
+          data: (all) {
+            // پروژه‌های تکمیل‌شده/لغوشده/متوقف در ثبت حضور نمی‌آیند
+            final open = ListOrdering.openProjects(all);
+            // اگر رکوردِ در حال ویرایش مربوط به پروژهٔ بسته باشد، نامش برای
+            // نمایش همان رکورد می‌ماند (ولی پروژهٔ جدید قابل انتخاب نیست)
+            final selectedRow = all.where((p) => p['id'] == _projectId).toList();
+            final rows = [
+              ...open,
+              ...selectedRow.where((p) => !open.any((o) => o['id'] == p['id'])),
+            ];
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SearchSelectField(
+                label: '۱) پروژه محل فعالیت *',
+                icon: Icons.apartment,
+                value: _projectId,
+                searchHint: 'نام پروژه یا کارفرما را تایپ کنید…',
+                emptyText: 'پروژهٔ جاری با این نام پیدا نشد',
+                options: searchOptionsFromRows(
+                  rows,
+                  label: (p) => (p['name'] ?? '').toString(),
+                  subtitle: (p) {
+                    final client = (p['client_name'] ?? '').toString();
+                    final code = (p['code'] ?? '').toString();
+                    return [if (code.isNotEmpty) 'کد $code', if (client.isNotEmpty) client].join(' • ');
+                  },
+                  keywords: (p) => '${p['client_name'] ?? ''} ${p['code'] ?? ''} ${p['city'] ?? ''} ${p['province'] ?? ''}',
+                ),
+                onChanged: (v) {
+                  setState(() {
+                    _projectId = v;
+                    _employeeId = null;
+                    _showAll = false;
+                  });
+                  _loadRegistered();
+                  _loadMembers();
+                },
+              ),
+              if (open.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'هیچ پروژهٔ جاری وجود ندارد؛ پروژه‌های تکمیل‌شده/لغوشده در ثبت حضور نمی‌آیند. یک پروژهٔ فعال بسازید.',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.danger, height: 1.6),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'اول پروژه را انتخاب کنید؛ سپس فقط نیروهای همان پروژه نمایش داده می‌شوند. پروژه‌های تکمیل‌شده/لغوشده اینجا نمی‌آیند و در گزارش‌ها می‌مانند.',
+                    style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness), height: 1.6),
+                  ),
+                ),
+            ]);
+          },
           loading: () => const LinearProgressIndicator(),
           error: (e, _) => Text(friendlyError(e, action: 'بارگذاری پروژه‌ها')),
         ),
@@ -1407,20 +1445,18 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     // ---------- حالت ویرایش: یک رکورد، یک نفر ----------
     if (_isEdit) {
       final available = scoped.where((e) => !_registered.contains(e['id']) || e['id'] == _employeeId).toList();
-      return DropdownButtonFormField<String>(
+      return SearchSelectField(
+        label: 'کارمند *',
+        icon: Icons.person,
         value: _employeeId,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: 'کارمند *',
-          prefixIcon: const Icon(Icons.person),
-          helperText: available.isEmpty ? 'همه کارکنان برای این پروژه در این تاریخ ثبت شده‌اند' : 'ویرایش رکورد یک نفر',
+        searchHint: 'نام کارمند را تایپ کنید…',
+        emptyText: 'کارمندی با این نام پیدا نشد',
+        options: searchOptionsFromRows(
+          available,
+          label: (e) => '${nameOf(e)} — ${e['wage_type']}',
+          subtitle: (e) => (e['position'] ?? e['specialty'] ?? '').toString(),
+          keywords: (e) => '${e['mobile'] ?? ''} ${e['specialty'] ?? ''} ${e['position'] ?? ''}',
         ),
-        items: available
-            .map((e) => DropdownMenuItem(
-                  value: e['id'] as String,
-                  child: Text('${nameOf(e)} — ${e['wage_type']}'),
-                ))
-            .toList(),
         onChanged: (v) async {
           if (v == null) return;
           if (_projectId != null && !_memberIds.contains(v)) {
