@@ -45,13 +45,18 @@ Future<void> showSalaryPaymentSheet(
     isScrollControlled: true,
     builder: (c) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
-      child: StatefulBuilder(builder: (c, setState) => SafeArea(
+      child: StatefulBuilder(builder: (c, setState) => MoneyScope(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('واریز حقوق / دستمزد — ${e['first_name']} ${e['last_name']}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              Row(children: [
+                Expanded(
+                  child: Text('واریز حقوق / دستمزد — ${e['first_name']} ${e['last_name']}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                ),
+                const MoneyVisibilityButton(size: 18),
+              ]),
               MoneyValue(balance, withToman: true, prefix: 'مانده فعلی: ', style: const TextStyle(fontSize: 12)),
               Text('پرداخت حقوق، تسویهٔ بدهی است و هزینهٔ جدید ایجاد نمی‌کند.',
                   style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(c).brightness))),
@@ -208,7 +213,7 @@ Future<void> showSalaryPaymentSheet(
             ]),
           ),
         ),
-      )),
+      ))),
     ),
   );
 }

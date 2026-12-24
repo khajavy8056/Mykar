@@ -111,6 +111,30 @@ class MainActivity : FlutterFragmentActivity() {
         return true
     }
 
+    /** آیا اعلان‌های این برنامه در تنظیمات گوشی روشن است؟ */
+    private fun notificationsEnabled(): Boolean {
+        return try {
+            NotificationManagerCompat.from(this).areNotificationsEnabled()
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    /** باز کردن صفحهٔ اعلان‌های همین برنامه در تنظیمات اندروید */
+    private fun openNotificationSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } else {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            intent.data = Uri.parse("package:$packageName")
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        }
+    }
+
     /** لرزش کوتاه اختصاصی هر رویداد — وقتی گوشی بی‌صدا یا لرزان است */
     @Suppress("DEPRECATION")
     private fun vibrateFor(name: String) {
@@ -342,11 +366,41 @@ class MainActivity : FlutterFragmentActivity() {
                             ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
                         ) {
                             ActivityCompat.requestPermissions(this, arrayOf("android.permission.POST_NOTIFICATIONS"), 4812)
+                        } else if (Build.VERSION.SDK_INT < 33 && !notificationsEnabled()) {
+                            // در اندروید قدیمی‌تر، اجازه از تنظیمات برنامه داده می‌شود
+                            openNotificationSettings()
                         }
+                        result.success(notificationsEnabled())
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "notificationsEnabled" -> result.success(notificationsEnabled())
+
+                "openNotificationSettings" -> {
+                    try {
+                        openNotificationSettings()
                         result.success(true)
                     } catch (e: Exception) {
                         result.success(false)
                     }
+                }
+
+                "permissionStatus" -> {
+                    val pm = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+                    val battery = try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+                            pm?.isIgnoringBatteryOptimizations(packageName) ?: true
+                        else true
+                    } catch (e: Exception) {
+                        true
+                    }
+                    result.success(mapOf(
+                        "notifications" to notificationsEnabled(),
+                        "battery" to battery,
+                        "sdk" to Build.VERSION.SDK_INT
+                    ))
                 }
 
                 "isIgnoringBatteryOptimizations" -> {
@@ -364,17 +418,45 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "requestIgnoreBatteryOptimizations" -> {
                     try {
+                        var exempt = true
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             val pm = getSystemService(POWER_SERVICE) as? android.os.PowerManager
-                            if (pm?.isIgnoringBatteryOptimizations(packageName) != true) {
-                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                                intent.data = Uri.parse("package:$packageName")
-                                startActivity(intent)
+                            exempt = pm?.isIgnoringBatteryOptimizations(packageName) ?: true
+                            if (!exempt) {
+                                try {
+                                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                    intent.data = Uri.parse("package:$packageName")
+                                    startActivity(intent)
+                                } catch (e: Exception) {
+                                    // برخی گوشی‌ها این Intent را نمی‌پذیرند → صفحهٔ تنظیمات باتری
+                                    val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    startActivity(fallback)
+                                }
                             }
                         }
-                        result.success(true)
+                        result.success(exempt)
                     } catch (e: Exception) {
                         result.success(false)
+                    }
+                }
+
+                "openBatterySettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        try {
+                            val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            appInfo.data = Uri.parse("package:$packageName")
+                            appInfo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(appInfo)
+                            result.success(true)
+                        } catch (e2: Exception) {
+                            result.success(false)
+                        }
                     }
                 }
 

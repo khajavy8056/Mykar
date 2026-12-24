@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
+import '../../core/settings/money_visibility.dart';
 
 /// مرکز حسابداری: تراز، دفتر حساب، کارت حساب کارمند، سود و زیان پروژه، سلامت داده
 class AccountingScreen extends ConsumerStatefulWidget {
@@ -21,7 +22,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
+    return MoneyScope(child: DefaultTabController(
       length: 5,
       child: Scaffold(
         appBar: AppBar(
@@ -37,6 +38,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
             ],
           ),
           actions: [
+            const MoneyVisibilityButton(),
             IconButton(
               tooltip: 'بررسی سلامت داده‌ها',
               icon: const Icon(Icons.health_and_safety_outlined),
@@ -65,7 +67,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
           },
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -91,7 +93,7 @@ class _SummaryTab extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('وضعیت مالی (مبنای تعهدی)', style: TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 6),
-          Text(PersianUtils.formatMoneyToman(s.netProfit), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+          MoneyText(s.netProfit, withToman: true, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
           Text(s.netProfit >= 0 ? 'سود انباشته' : 'زیان انباشته', style: const TextStyle(color: Colors.white70, fontSize: 11)),
           const SizedBox(height: 12),
           Row(children: [
@@ -122,9 +124,9 @@ class _SummaryTab extends StatelessWidget {
             Text(tb.balanced ? 'دفتر متوازن است' : 'دفتر نامتوازن است', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
           ]),
           const SizedBox(height: 6),
-          Text('جمع بدهکار: ${PersianUtils.formatMoney(tb.totalDebit)} تومان', style: const TextStyle(fontSize: 11)),
-          Text('جمع بستانکار: ${PersianUtils.formatMoney(tb.totalCredit)} تومان', style: const TextStyle(fontSize: 11)),
-          if (!tb.balanced) Text('تفاوت: ${PersianUtils.formatMoney(tb.difference)} تومان', style: const TextStyle(fontSize: 11, color: AppColors.danger)),
+          MoneyValue(tb.totalDebit, withToman: true, prefix: 'جمع بدهکار: ', style: const TextStyle(fontSize: 11)),
+          MoneyValue(tb.totalCredit, withToman: true, prefix: 'جمع بستانکار: ', style: const TextStyle(fontSize: 11)),
+          if (!tb.balanced) MoneyValue(tb.difference, withToman: true, prefix: 'تفاوت: ', style: const TextStyle(fontSize: 11, color: AppColors.danger)),
         ]),
       ),
       const SizedBox(height: 12),
@@ -150,7 +152,7 @@ class _SummaryTab extends StatelessWidget {
           dense: true,
           leading: const Icon(Icons.account_balance, size: 18, color: AppColors.primary),
           title: Text('${a['bank_name']} — ${a['title']}', style: const TextStyle(fontSize: 12)),
-          trailing: Text(PersianUtils.formatMoney(bal), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: bal < 0 ? AppColors.danger : null)),
+          trailing: MoneyText(bal, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: bal < 0 ? AppColors.danger : null)),
         );
       }),
     ]);
@@ -159,7 +161,7 @@ class _SummaryTab extends StatelessWidget {
   Widget _mini(String label, int value, Color color) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
-          Text(PersianUtils.formatMoney(value), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
+          MoneyText(value, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
         ]),
       );
 }
@@ -196,8 +198,8 @@ class _TrialTab extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(child: Text(l.title, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('بد ${PersianUtils.formatMoney(l.debit)}', style: const TextStyle(fontSize: 10, color: AppColors.success)),
-                  Text('بس ${PersianUtils.formatMoney(l.credit)}', style: const TextStyle(fontSize: 10, color: AppColors.danger)),
+                  MoneyValue(l.debit, prefix: 'بد ', style: const TextStyle(fontSize: 10, color: AppColors.success)),
+                  MoneyValue(l.credit, prefix: 'بس ', style: const TextStyle(fontSize: 10, color: AppColors.danger)),
                 ]),
               ]),
             ),
@@ -248,8 +250,8 @@ class _AccountLedgerTabState extends State<_AccountLedgerTab> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(ledger.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            Text('مانده افتتاحیه: ${PersianUtils.formatMoney(ledger.opening)}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-            Text('مانده جاری: ${PersianUtils.formatMoney(ledger.closing)}', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+            MoneyValue(ledger.opening, prefix: 'مانده افتتاحیه: ', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            MoneyValue(ledger.closing, prefix: 'مانده جاری: ', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
           ]),
         ),
         const SizedBox(height: 12),
@@ -261,9 +263,9 @@ class _AccountLedgerTabState extends State<_AccountLedgerTab> {
                 summary: Row(children: [
                   SizedBox(width: 64, child: Text(PersianUtils.formatDate(r.date), style: const TextStyle(fontSize: 10, color: Colors.grey))),
                   Expanded(child: Text(r.ref.isEmpty ? '—' : r.ref, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
-                  SizedBox(width: 70, child: Text(r.debit > 0 ? PersianUtils.formatMoney(r.debit) : '—', style: const TextStyle(fontSize: 10, color: AppColors.success))),
-                  SizedBox(width: 70, child: Text(r.credit > 0 ? PersianUtils.formatMoney(r.credit) : '—', style: const TextStyle(fontSize: 10, color: AppColors.danger))),
-                  SizedBox(width: 76, child: Text(PersianUtils.formatMoney(r.running), textAlign: TextAlign.left, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
+                  SizedBox(width: 70, child: r.debit > 0 ? MoneyText(r.debit, style: const TextStyle(fontSize: 10, color: AppColors.success)) : const Text('—', style: TextStyle(fontSize: 10, color: AppColors.success))),
+                  SizedBox(width: 70, child: r.credit > 0 ? MoneyText(r.credit, style: const TextStyle(fontSize: 10, color: AppColors.danger)) : const Text('—', style: TextStyle(fontSize: 10, color: AppColors.danger))),
+                  SizedBox(width: 76, child: MoneyText(r.running, align: TextAlign.left, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
                 ]),
                 details: [
                   DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(r.date), icon: Icons.calendar_month),
@@ -319,17 +321,18 @@ class _EmployeeTabState extends State<_EmployeeTab> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(account.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            Text('دستمزد تحقق‌یافته: ${PersianUtils.formatMoney(account.accrued)}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-            Text('پرداخت‌شده: ${PersianUtils.formatMoney(account.paid)}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            MoneyValue(account.accrued, prefix: 'دستمزد تحقق‌یافته: ', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            MoneyValue(account.paid, prefix: 'پرداخت‌شده: ', style: const TextStyle(color: Colors.white70, fontSize: 11)),
             const SizedBox(height: 4),
-            Text(
-              account.balance > 0
-                  ? 'بدهی مجموعه: ${PersianUtils.formatMoneyToman(account.balance)}'
-                  : account.balance < 0
-                      ? 'اضافه‌پرداخت (طلب مجموعه): ${PersianUtils.formatMoneyToman(-account.balance)}'
-                      : 'تسویه شده',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-            ),
+            if (account.balance == 0)
+              const Text('تسویه شده', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13))
+            else
+              MoneyValue(
+                account.balance.abs(),
+                withToman: true,
+                prefix: account.balance > 0 ? 'بدهی مجموعه: ' : 'اضافه‌پرداخت (طلب مجموعه): ',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+              ),
           ]),
         ),
         const SizedBox(height: 12),
@@ -341,9 +344,9 @@ class _EmployeeTabState extends State<_EmployeeTab> {
                 child: Row(children: [
                   SizedBox(width: 64, child: Text(PersianUtils.formatDate(r.date), style: const TextStyle(fontSize: 10, color: Colors.grey))),
                   Expanded(child: Text(r.description, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
-                  SizedBox(width: 72, child: Text(r.earned > 0 ? '+${PersianUtils.formatMoney(r.earned)}' : '', style: const TextStyle(fontSize: 10, color: AppColors.success))),
-                  SizedBox(width: 72, child: Text(r.paid > 0 ? '−${PersianUtils.formatMoney(r.paid)}' : '', style: const TextStyle(fontSize: 10, color: AppColors.danger))),
-                  SizedBox(width: 74, child: Text(PersianUtils.formatMoney(r.running), textAlign: TextAlign.left, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
+                  SizedBox(width: 72, child: r.earned > 0 ? MoneyValue(r.earned, prefix: '+', style: const TextStyle(fontSize: 10, color: AppColors.success)) : const SizedBox.shrink()),
+                  SizedBox(width: 72, child: r.paid > 0 ? MoneyValue(r.paid, prefix: '−', style: const TextStyle(fontSize: 10, color: AppColors.danger)) : const SizedBox.shrink()),
+                  SizedBox(width: 74, child: MoneyText(r.running, align: TextAlign.left, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
                 ]),
               ),
             )),
@@ -396,7 +399,7 @@ class _ProjectsTab extends StatelessWidget {
                   Wrap(spacing: 6, runSpacing: 6, children: p.costByCategory.entries
                       .map((e) => Chip(
                             visualDensity: VisualDensity.compact,
-                            label: Text('${e.key}: ${PersianUtils.formatMoney(e.value)}', style: const TextStyle(fontSize: 10)),
+                            label: MoneyValue(e.value, prefix: '${e.key}: ', style: const TextStyle(fontSize: 10)),
                           ))
                       .toList()),
                 ],
@@ -410,8 +413,11 @@ class _ProjectsTab extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 1),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-          Text(suffix ?? PersianUtils.formatMoneyToman(value),
-              style: TextStyle(fontSize: 11, fontWeight: bold ? FontWeight.bold : FontWeight.w600, color: color)),
+          if (suffix != null)
+            Text(suffix, style: TextStyle(fontSize: 11, fontWeight: bold ? FontWeight.bold : FontWeight.w600, color: color))
+          else
+            MoneyText(value, withToman: true,
+                style: TextStyle(fontSize: 11, fontWeight: bold ? FontWeight.bold : FontWeight.w600, color: color)),
         ]),
       );
 }

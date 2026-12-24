@@ -122,7 +122,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                                                     maxLines: 1,
                                                     overflow: TextOverflow.ellipsis,
                                                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                                                Text('پیشرفت ${PersianUtils.percentText(progress.toDouble())} • ${PersianUtils.formatMoneyToman(p['contract_amount'] as int? ?? 0)}',
+                                                Text('پیشرفت ${PersianUtils.percentText(progress.toDouble())}',
+                                                    style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                                                MoneyValue(p['contract_amount'] as int? ?? 0, withToman: true,
                                                     style: const TextStyle(color: Colors.white70, fontSize: 10)),
                                               ],
                                             ),
@@ -485,9 +487,9 @@ class _SummaryTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(16), children: [
       GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('قرارداد: ${PersianUtils.formatMoneyToman(project['contract_amount'] as int? ?? 0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        MoneyValue(project['contract_amount'] as int? ?? 0, withToman: true, prefix: 'قرارداد: ', style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
-        Text('پیش‌پرداخت: ${PersianUtils.formatMoneyToman(project['advance_amount'] as int? ?? 0)}'),
+        MoneyValue(project['advance_amount'] as int? ?? 0, withToman: true, prefix: 'پیش‌پرداخت: '),
         const SizedBox(height: 6),
         Text('کارفرما: ${project['client_name'] ?? '-'} — ${project['client_phone'] ?? ''}'),
         const SizedBox(height: 6),
@@ -549,7 +551,7 @@ class _FinanceTab extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         Text(e.key, style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
-                        Text(PersianUtils.formatMoneyToman(e.value), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        MoneyValue(e.value, withToman: true, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
                       ]),
                     )),
               ]),
@@ -590,7 +592,7 @@ class _FinanceTab extends ConsumerWidget {
                           Text('${PersianUtils.formatDate(date)} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 10)),
                         ]),
                       ),
-                      Text(PersianUtils.formatMoney((t['amount'] as int?) ?? 0), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color)),
+                      MoneyText((t['amount'] as int?) ?? 0, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color)),
                     ]),
                     details: [
                       DetailLine(label: 'تاریخ', value: PersianUtils.formatDate(date), icon: Icons.calendar_month),
@@ -626,7 +628,7 @@ class _FinanceTab extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Expanded(child: Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade600))),
-          Text(PersianUtils.formatMoneyToman(value),
+          MoneyText(value, withToman: true,
               style: TextStyle(fontSize: 11, fontWeight: bold ? FontWeight.bold : FontWeight.w600, color: color)),
         ]),
       );
@@ -700,7 +702,7 @@ class _StaffTabState extends State<_StaffTab> {
                 Text('نیروی انسانی این پروژه', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
               ]),
               const SizedBox(height: 6),
-              Text(PersianUtils.formatMoneyToman(totalCost), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+              MoneyText(totalCost, withToman: true, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 2),
               Text('${PersianUtils.toFaNum(members.length)} نیرو • نرخ هر نفر در همین پروژه، جدا از پروژه‌های دیگر',
                   style: const TextStyle(color: Colors.white70, fontSize: 10)),
@@ -747,13 +749,16 @@ class _StaffTabState extends State<_StaffTab> {
                     const SizedBox(width: 10),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      Text('${type} • ${PersianUtils.formatMoneyToman(rate)}${type == 'ساعتی' ? ' در ساعت' : ' در روز'}',
-                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+                      Row(children: [
+                        Text('$type • ', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+                        MoneyValue(rate, withToman: true, suffix: type == 'ساعتی' ? ' در ساعت' : ' در روز',
+                            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+                      ]),
                       Text('${PersianUtils.toFaNum(stat['days']!)} روز • ${PersianUtils.durationText(Duration(minutes: stat['minutes']!))}',
                           style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
                     ])),
                     Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Text(PersianUtils.formatMoney(stat['cost']!), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      MoneyText(stat['cost']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                       if (open != null)
                         Container(
                           margin: const EdgeInsets.only(top: 4),
@@ -765,7 +770,7 @@ class _StaffTabState extends State<_StaffTab> {
                   ]),
                   details: [
                     DetailLine(label: 'نوع قرارداد', value: type, icon: Icons.assignment_ind),
-                    DetailLine(label: 'نرخ توافق‌شده', value: '${PersianUtils.formatMoneyToman(rate)}${type == 'ساعتی' ? ' / ساعت' : ' / روز'}', icon: Icons.payments_outlined),
+                    DetailLine(label: 'نرخ توافق‌شده', amount: rate, withToman: true, icon: Icons.payments_outlined),
                     DetailLine(label: 'شروع اعتبار', value: contract == null ? 'ثبت نشده' : PersianUtils.formatDate(DateTime.tryParse((contract['effective_from'] ?? '') as String) ?? DateTime.now()), icon: Icons.event_available),
                     DetailLine(label: 'مجموع دستمزد این پروژه', amount: stat['cost']!, withToman: true, icon: Icons.attach_money),
                     if (history.length > 1) ...[
@@ -776,8 +781,13 @@ class _StaffTabState extends State<_StaffTab> {
                         final d = DateTime.tryParse((h['effective_from'] ?? '') as String);
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text('از ${d == null ? '-' : PersianUtils.formatDate(d)}: ${PersianUtils.formatMoneyToman((h['rate'] as int?) ?? 0)} ${((h['wage_type'] ?? '').toString().contains('ساعت')) ? 'در ساعت' : 'در روز'}',
-                              style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                          child: Row(children: [
+                            Text('از ${d == null ? '-' : PersianUtils.formatDate(d)}: ',
+                                style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                            MoneyValue((h['rate'] as int?) ?? 0, withToman: true,
+                                suffix: ((h['wage_type'] ?? '').toString().contains('ساعت')) ? ' در ساعت' : ' در روز',
+                                style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(context).brightness))),
+                          ]),
                         );
                       }),
                     ],

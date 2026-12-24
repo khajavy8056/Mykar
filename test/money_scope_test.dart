@@ -110,7 +110,44 @@ void main() {
       'lib/features/attendance/attendance_screen.dart',
       'lib/features/reports/reports_screen.dart',
       'lib/features/reports/payroll_report_screen.dart',
+      'lib/features/accounting/accounting_screen.dart',
+      'lib/features/search/search_screen.dart',
+      'lib/features/employees/salary_payment_sheet.dart',
     ];
+
+    /// ویجت‌هایی که خودشان صفحه نیستند و داخل یک صفحهٔ چشم‌دار نمایش داده می‌شوند؛
+    /// به همین دلیل دامنه و دکمهٔ چشم را از والد می‌گیرند.
+    const embeddedInScopedPage = {
+      'lib/features/employees/employee_profile.dart', // داخل EmployeeDetailScreen (چشم در AppBar)
+      'lib/core/widgets/employee_adjustment.dart', // داخل همان صفحه
+      'lib/core/widgets/common_widgets.dart', // StatCard مشترک
+      'lib/core/widgets/expandable_row.dart', // DetailLine مشترک
+      'lib/features/finance/transaction_form_screen.dart', // ورودی مبلغ، داخل صفحهٔ تراکنش‌ها
+      'lib/features/onboarding/onboarding_screen.dart', // فقط دادهٔ نمونه در راه‌اندازی
+      'lib/core/utils/persian_utils.dart', // توابع قالب‌بندی
+      'lib/core/accounting/payroll_service.dart', // محاسبات، بدون UI
+      'lib/core/demo/demo_data.dart', // دادهٔ نمونه
+    };
+
+    test('رهگیری خودکار: هر فایل دارای نمایش مبلغ یا چشم دارد یا در فهرست مستثنی‌هاست', () {
+      final moneyPattern = RegExp(r'MoneyText\(|MoneyValue\(|formatMoneyToman\(|formatMoney\(');
+      final offenders = <String>[];
+      final dir = Directory('lib/features');
+      for (final f in dir.listSync(recursive: true).whereType<File>()) {
+        if (!f.path.endsWith('.dart')) continue;
+        final src = f.readAsStringSync();
+        if (!moneyPattern.hasMatch(src)) continue;
+        final path = f.path.replaceAll('\\', '/');
+        if (embeddedInScopedPage.contains(path)) continue;
+        final hasScope = src.contains('MoneyScope');
+        final hasEye = src.contains('MoneyVisibilityButton');
+        if (!hasScope || !hasEye) {
+          offenders.add('$path → ${hasScope ? '' : 'MoneyScope '}${hasEye ? '' : 'MoneyVisibilityButton'}');
+        }
+      }
+      expect(offenders, isEmpty,
+          reason: 'این صفحه‌ها مبلغ نشان می‌دهند ولی راهنمای نمایش مبلغ ندارند:\n${offenders.join('\n')}');
+    });
 
     test('هر صفحه‌ای که مبلغ نشان می‌دهد هم دامنهٔ صفحه‌ای دارد و هم دکمهٔ چشم', () {
       final missing = <String>[];

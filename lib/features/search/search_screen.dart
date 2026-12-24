@@ -7,6 +7,7 @@ import '../employees/employees_screen.dart';
 import '../projects/projects_screen.dart';
 import '../tools/tools_screen.dart';
 import '../warehouse/warehouse_screen.dart';
+import '../../core/settings/money_visibility.dart';
 
 /// جستجوی سراسری در تمام موجودیت‌ها
 class GlobalSearchScreen extends StatefulWidget {
@@ -22,8 +23,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('جستجوی سراسری')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('جستجوی سراسری'), actions: const [MoneyVisibilityButton()]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -46,7 +47,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       child: ListTile(
                         dense: true,
                         title: Text(r['title'] as String, style: const TextStyle(fontSize: 13)),
-                        subtitle: Text(r['subtitle'] as String, style: const TextStyle(fontSize: 11)),
+                        subtitle: r['amount'] is int
+                            ? Row(children: [
+                                Flexible(child: Text(r['subtitle'] as String, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+                                const SizedBox(width: 6),
+                                MoneyText(r['amount'] as int, withToman: true, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                              ])
+                            : Text(r['subtitle'] as String, style: const TextStyle(fontSize: 11)),
                         trailing: const Icon(Icons.arrow_back_ios_new, size: 12),
                         onTap: () => _navigate(e.key, r),
                       ),
@@ -56,7 +63,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 }).toList()),
         ),
       ]),
-    );
+    ));
   }
 
   Future<void> _search(String q) async {
@@ -64,7 +71,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final results = <String, List<Map<String, dynamic>>>{};
 
     final projects = await AppDatabase.query('projects', where: 'name LIKE ? OR client_name LIKE ? OR code LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%']);
-    if (projects.isNotEmpty) results['پروژه‌ها'] = projects.map((p) => {'title': p['name'], 'subtitle': '${p['status']} • ${PersianUtils.formatMoneyToman(p['contract_amount'] as int? ?? 0)}', 'id': p['id'], 'type': 'project'}).toList();
+    if (projects.isNotEmpty) results['پروژه‌ها'] = projects.map((p) => {'title': p['name'], 'subtitle': '${p['status']} •', 'amount': p['contract_amount'] as int? ?? 0, 'id': p['id'], 'type': 'project'}).toList();
 
     final employees = await AppDatabase.query('employees', where: 'first_name LIKE ? OR last_name LIKE ? OR mobile LIKE ? OR specialty LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%', '%$q%']);
     if (employees.isNotEmpty) results['کارکنان'] = employees.map((e) => {'title': '${e['first_name']} ${e['last_name']}', 'subtitle': '${e['specialty'] ?? ''} • ${PersianUtils.toFa((e['mobile'] as String?) ?? '')}', 'id': e['id'], 'type': 'employee'}).toList();
@@ -73,7 +80,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     if (tools.isNotEmpty) results['ابزارها'] = tools.map((t) => {'title': t['name'], 'subtitle': '${t['health_status']} • محل: ${t['location'] ?? '-'}', 'id': t['id'], 'type': 'tool'}).toList();
 
     final txs = await AppDatabase.query('transactions', where: 'title LIKE ? OR tracking_number LIKE ? OR description LIKE ? OR person_name LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%', '%$q%'], limit: 30);
-    if (txs.isNotEmpty) results['تراکنش‌ها'] = txs.map((t) => {'title': t['title'], 'subtitle': '${t['type']} • ${PersianUtils.formatMoneyToman(t['amount'] as int? ?? 0)} • ${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String) ?? DateTime.now())}', 'id': t['id'], 'type': 'transaction'}).toList();
+    if (txs.isNotEmpty) results['تراکنش‌ها'] = txs.map((t) => {'title': t['title'], 'subtitle': '${t['type']} • ${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String) ?? DateTime.now())}', 'amount': t['amount'] as int? ?? 0, 'id': t['id'], 'type': 'transaction'}).toList();
 
     final items = await AppDatabase.query('inventory_items', where: 'name LIKE ? OR code LIKE ?', whereArgs: ['%$q%', '%$q%']);
     if (items.isNotEmpty) results['انبار'] = items.map((i) => {'title': i['name'], 'subtitle': 'موجودی: ${PersianUtils.toFaNum(i['stock'] ?? 0)} ${i['unit']}', 'id': i['id'], 'type': 'inventory'}).toList();
