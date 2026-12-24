@@ -13,6 +13,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/attendance_time.dart';
 import '../../core/utils/clock_service.dart';
 import '../../core/utils/error_text.dart';
+import '../../core/utils/money_input.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -70,6 +71,24 @@ Map<String, dynamic> checkoutFieldsFor({
   };
 }
 
+/// دستمزد اختصاصی‌ای که برای هر نفر در ثبت گروهی ذخیره می‌شود.
+///
+/// قاعده (دقیقاً همان چیزی که در فرم به کاربر گفته می‌شود):
+///  - اگر مبلغ مشترک وارد شده باشد، برای همهٔ **روزمزد**ها همان مبلغ ثبت می‌شود.
+///  - اگر خالی بماند، مبلغ اختصاصی قبلی همان شیفت (اگر بود) حفظ می‌شود؛
+///    در غیر این صورت `null` می‌ماند و نرخ از قرارداد همان پروژه/تاریخ می‌آید.
+///  - نیروی ساعتی همیشه با نرخ ساعتی قرارداد خودش حساب می‌شود؛ مبلغ روزانه روی
+///    نرخ ساعتی او نوشته نمی‌شود تا محاسبه‌اش خراب نشود.
+int? resolveGroupCustomWage({
+  required String wageType,
+  int? sharedWage,
+  int? existingCustom,
+}) {
+  if (wageType == 'ساعتی') return null;
+  if (sharedWage != null && sharedWage > 0) return sharedWage;
+  return (existingCustom != null && existingCustom > 0) ? existingCustom : null;
+}
+
 String _dayKey(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -93,6 +112,7 @@ Future<GroupCheckoutResult> performGroupCheckout({
   required int outMinute,
   required int breakMinutes,
   String note = '',
+  int? sharedWage,
 }) async {
   if (records.isEmpty) return const GroupCheckoutResult(saved: 0);
   final engine = await AccountingRepository.load();
@@ -139,7 +159,11 @@ Future<GroupCheckoutResult> performGroupCheckout({
 
     final wageType = engine.wageTypeAt(empId, date, projectId: projectId.isEmpty ? null : projectId);
     final contractRate = engine.rateAt(empId, date, projectId: projectId.isEmpty ? null : projectId);
-    final custom = wageType == 'ساعتی' ? null : engine.customShiftWage(record);
+    final custom = resolveGroupCustomWage(
+      wageType: wageType,
+      sharedWage: sharedWage,
+      existingCustom: engine.customShiftWage(record),
+    );
     final dailyHours = (empMap[empId]?['daily_hours'] as int?) ?? 8;
 
     final fields = checkoutFieldsFor(
@@ -212,9 +236,16 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
   late TimeOfDay _out = TimeOfDay.fromDateTime(ClockService.now());
   int _breakMinutes = 0;
   final _note = TextEditingController();
+  final _sharedWage = TextEditingController();
   bool _saving = false;
   Map<String, String> _names = const {};
   Map<String, String?> _projects = const {};
+  AccountingEngine? _engine;
+  Map<String, int> _dailyHours = const {};
+
+  /// مبلغ مشترک واردشده (خالی = هر نفر از قرارداد خودش)
+  int? get _sharedWageValue => parseMoneyOrNull(_sharedWage.text);
+  String? get _sharedWageError => moneyInputError(_sharedWage.text);
 
   @override
   void initState() {
@@ -226,6 +257,7 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
   void dispose() {
     _dateText.dispose();
     _note.dispose();
+    _sharedWage.dispose();
     super.dispose();
   }
 
@@ -233,6 +265,7 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
     try {
       final employees = await AppDatabase.query('employees');
       final projects = await AppDatabase.query('projects');
+      final engine = await AccountingRepository.load();
       if (!mounted) return;
       setState(() {
         _names = {
@@ -240,8 +273,40 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
             e['id'] as String: '${e['first_name'] ?? ''} ${e['last_name'] ?? ''}'.trim(),
         };
         _projects = {for (final p in projects) p['id'] as String: p['name'] as String?};
+        _dailyHours = {
+          for (final e in employees) e['id'] as String: ((e['daily_hours'] as int?) ?? 8),
+        };
+        _engine = engine;
       });
     } catch (_) {}
+  }
+
+  /// مبلغ نهایی این نفر با همین تنظیمات فعلی فرم (پیش‌نمایش پیش از ثبت)
+  int _amountOf(Map<String, dynamic> r) {
+    final engine = _engine;
+    if (engine == null) return 0;
+    final empId = (r['employee_id'] as String?) ?? '';
+    final projectId = (r['project_id'] as String?) ?? '';
+    final wageType = engine.wageTypeAt(empId, _date, projectId: projectId.isEmpty ? null : projectId);
+    final contractRate = engine.rateAt(empId, _date, projectId: projectId.isEmpty ? null : projectId);
+    final custom = resolveGroupCustomWage(
+      wageType: wageType,
+      sharedWage: _sharedWageValue,
+      existingCustom: engine.customShiftWage(r),
+    );
+    final fields = checkoutFieldsFor(
+      record: r,
+      date: _date,
+      outHour: _out.hour,
+      outMinute: _out.minute,
+      breakMinutes: _breakMinutes,
+      dailyHours: _dailyHours[empId] ?? 8,
+      contractRate: contractRate,
+      customWage: custom,
+      updatedAt: _date,
+    );
+    final sample = Map<String, dynamic>.from(r)..addAll(fields);
+    return engine.attendanceEarning(sample);
   }
 
   String _nameOf(Map<String, dynamic> r) {
@@ -301,6 +366,10 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
       showAppSnack(context, 'تاریخ کارکرد را درست وارد کنید', isError: true);
       return;
     }
+    if (_sharedWageError != null) {
+      showAppSnack(context, _sharedWageError!, isError: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final result = await performGroupCheckout(
@@ -310,6 +379,7 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
         outMinute: _out.minute,
         breakMinutes: _breakMinutes,
         note: _note.text.trim(),
+        sharedWage: _sharedWageValue,
       );
       if (!mounted) return;
       Navigator.pop(context, result);
@@ -408,8 +478,86 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
               ),
               Text(PersianUtils.toFaNum(_breakMinutes), style: const TextStyle(fontSize: 12)),
             ]),
+            const SizedBox(height: 10),
+            // ---------- مبلغ مشترک این شیفت (اختیاری) + هشدار مهم ----------
+            GlassCard(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Icon(Icons.payments_outlined, size: 18, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text('مبلغ این شیفت برای همه (اختیاری)',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  ),
+                  const FieldHelpIcon(content: HelpBook.groupShiftWage, size: 18),
+                ]),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _sharedWage,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [MoneyInputFormatter()],
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'مبلغ برای هر نفر (تومان)',
+                    hintText: 'خالی بگذارید تا از قرارداد هر نفر حساب شود',
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.tag, size: 18),
+                    errorText: _sharedWageError,
+                    suffixIcon: _sharedWage.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'پاک کردن مبلغ',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => setState(() => _sharedWage.clear()),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // هشدار مهم — عمداً بزرگ، قرمز و پرکنتراست تا اشتباه ثبت نشود
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.danger, width: 1.6),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 22),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text('هشدار مهم — این مبلغ برای همهٔ این افراد ثبت می‌شود',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.danger)),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(
+                      _sharedWageValue == null
+                          ? 'این خانه را خالی گذاشته‌اید: دستمزد هر نفر از قرارداد خودش در همان پروژه و همان تاریخ خوانده می‌شود (پیش‌فرض و بی‌خطر).'
+                          : 'مبلغ ${PersianUtils.formatMoneyToman(_sharedWageValue!)} برای هر ${PersianUtils.toFaNum(count)} نفر انتخاب‌شده در این شیفت ثبت می‌شود؛ این مبلغ جای نرخ قرارداد همان شیفت را می‌گیرد.',
+                      style: const TextStyle(fontSize: 11, height: 1.6),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'اگر نمی‌خواهید مبلغ مشترکی تعیین کنید، این خانه را خالی بگذارید تا با مبلغ قرارداد هر نفر در آن پروژه حساب شود.',
+                      style: TextStyle(fontSize: 10.5, height: 1.6, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'نیروهای ساعتی همیشه با نرخ ساعتی قرارداد خودشان محاسبه می‌شوند.',
+                      style: TextStyle(fontSize: 10, height: 1.5),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
             // ---------- پیش‌نمایش نفرها ----------
-            const SizedBox(height: 4),
+            const SizedBox(height: 10),
             for (final r in widget.records)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
@@ -428,16 +576,23 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  Text(
-                    _minutesOf(r) > 0
-                        ? PersianUtils.durationText(Duration(minutes: _minutesOf(r)))
-                        : 'نامعتبر',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: _minutesOf(r) > 0 ? AppColors.primary : AppColors.danger,
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(
+                      _minutesOf(r) > 0
+                          ? PersianUtils.durationText(Duration(minutes: _minutesOf(r)))
+                          : 'نامعتبر',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: _minutesOf(r) > 0 ? AppColors.primary : AppColors.danger,
+                      ),
                     ),
-                  ),
+                    if (_minutesOf(r) > 0 && _engine != null)
+                      Text(
+                        PersianUtils.formatMoneyToman(_amountOf(r)),
+                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted(Theme.of(context).brightness)),
+                      ),
+                  ]),
                 ]),
               ),
             const SizedBox(height: 8),
