@@ -231,18 +231,22 @@ void main() {
   });
 
   group('راهنما', () {
+    // نیم‌فاصله (ZWNJ) در متن‌های فارسی هست؛ برای مقایسه حذفش می‌کنیم
+    String norm(String s) => s.replaceAll(String.fromCharCode(0x200C), '');
+
     test('راهنمای خروج گروهی وجود دارد و مرحله‌ها را توضیح می‌دهد', () {
       final h = HelpBook.groupCheckout;
       expect(h.title.isNotEmpty, isTrue);
-      final text = h.points.join(' ');
-      expect(text.contains('نگه'), isTrue);
-      expect(text.contains('خروج همه'), isTrue);
-      expect(text.contains('خروج تکی') || text.contains('دکمهٔ خروج همان'), isTrue);
+      final text = norm(h.points.join(' '));
+      expect(text.contains('نگه دارید'), isTrue, reason: 'مسیر فعال‌سازی حالت انتخاب باید توضیح داده شود');
+      expect(text.contains('خروج همه'), isTrue, reason: 'دکمهٔ نهایی باید نام برده شود');
+      expect(text.contains('خروج تکی'), isTrue, reason: 'باید روشن کند خروج تکی حذف نشده');
     });
 
     test('راهنمای بخش حضور به خروج گروهی اشاره می‌کند', () {
-      final notes = HelpBook.sections.firstWhere((s) => s.id == 'attendance').notes.join(' ');
-      expect(notes.contains('نگه'), isTrue);
+      final notes = norm(HelpBook.sections.firstWhere((s) => s.id == 'attendance').notes.join(' '));
+      expect(notes.contains('نگه دارید'), isTrue);
+      expect(notes.contains('خروج همه'), isTrue);
     });
   });
 }
