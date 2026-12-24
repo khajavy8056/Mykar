@@ -13,6 +13,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/widgets/employee_adjustment.dart';
 import '../attendance/attendance_screen.dart';
+import '../finance/transaction_form_screen.dart';
 import 'salary_payment_sheet.dart';
 import '../../core/utils/list_ordering.dart';
 import '../../core/utils/smart_search.dart';
@@ -20,6 +21,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
+import '../../core/widgets/quick_actions.dart';
 import 'employee_profile.dart';
 
 class EmployeesScreen extends ConsumerStatefulWidget {
@@ -413,6 +415,50 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
                       ),
                     ]),
                   ),
+                ),
+                // دو آیکون کوچک برای واریز حقوق و ثبت هزینه، از داخل خود پروفایل
+                Positioned(
+                  top: 8,
+                  right: 10,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    QuickActionChip(
+                      icon: Icons.south_west,
+                      label: 'واریز حقوق',
+                      color: AppColors.success,
+                      onTap: () async {
+                        final engine = await AccountingRepository.load();
+                        final balance = engine.employeeAccount(widget.employeeId).balance;
+                        if (!mounted) return;
+                        await showSalaryPaymentSheet(context, ref, e, balance);
+                        if (!mounted) return;
+                        setState(() {});
+                        ref.invalidate(accountingProvider);
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    QuickActionChip(
+                      icon: Icons.north_east,
+                      label: 'هزینه',
+                      color: AppColors.danger,
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => TransactionFormScreen(
+                              type: 'پرداخت',
+                              category: 'سایر هزینه‌ها',
+                              employeeId: widget.employeeId,
+                              personName: '${e['first_name']} ${e['last_name']}',
+                            ),
+                          ),
+                        );
+                        if (!mounted) return;
+                        setState(() {});
+                        ref.invalidate(accountingProvider);
+                        ref.invalidate(accountsProvider);
+                      },
+                    ),
+                  ]),
                 ),
               ]),
             ),

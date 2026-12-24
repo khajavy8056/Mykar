@@ -18,10 +18,13 @@ import '../../core/utils/list_ordering.dart';
 import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/progress_editor.dart';
+import '../../core/widgets/quick_actions.dart';
 import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
 import '../../core/widgets/expandable_row.dart';
 import '../attendance/attendance_screen.dart';
+import '../finance/transaction_form_screen.dart';
 import '../finance/transactions_screen.dart';
 import '../../core/settings/money_visibility.dart';
 
@@ -446,6 +449,19 @@ class ProjectDetailScreen extends ConsumerWidget {
   final String projectId;
   const ProjectDetailScreen({super.key, required this.projectId});
 
+  /// ثبت سریع دریافتی/هزینه از داخل پروفایل پروژه — پروژه از پیش انتخاب است
+  Future<void> _quickTransaction(BuildContext context, WidgetRef ref, Map<String, dynamic> project, String type) async {
+    final id = project['id'] as String;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => TransactionFormScreen(type: type, projectId: id)),
+    );
+    ref.invalidate(projectDetailProvider(id));
+    ref.invalidate(projectsProvider);
+    ref.invalidate(accountingProvider);
+    ref.invalidate(transactionsProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(projectDetailProvider(projectId));
@@ -512,6 +528,26 @@ class ProjectDetailScreen extends ConsumerWidget {
                       ]),
                     ),
                   ),
+                // دو آیکون کوچک و در دسترس برای ثبت واریزی و خرج همین پروژه
+                Positioned(
+                  top: 8,
+                  right: 10,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    QuickActionChip(
+                      icon: Icons.south_west,
+                      label: 'دریافتی',
+                      color: AppColors.success,
+                      onTap: () => _quickTransaction(context, ref, p, 'دریافت'),
+                    ),
+                    const SizedBox(width: 6),
+                    QuickActionChip(
+                      icon: Icons.north_east,
+                      label: 'هزینه',
+                      color: AppColors.danger,
+                      onTap: () => _quickTransaction(context, ref, p, 'پرداخت'),
+                    ),
+                  ]),
+                ),
                 ]),
                 const TabBar(tabs: [Tab(text: 'خلاصه'), Tab(text: 'مالی'), Tab(text: 'نیروها'), Tab(text: 'وظایف')]),
                 Expanded(
@@ -548,8 +584,11 @@ class _SummaryTab extends StatelessWidget {
         const SizedBox(height: 6),
         Text('محل: ${project['province'] ?? ''} ${project['city'] ?? ''} ${project['address'] ?? ''}'),
         const SizedBox(height: 10),
-        ProgressBar(value: ((project['progress'] as int?) ?? 0).toDouble()),
-        Text('پیشرفت پروژه: ${PersianUtils.percentText(((project['progress'] as int?) ?? 0).toDouble())}', style: const TextStyle(fontSize: 12)),
+        // پیشرفت را همین‌جا با نگه‌داشتن و کشیدن می‌شود تغییر داد (بدون فرم ویرایش)
+        ProjectProgressEditor(
+          projectId: project['id'] as String,
+          value: ((project['progress'] as int?) ?? 0),
+        ),
         if ((project['description'] as String?)?.isNotEmpty ?? false) ...[const SizedBox(height: 8), Text(project['description'] as String)],
       ])),
       const SizedBox(height: 12),

@@ -24,7 +24,20 @@ class TransactionFormScreen extends ConsumerStatefulWidget {
   final String? projectId;
   final String? presetAmount;
   final String? category;
-  const TransactionFormScreen({super.key, required this.type, this.projectId, this.presetAmount, this.category});
+
+  /// اگر از داخل پروفایل کارمند باز شود، همان کارمند از پیش انتخاب است
+  final String? employeeId;
+  final String? personName;
+
+  const TransactionFormScreen({
+    super.key,
+    required this.type,
+    this.projectId,
+    this.presetAmount,
+    this.category,
+    this.employeeId,
+    this.personName,
+  });
 
   @override
   ConsumerState<TransactionFormScreen> createState() => _TransactionFormScreenState();
@@ -59,6 +72,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   void initState() {
     super.initState();
     _projectId = widget.projectId;
+    _employeeId = widget.employeeId;
+    if (widget.personName != null && widget.personName!.trim().isNotEmpty) {
+      _person.text = widget.personName!.trim();
+    }
     _category = widget.category ?? (_isIncome ? _incomeCats.first : _expenseCats.first);
     if (widget.presetAmount != null) _amount.text = widget.presetAmount!;
     _title.text = _isIncome ? 'دریافت وجه' : 'پرداخت هزینه';
