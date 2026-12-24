@@ -528,8 +528,14 @@ void main() {
     });
 
     testWidgets('پیام پایان خروجی سه گزینهٔ باز کردن/اشتراک‌گذاری/بستن دارد', (tester) async {
-      final dir = await Directory.systemTemp.createTemp('mykar-report-dialog');
-      final file = File(p.join(dir.path, 'گزارش.xlsx'))..writeAsBytesSync(List<int>.filled(2048, 7));
+      // ساخت فایل به‌صورت همگام تا در محیط تست (fake async) معلق نماند
+      final path = p.join(Directory.systemTemp.path, 'mykar-report-dialog-${DateTime.now().microsecondsSinceEpoch}.xlsx');
+      final file = File(path)..writeAsBytesSync(List<int>.filled(2048, 7));
+      addTearDown(() {
+        try {
+          file.deleteSync();
+        } catch (_) {}
+      });
       var opened = 0;
       var shared = 0;
       await tester.pumpWidget(MaterialApp(
@@ -541,6 +547,7 @@ void main() {
                   c,
                   file: file,
                   title: 'گزارش اکسل ساخته شد',
+                  sizeBytes: 2048,
                   onOpen: () async {
                     opened++;
                     return true;

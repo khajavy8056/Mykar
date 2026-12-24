@@ -13,10 +13,10 @@ Future<void> showExportResultDialog(
   BuildContext context, {
   required File file,
   required String title,
+  int? sizeBytes,
   required Future<bool> Function() onOpen,
   required Future<void> Function() onShare,
 }) async {
-  final size = await file.length();
   if (!context.mounted) return;
 
   await showDialog<void>(
@@ -49,8 +49,10 @@ Future<void> showExportResultDialog(
                   ExportPaths.displayPath(file.path),
                   style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, height: 1.6),
                 ),
-                const SizedBox(height: 4),
-                Text('حجم فایل: ${ExportPaths.sizeText(size)}', style: TextStyle(fontSize: 10, color: muted)),
+                if (sizeBytes != null) ...[
+                  const SizedBox(height: 4),
+                  Text('حجم فایل: ${ExportPaths.sizeText(sizeBytes)}', style: TextStyle(fontSize: 10, color: muted)),
+                ],
               ]),
             ),
             const SizedBox(height: 10),

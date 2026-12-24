@@ -163,6 +163,7 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
         context,
         file: file,
         title: 'گزارش ${kind.label} ساخته شد',
+        sizeBytes: file.existsSync() ? file.lengthSync() : null,
         onOpen: () async {
           final result = await FileOpener.open(file.path, mime: kind.mime);
           return result.ok;
