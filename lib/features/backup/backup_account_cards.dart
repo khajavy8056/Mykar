@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/backup/auto_backup.dart';
@@ -451,7 +454,7 @@ class _BackupScheduleCardState extends State<BackupScheduleCard> {
           _line('محل روی ابر', 'Google Drive — پوشهٔ انتخابی شما (بی‌صدا)', muted),
         if (widget.destination == AutoBackup.destinationWebDav)
           _line('محل روی ابر', 'پوشهٔ هاست شما (بی‌صدا)', muted),
-        _line('مسیر ذخیرهٔ محلی', _path.isEmpty ? '—' : _path, muted),
+        _line('مسیر ذخیرهٔ محلی (داخل برنامه)', _path.isEmpty ? '—' : _path, muted),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
@@ -468,6 +471,15 @@ class _BackupScheduleCardState extends State<BackupScheduleCard> {
             icon: const Icon(Icons.refresh, size: 18),
           ),
         ]),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _saveToPhoneStorage,
+            icon: const Icon(Icons.smartphone, size: 16),
+            label: const Text('ذخیرهٔ آخرین نسخه در حافظهٔ گوشی', style: TextStyle(fontSize: 11)),
+          ),
+        ),
         Text(
           'نکته: اگر «آپلود خودکار» مقصد ابری روشن باشد، نسخهٔ روزانه در همان لحظه آپلود می‌شود؛ '
           'در غیر این صورت نسخه روی گوشی می‌ماند و با دکمهٔ ارسال، دستی فرستاده می‌شود.',
@@ -475,6 +487,33 @@ class _BackupScheduleCardState extends State<BackupScheduleCard> {
         ),
       ]),
     );
+  }
+
+  /// ذخیرهٔ آخرین نسخه در حافظهٔ گوشی با انتخاب پوشه توسط خود کاربر
+  Future<void> _saveToPhoneStorage() async {
+    final list = await BackupService.listBackups();
+    if (list.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا یک نسخه بسازید')));
+      return;
+    }
+    try {
+      final src = File(list.first['path'] as String);
+      final bytes = await src.readAsBytes();
+      final name = src.uri.pathSegments.last;
+      final target = await FilePicker.platform.saveFile(
+        dialogTitle: 'ذخیرهٔ نسخهٔ پشتیبان در حافظهٔ گوشی',
+        fileName: name,
+        bytes: bytes,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(target == null ? 'ذخیره لغو شد' : 'در حافظهٔ گوشی ذخیره شد: $target')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ذخیره در حافظهٔ گوشی انجام نشد')));
+    }
   }
 
   Widget _line(String label, String value, Color muted) => Padding(
