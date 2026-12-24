@@ -1,43 +1,3 @@
-  /// ارسال آخرین نسخه به Google Drive.
-  /// اگر کلیدهای Drive ذخیره شده باشد → آپلود مستقیم و بی‌صدا؛
-  /// در غیر این صورت → باز شدن اپ Drive از طریق منوی اشتراک‌گذاری.
-  Future<void> _sendLatestToDrive() async {
-    final list = await BackupService.listBackups();
-    if (list.isEmpty) {
-      if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true);
-      return;
-    }
-    final file = File(list.first['path'] as String);
-    final settings = await DriveSettings.load();
-    if (settings.isConfigured) {
-      setState(() => _drivePending = true);
-      final res = await DriveService(settings: settings).upload(file);
-      if (!mounted) return;
-      if (res.ok) {
-        await AutoBackup.markDriveUploaded();
-        if (!mounted) return;
-        setState(() => _drivePending = false);
-        showAppSnack(context, '${res.message} — ${res.remoteName ?? ''}');
-      } else {
-        showAppSnack(context, res.message, isError: true);
-      }
-      return;
-    }
-    try {
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        text: 'نسخه پشتیبان «کار من» — برای آپلود در Google Drive، اپ Drive را انتخاب کنید',
-      );
-      await AutoBackup.markDriveUploaded();
-      if (mounted) {
-        setState(() => _drivePending = false);
-        showAppSnack(context, 'فایل به اپ Drive فرستاده شد — در Drive گزینهٔ آپلود را تأیید کنید');
-      }
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e, action: 'ارسال به Google Drive'), isError: true);
-    }
-  }
-
 import '../../core/utils/error_text.dart';
 import 'dart:io';
 
@@ -58,9 +18,9 @@ import '../finance/cheques_screen.dart';
 import '../notifications/notification_center_screen.dart';
 import '../../core/backup/auto_backup.dart';
 import 'backup_account_cards.dart';
+import 'backup_guides.dart';
 import 'drive_service.dart';
 import 'drive_settings.dart';
-import 'backup_guides.dart';
 import 'backup_service.dart';
 import 'webdav_service.dart';
 import 'webdav_settings.dart';
@@ -86,9 +46,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   String? _lastAutoDay;
   bool _drivePending = false;
   String? _hostStatus;
-  ({bool notifications, bool battery})? _perm;
   List<Map<String, dynamic>> _remote = [];
   bool _hostBusy = false;
+  ({bool notifications, bool battery})? _perm;
 
   @override
   void initState() {
@@ -96,7 +56,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     _load();
   }
 
-  /// سرویس هاست با کلیدهای ذخیره‌شده (بدون فیلد در این صفحه)
+  /// سرویس هاست با کلیدهای ذخیره‌شده (فیلد ورودی‌اش در کارت «کلیدهای هاست شخصی» است)
   Future<WebDavService?> _savedDav() async {
     final d = await WebDavSettings.load();
     if (!d.isConfigured) return null;
@@ -299,20 +259,22 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 ),
               const SizedBox(height: 6),
               if (_perm != null)
-                Row(children: [
-                  Icon(_perm!.notifications ? Icons.notifications_active : Icons.notifications_off_outlined,
-                      size: 14, color: _perm!.notifications ? AppColors.success : AppColors.warning),
-                  const SizedBox(width: 4),
-                  Text('اعلان: ${_perm!.notifications ? 'فعال' : 'خاموش'}',
-                      style: TextStyle(fontSize: 10, color: _perm!.notifications ? AppColors.success : AppColors.warning)),
-                  const SizedBox(width: 12),
-                  Icon(_perm!.battery ? Icons.battery_charging_full : Icons.battery_alert,
-                      size: 14, color: _perm!.battery ? AppColors.success : AppColors.warning),
-                  const SizedBox(width: 4),
-                  Text('باتری: ${_perm!.battery ? 'بدون محدودیت' : 'بهینه‌شده'}',
-                      style: TextStyle(fontSize: 10, color: _perm!.battery ? AppColors.success : AppColors.warning)),
-                ]),
-              const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(children: [
+                    Icon(_perm!.notifications ? Icons.notifications_active : Icons.notifications_off_outlined,
+                        size: 14, color: _perm!.notifications ? AppColors.success : AppColors.warning),
+                    const SizedBox(width: 4),
+                    Text('اعلان: ${_perm!.notifications ? 'فعال' : 'خاموش'}',
+                        style: TextStyle(fontSize: 10, color: _perm!.notifications ? AppColors.success : AppColors.warning)),
+                    const SizedBox(width: 12),
+                    Icon(_perm!.battery ? Icons.battery_charging_full : Icons.battery_alert,
+                        size: 14, color: _perm!.battery ? AppColors.success : AppColors.warning),
+                    const SizedBox(width: 4),
+                    Text('باتری: ${_perm!.battery ? 'بدون محدودیت' : 'بهینه‌شده'}',
+                        style: TextStyle(fontSize: 10, color: _perm!.battery ? AppColors.success : AppColors.warning)),
+                  ]),
+                ),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
@@ -368,7 +330,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           const SizedBox(height: 16),
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('ارسال فوری نسخه', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               'اگر کلیدهای Google Drive را وارد کرده باشید، فایل بی‌صدا و مستقیم در Drive آپلود می‌شود؛ '
               'در غیر این صورت اپ Drive باز می‌شود تا خودتان تأیید کنید.',
@@ -382,18 +344,18 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             )),
           ])),
           const SizedBox(height: 16),
-          // ---------- کلیدهای ابری (جایی که کلیدها وارد می‌شوند) ----------
+          // ---------- کلیدهای ابری: جایی که کلیدها وارد می‌شوند ----------
           const CloudKeysSection(),
           const SizedBox(height: 12),
-          // ---------- دوره و محل ذخیره ----------
+          // ---------- دوره، زمان‌بندی و محل ذخیره ----------
           BackupScheduleCard(destination: _destination, onRunNow: _runAutoBackupNow),
           const SizedBox(height: 12),
-          // ---------- ارسال دستی به ابر ----------
+          // ---------- ارسال دستی به هاست ----------
           GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [
               Icon(Icons.cloud_upload_outlined, color: AppColors.secondary, size: 18),
               SizedBox(width: 6),
-              Text('ارسال نسخهٔ فعلی به ابر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              Text('ارسال نسخهٔ فعلی به هاست شخصی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             ]),
             const SizedBox(height: 8),
             SizedBox(
@@ -403,7 +365,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 icon: _hostBusy
                     ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.dns_outlined, size: 16),
-                label: const Text('ارسال آخرین نسخه به هاست شخصی', style: TextStyle(fontSize: 11)),
+                label: const Text('ارسال آخرین نسخه به هاست', style: TextStyle(fontSize: 11)),
               ),
             ),
             if (_hostStatus != null)
@@ -560,7 +522,47 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     await _load();
     if (!mounted) return;
     setState(() => _busy = false);
-    showAppSnack(context, name == null ? 'پشتیبان‌گیری انجام نشد — تنظیمات و مقصد را بررسی کنید' : 'نسخهٔ تازه ساخته شد: $name');
+    showAppSnack(context, name == null ? 'پشتیبان‌گیری انجام نشد — مقصد و کلیدها را بررسی کنید' : 'نسخهٔ تازه ساخته شد: $name');
+  }
+
+  /// ارسال آخرین نسخه به Google Drive.
+  /// اگر کلیدهای Drive ذخیره شده باشد → آپلود مستقیم و بی‌صدا؛
+  /// در غیر این صورت → باز شدن اپ Drive از طریق منوی اشتراک‌گذاری.
+  Future<void> _sendLatestToDrive() async {
+    final list = await BackupService.listBackups();
+    if (list.isEmpty) {
+      if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true);
+      return;
+    }
+    final file = File(list.first['path'] as String);
+    final settings = await DriveSettings.load();
+    if (settings.isConfigured) {
+      setState(() => _drivePending = true);
+      final res = await DriveService(settings: settings).upload(file);
+      if (!mounted) return;
+      setState(() => _drivePending = false);
+      if (res.ok) {
+        await AutoBackup.markDriveUploaded();
+        if (!mounted) return;
+        showAppSnack(context, res.message);
+      } else {
+        showAppSnack(context, res.message, isError: true);
+      }
+      return;
+    }
+    try {
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'نسخه پشتیبان «کار من» — برای آپلود در Google Drive، اپ Drive را انتخاب کنید',
+      );
+      await AutoBackup.markDriveUploaded();
+      if (mounted) {
+        setState(() => _drivePending = false);
+        showAppSnack(context, 'فایل به اپ Drive فرستاده شد — در Drive گزینهٔ آپلود را تأیید کنید');
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyError(e, action: 'ارسال به Google Drive'), isError: true);
+    }
   }
 
   /// ارسال آخرین نسخه به هاست با کلیدهای ذخیره‌شده
@@ -627,28 +629,6 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (res.ok) {
       await _load();
       if (mounted) showAppSnack(context, 'نسخه دانلود شد — از فهرست نسخه‌ها بازیابی کنید');
-    }
-  }
-
-  /// ارسال آخرین نسخهٔ ساخته‌شده به Google Drive (از طریق منوی اشتراک‌گذاری اندروید)
-  Future<void> _sendLatestToDrive() async {
-    final list = await BackupService.listBackups();
-    if (list.isEmpty) {
-      if (mounted) showAppSnack(context, 'ابتدا یک نسخه بسازید', isError: true);
-      return;
-    }
-    try {
-      await Share.shareXFiles(
-        [XFile(list.first['path'] as String)],
-        text: 'نسخه پشتیبان «کار من» — برای آپلود در Google Drive، اپ Drive را انتخاب کنید',
-      );
-      await AutoBackup.markDriveUploaded();
-      if (mounted) {
-        setState(() => _drivePending = false);
-        showAppSnack(context, 'فایل به اپ Drive فرستاده شد — در Drive گزینهٔ آپلود را تأیید کنید');
-      }
-    } catch (e) {
-      if (mounted) showAppSnack(context, friendlyError(e, action: 'ارسال به Google Drive'), isError: true);
     }
   }
 
