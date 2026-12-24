@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mykar/core/database/app_database.dart';
 import 'package:mykar/core/demo/demo_data.dart';
@@ -10,6 +12,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// اشتباه باشد، مبلغ در دیتابیس صفر می‌شود و فرم ویرایش خالی/صفر نشان می‌دهد.
 void main() {
   late Database db;
+  late Directory tmp;
+
+  /// هر تست فایل مستقل خودش را دارد (in-memory در sqflite_common بین
+  /// اتصال‌ها مشترک است و جداسازی دمو را قابل آزمایش نمی‌کند)
+  Future<Database> openFresh() async {
+    final path = '${tmp.path}/db-${DateTime.now().microsecondsSinceEpoch}-${_counter++}.db';
+    return databaseFactoryFfi.openDatabase(path);
+  }
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -17,7 +27,8 @@ void main() {
   });
 
   setUp(() async {
-    db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    tmp = await Directory.systemTemp.createTemp('mykar_db_test');
+    db = await openFresh();
     await AppDatabase.createSchemaForTests(db);
     AppDatabase.attachDatabaseForTests(db);
   });
@@ -25,6 +36,7 @@ void main() {
   tearDown(() async {
     AppDatabase.detachDatabaseForTests();
     await db.close();
+    if (await tmp.exists()) await tmp.delete(recursive: true);
   });
 
   group('پروژه: مبلغ قرارداد و پیش‌پرداخت', () {
@@ -159,7 +171,7 @@ void main() {
     late Database legacy;
 
     setUp(() async {
-      legacy = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      legacy = await openFresh();
       await legacy.execute('''CREATE TABLE attendance (
         id TEXT PRIMARY KEY,
         employee_id TEXT NOT NULL,
@@ -240,7 +252,7 @@ void main() {
       expect(before.length, 1);
 
       // ۲) دیتابیس دمو جدا ساخته می‌شود
-      final demoDb = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      final demoDb = await openFresh();
       await AppDatabase.createSchemaForTests(demoDb);
       AppDatabase.attachDatabaseForTests(demoDb, demo: true);
       expect(AppDatabase.isDemoMode, isTrue);
@@ -263,7 +275,7 @@ void main() {
     });
 
     test('پاک کردن دمو فقط رکوردهای demo- همان دیتابیس را حذف می‌کند', () async {
-      final demoDb = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      final demoDb = await openFresh();
       await AppDatabase.createSchemaForTests(demoDb);
       AppDatabase.attachDatabaseForTests(demoDb, demo: true);
       await AppDatabase.insert('projects', {
@@ -286,3 +298,5 @@ void main() {
     });
   });
 }
+
+int _counter = 0;

@@ -62,7 +62,10 @@ int? parseMoneyOrNull(Object? value) {
     final rounded = value.round();
     return rounded >= 0 && rounded <= kMaxMoney ? rounded : null;
   }
-  final digits = digitsToAscii(value.toString());
+  final raw = value.toString().trim();
+  // مبلغ مالی منفی نداریم؛ علامت منفی نشانهٔ ورودی اشتباه است
+  if (raw.startsWith('-') || raw.startsWith('−') || raw.startsWith('－')) return null;
+  final digits = digitsToAscii(raw);
   if (digits.isEmpty) return null;
   // بیش از ۱۵ رقم قطعاً سرریز/اشتباه است
   if (digits.length > 15) return null;
