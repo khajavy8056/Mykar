@@ -17,6 +17,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
 import '../finance/transaction_form_screen.dart';
 import '../attendance/attendance_screen.dart';
+import '../attendance/group_checkout.dart';
 import '../../core/database/app_database.dart';
 import '../../core/utils/attendance_time.dart';
 import '../employees/employees_screen.dart';
@@ -541,6 +542,44 @@ class _LiveAttendanceCard extends StatefulWidget {
 class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
   bool _loading = true;
   List<Map<String, dynamic>> _rows = const [];
+  final Set<String> _selected = {};
+  bool _selectionMode = false;
+
+  void _toggleRow(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+      if (_selected.isEmpty) _selectionMode = false;
+    });
+  }
+
+  void _startSelection(String id) {
+    setState(() {
+      _selectionMode = true;
+      _selected.add(id);
+    });
+  }
+
+  void _exitSelection() => setState(() {
+        _selectionMode = false;
+        _selected.clear();
+      });
+
+  /// خروج چند نفره با تاریخ/ساعت مشترک — خروج تکی دست‌نخورده است
+  Future<void> _groupCheckout() async {
+    final chosen = _rows.where((r) => _selected.contains(r['id'] as String?)).toList();
+    if (chosen.isEmpty) return;
+    final result = await showGroupCheckoutSheet(context, chosen);
+    if (!mounted) return;
+    _exitSelection();
+    await _load();
+    if (result == null) return;
+    final msg = result.saved > 0 ? 'خروج ${PersianUtils.toFaNum(result.saved)} نفر ثبت شد' : 'خروجی ثبت نشد';
+    showAppSnack(
+      context,
+      result.hasSkipped ? '$msg — ${result.skipped.length} مورد رد شد' : msg,
+      isError: result.saved == 0,
+    );
+  }
 
   @override
   void initState() {
@@ -640,9 +679,31 @@ class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
         ..._rows.take(4).map((r) {
           final start = AttendanceTime.startOf(r, fallback: now);
           final minutes = start == null ? 0 : now.difference(start).inMinutes;
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Row(children: [
+          final selected = _selected.contains(r['id'] as String?);
+          return GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onLongPress: () => _startSelection(r['id'] as String? ?? ''),
+            onTap: _selectionMode ? () => _toggleRow(r['id'] as String? ?? '') : null,
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 1),
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+              decoration: selected
+                  ? BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.07),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.primary.withOpacity(0.5)),
+                    )
+                  : null,
+              child: Row(children: [
+              if (_selectionMode)
+                Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: Icon(
+                    selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 18,
+                    color: selected ? AppColors.primary : AppColors.textMuted(Theme.of(context).brightness),
+                  ),
+                ),
               EmployeeAvatar(
                 assetKey: r['emp_photo'] as String?,
                 name: (r['emp_name'] as String?) ?? 'کارمند',
@@ -661,20 +722,61 @@ class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
                   ),
                 ]),
               ),
-              SizedBox(
-                height: 30,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
-                  onPressed: () => _checkOut(r),
-                  child: const Text('خروج', style: TextStyle(fontSize: 10.5)),
+              if (!_selectionMode)
+                SizedBox(
+                  height: 30,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    onPressed: () => _checkOut(r),
+                    child: const Text('خروج', style: TextStyle(fontSize: 10.5)),
+                  ),
                 ),
-              ),
             ]),
+            ),
           );
         }),
         if (_rows.length > 4)
           Text('و ${PersianUtils.toFaNum(_rows.length - 4)} نفر دیگر — برای همه، صفحهٔ حضور و غیاب را باز کنید',
               style: TextStyle(fontSize: 9.5, color: muted)),
+        // ---------- نوار انتخاب گروهی ----------
+        if (_selectionMode)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(children: [
+              TextButton(onPressed: _exitSelection, child: const Text('انصراف', style: TextStyle(fontSize: 10.5))),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    _selected
+                      ..clear()
+                      ..addAll(_rows.take(4).map((r) => r['id'] as String? ?? ''));
+                  }),
+                  child: const Text('همه', style: TextStyle(fontSize: 10.5)),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 36,
+                  child: ElevatedButton.icon(
+                    onPressed: _selected.isEmpty ? null : _groupCheckout,
+                    icon: const Icon(Icons.done_all, size: 16),
+                    label: Text('خروج همه (${PersianUtils.toFaNum(_selected.length)})', style: const TextStyle(fontSize: 11)),
+                  ),
+                ),
+              ),
+            ]),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(children: [
+              const FieldHelpIcon(content: HelpBook.groupCheckout, size: 16),
+              Text('برای خروج چند نفر با هم، انگشت را روی کارت نگه دارید',
+                  style: TextStyle(fontSize: 9, color: muted)),
+            ]),
+          ),
       ]),
     );
   }

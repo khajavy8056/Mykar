@@ -19,6 +19,7 @@ import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/settings/money_visibility.dart';
+import 'group_checkout.dart';
 
 /// حضور و غیاب دو مرحله‌ای
 /// ۱) ثبت ورود (رکورد باز می‌ماند) ۲) ثبت خروج در زمان دیگر
@@ -155,10 +156,85 @@ String _day(Map<String, dynamic> a) {
 bool _isOpen(Map<String, dynamic> a) => ((a['status'] as String?) ?? 'بسته') == 'باز' || ((a['check_out'] as String?) ?? '').isEmpty;
 
 /// میان‌بر ورود به ثبت خروج رکوردهای باز
-class _PickOpenRecordScreen extends ConsumerWidget {
+///
+/// خروج تکی: دکمهٔ «ثبت خروج» همان کارت (مثل قبل).
+/// خروج چند نفره: نگه‌داشتن انگشت روی یک کارت → حالت انتخاب → لمس بقیه →
+/// دکمهٔ «خروج همه» با تاریخ و ساعت مشترک.
+class _PickOpenRecordScreen extends ConsumerStatefulWidget {
   const _PickOpenRecordScreen();
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PickOpenRecordScreen> createState() => _PickOpenRecordScreenState();
+}
+
+class _PickOpenRecordScreenState extends ConsumerState<_PickOpenRecordScreen> {
+  final Set<String> _selected = {};
+  bool _selectionMode = false;
+
+  void _toggle(String id) {
+    setState(() {
+      if (_selected.contains(id)) {
+        _selected.remove(id);
+      } else {
+        _selected.add(id);
+      }
+      if (_selected.isEmpty) _selectionMode = false;
+    });
+  }
+
+  void _startSelection(String id) {
+    setState(() {
+      _selectionMode = true;
+      _selected.add(id);
+    });
+  }
+
+  void _exitSelection() => setState(() {
+        _selectionMode = false;
+        _selected.clear();
+      });
+
+  void _refresh() => ref.invalidate(attendanceProvider);
+
+  Future<void> _groupCheckout(List<Map<String, dynamic>> open) async {
+    final chosen = open.where((a) => _selected.contains(a['id'] as String?)).toList();
+    if (chosen.isEmpty) return;
+    final result = await showGroupCheckoutSheet(context, chosen);
+    if (!mounted) return;
+    _exitSelection();
+    _refresh();
+    if (result == null) return;
+    final msg = result.saved > 0
+        ? 'خروج ${PersianUtils.toFaNum(result.saved)} نفر ثبت شد'
+        : 'خروجی ثبت نشد';
+    showAppSnack(
+      context,
+      result.hasSkipped ? '$msg — ${result.skipped.length} مورد رد شد' : msg,
+      isError: result.saved == 0,
+    );
+    if (result.hasSkipped) {
+      // جزئیات ردشدگان در یک پیام کوتاه
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('موارد ثبت‌نشده', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: result.skipped
+                .map((t) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('• $t', style: const TextStyle(fontSize: 11.5, height: 1.6)),
+                    ))
+                .toList(),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('باشه'))],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final atts = ref.watch(attendanceProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('ثبت خروج'), actions: const [SectionHelpButton(sectionId: 'attendance')]),
@@ -166,10 +242,75 @@ class _PickOpenRecordScreen extends ConsumerWidget {
         data: (list) {
           final open = list.where(_isOpen).toList();
           if (open.isEmpty) return const EmptyState(icon: Icons.done_all, message: 'رکورد باز ندارد');
-          return ListView(padding: const EdgeInsets.all(16), children: [
-            const Text('کارمندی را برای ثبت خروج انتخاب کنید', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            ...open.map((a) => _OpenRecordCard(attendance: a, onChanged: () => ref.invalidate(attendanceProvider))),
+          final chosenCount = open.where((a) => _selected.contains(a['id'] as String?)).length;
+          return Column(children: [
+            Expanded(
+              child: ListView(padding: const EdgeInsets.all(16), children: [
+                Row(children: [
+                  Expanded(
+                    child: Text(
+                      _selectionMode
+                          ? 'حالت انتخاب: کارت‌های دیگر را لمس کنید'
+                          : 'کارمندی را برای ثبت خروج انتخاب کنید',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const FieldHelpIcon(content: HelpBook.groupCheckout, size: 18),
+                ]),
+                const SizedBox(height: 2),
+                if (!_selectionMode)
+                  Text('برای خروج چند نفر با هم، انگشت را روی یک کارت نگه دارید',
+                      style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+                const SizedBox(height: 10),
+                ...open.map((a) {
+                  final id = a['id'] as String? ?? '';
+                  return _OpenRecordCard(
+                    attendance: a,
+                    selectionMode: _selectionMode,
+                    selected: _selected.contains(id),
+                    onLongPress: () => _startSelection(id),
+                    onToggle: () => _toggle(id),
+                    onChanged: _refresh,
+                  );
+                }),
+              ]),
+            ),
+            if (_selectionMode)
+              SafeArea(
+                top: false,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.10), blurRadius: 12, offset: const Offset(0, -4))],
+                  ),
+                  child: Row(children: [
+                    TextButton(onPressed: _exitSelection, child: const Text('انصراف', style: TextStyle(fontSize: 12))),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => setState(() {
+                          _selected
+                            ..clear()
+                            ..addAll(open.map((a) => a['id'] as String? ?? ''));
+                        }),
+                        child: const Text('انتخاب همه', style: TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 44,
+                        child: ElevatedButton.icon(
+                          onPressed: chosenCount == 0 ? null : () => _groupCheckout(open),
+                          icon: const Icon(Icons.done_all, size: 18),
+                          label: Text('خروج همه (${PersianUtils.toFaNum(chosenCount)})', style: const TextStyle(fontSize: 12.5)),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
           ]);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -180,10 +321,25 @@ class _PickOpenRecordScreen extends ConsumerWidget {
 }
 
 /// کارت رکورد باز با زمان سپری‌شده و دکمه ثبت خروج
+///
+/// در حالت انتخاب گروهی، کارت با یک لمس علامت می‌خورد و دکمهٔ خروج تکی پنهان
+/// می‌شود تا با انتخاب چندتایی اشتباه نشود.
 class _OpenRecordCard extends StatelessWidget {
   final Map<String, dynamic> attendance;
   final VoidCallback onChanged;
-  const _OpenRecordCard({required this.attendance, required this.onChanged});
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onToggle;
+
+  const _OpenRecordCard({
+    required this.attendance,
+    required this.onChanged,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onLongPress,
+    this.onToggle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -197,12 +353,26 @@ class _OpenRecordCard extends StatelessWidget {
         final isToday = _day(attendance) == ClockService.todayIso();
         // آستانه هشدار بر پایه «ساعت سپری‌شده از ورود» است، نه ساعت روز
         final over = elapsed >= 8 * 60;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+        final content = Container(
+          decoration: selected
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.primary, width: 2),
+                )
+              : null,
           child: GlassCard(
             padding: const EdgeInsets.all(12),
             child: Column(children: [
               Row(children: [
+                if (selectionMode)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(
+                      selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 22,
+                      color: selected ? AppColors.primary : AppColors.textMuted(Theme.of(context).brightness),
+                    ),
+                  ),
                 CircleAvatar(backgroundColor: AppColors.warning.withOpacity(0.15), child: const Icon(Icons.person_pin_circle, color: AppColors.warning, size: 20)),
                 const SizedBox(width: 10),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -234,6 +404,7 @@ class _OpenRecordCard extends StatelessWidget {
                   ]),
                 ),
               ],
+              if (!selectionMode) ...[
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(
@@ -271,8 +442,22 @@ class _OpenRecordCard extends StatelessWidget {
                   },
                 ),
               ]),
+              ],
             ]),
           ),
+        );
+        // لمس/نگه‌داشتن: در حالت انتخاب، لمس = تغییر انتخاب؛ بیرون آن، نگه‌داشتن
+        // حالت انتخاب را روشن می‌کند و لمس روی کارت هیچ کاری نمی‌کند تا خروج
+        // تکی فقط از دکمهٔ خودش انجام شود.
+        final interactive = GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPress: onLongPress,
+          onTap: selectionMode ? onToggle : null,
+          child: content,
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: interactive,
         );
       },
     );
