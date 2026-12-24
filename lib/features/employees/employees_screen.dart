@@ -125,11 +125,11 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
       _national.text = e['national_code'] ?? '';
       _specialty.text = e['specialty'] ?? '';
       _position.text = e['position'] ?? '';
-      _rate.text = (e['wage_rate'] ?? 0).toString();
+      _rate.text = moneyFieldText(e['wage_rate']);
       _bank.text = e['bank_info'] ?? '';
       _desc.text = e['description'] ?? '';
       _wageType = _normalizeWageType(e['wage_type'] as String?);
-      _overtimeRate.text = ((e['overtime_rate'] as int?) ?? 0) > 0 ? '${e['overtime_rate']}' : '';
+      _overtimeRate.text = ((e['overtime_rate'] as int?) ?? 0) > 0 ? moneyFieldText(e['overtime_rate']) : '';
       _dailyHours.text = '${(e['daily_hours'] as int?) ?? 8}';
       _status = e['status'] ?? _status;
       _avatarKey = e['avatar_key'] as String?;
@@ -281,14 +281,18 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
 
   Future<void> _save() async {
     if (_first.text.trim().isEmpty || _last.text.trim().isEmpty) { showAppSnack(context, 'نام و نام خانوادگی الزامی است', isError: true); return; }
+    final rateError = moneyInputError(_rate.text) ?? moneyInputError(_overtimeRate.text);
+    if (rateError != null) { showAppSnack(context, rateError, isError: true); return; }
+    final rateValue = parseMoneyOrNull(_rate.text);
+    if (rateValue == null && _rate.text.trim().isNotEmpty) { showAppSnack(context, 'نرخ دستمزد معتبر نیست', isError: true); return; }
     final now = DateTime.now().toIso8601String();
-    final rate = int.tryParse(_rate.text.replaceAll(',', '')) ?? 0;
+    final rate = rateValue ?? 0;
     final data = {
       'first_name': _first.text.trim(), 'last_name': _last.text.trim(), 'mobile': _mobile.text.trim(),
       'national_code': _national.text.trim(), 'specialty': _specialty.text.trim(), 'position': _position.text.trim(),
       'wage_type': _wageType,
       'wage_rate': rate,
-      'overtime_rate': int.tryParse(_overtimeRate.text.replaceAll(',', '')) ?? 0,
+      'overtime_rate': parseMoney(_overtimeRate.text),
       'daily_hours': int.tryParse(_dailyHours.text) ?? 8,
       'bank_info': _bank.text.trim(),
       'description': _desc.text.trim(),

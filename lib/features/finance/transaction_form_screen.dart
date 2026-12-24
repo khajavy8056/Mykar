@@ -7,6 +7,7 @@ import '../../core/database/app_database.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_sounds.dart';
+import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/persian_utils.dart';
@@ -62,13 +63,17 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('ثبت ${widget.type}'), bottom: PreferredSize(preferredSize: const Size.fromHeight(4), child: LinearProgressIndicator(value: (_step + 1) / 2, minHeight: 4))),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(
+        title: Text('ثبت ${widget.type}'),
+        actions: const [MoneyVisibilityButton()],
+        bottom: PreferredSize(preferredSize: const Size.fromHeight(4), child: LinearProgressIndicator(value: (_step + 1) / 2, minHeight: 4)),
+      ),
       body: Stepper(
         currentStep: _step,
         onStepContinue: () {
           if (_step == 0) {
-            if ((int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0) <= 0) {
+            if ((parseMoney(_amount.text)) <= 0) {
               showAppSnack(context, 'مبلغ را وارد کنید', isError: true);
               return;
             }
@@ -105,7 +110,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               TextField(
                 controller: _amount,
                 keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
-                decoration: InputDecoration(labelText: 'مبلغ (تومان) *', prefixIcon: const Icon(Icons.payments_outlined), helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)),
+                decoration: InputDecoration(labelText: 'مبلغ (تومان) *', prefixIcon: const Icon(Icons.payments_outlined), helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(parseMoney(_amount.text))),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
@@ -263,7 +268,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('خلاصه تراکنش', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  Text('${widget.type}: ${PersianUtils.formatMoneyToman(int.tryParse(_amount.text.replaceAll(RegExp(r'\D'), '')) ?? 0)}', style: const TextStyle(color: Colors.white)),
+                  Text('${widget.type}: ${PersianUtils.formatMoneyToman(parseMoney(_amount.text))}', style: const TextStyle(color: Colors.white)),
                   Text('دسته: $_category', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   if (_parsed?.trackingNumber != null) Text('پیگیری: ${PersianUtils.toFa(_parsed!.trackingNumber!)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 ]),
@@ -272,7 +277,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   /// اعمال نتیجه ورود رسید (متن/تصویر) در فیلدهای فرم
@@ -442,8 +447,8 @@ class ReceiptPasteScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('ورود سریع از رسید بانکی')),
+    return MoneyScope(child: Scaffold(
+      appBar: AppBar(title: const Text('ورود سریع از رسید بانکی'), actions: const [MoneyVisibilityButton()]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(
           gradient: AppColors.primaryGradient,
@@ -482,7 +487,7 @@ class ReceiptPasteScreen extends StatelessWidget {
           const Text('این قابلیت کاملاً آفلاین کار می‌کند. مبلغ، تاریخ، شماره پیگیری و چهار رقم پایانی کارت از متن استخراج می‌شود و حساب‌های ثبت‌شده به‌صورت خودکار پیشنهاد می‌شوند. ثبت نهایی فقط با تأیید شما انجام می‌شود.', style: TextStyle(fontSize: 12)),
         ])),
       ]),
-    );
+    ));
   }
 
   static void _showParsed(BuildContext context, String text) {

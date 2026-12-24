@@ -236,8 +236,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       _city.text = e['city'] ?? '';
       _province.text = e['province'] ?? '';
       _address.text = e['address'] ?? '';
-      _contract.text = (e['contract_amount'] ?? 0).toString();
-      _advance.text = (e['advance_amount'] ?? 0).toString();
+      // مقدار ذخیره‌شده با جداکنندهٔ سه‌رقمی و ارقام قابل ویرایش نمایش داده می‌شود
+      _contract.text = moneyFieldText(e['contract_amount']);
+      _advance.text = moneyFieldText(e['advance_amount']);
       _desc.text = e['description'] ?? '';
       _status = e['status'] ?? _status;
       _progress = e['progress'] ?? 0;
@@ -322,7 +323,11 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
           const SizedBox(height: 12),
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'آدرس')),
           const SizedBox(height: 12),
-          Row(children: [Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ قرارداد (تومان)'))), const SizedBox(width: 12), Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'پیش‌پرداخت (تومان)')))]),
+          Row(children: [
+            Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ قرارداد (تومان)'))),
+            const SizedBox(width: 12),
+            Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'پیش‌پرداخت (تومان)'))),
+          ]),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _status,
@@ -362,6 +367,13 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       showAppSnack(context, 'نام پروژه الزامی است', isError: true);
       return;
     }
+    // اعتبارسنجی مبلغ‌ها پیش از ذخیره — ورودی نامعتبر هرگز بی‌صدا صفر نمی‌شود
+    final contractError = moneyInputError(_contract.text);
+    final advanceError = moneyInputError(_advance.text);
+    if (contractError != null || advanceError != null) {
+      showAppSnack(context, contractError ?? advanceError!, isError: true);
+      return;
+    }
     setState(() => _saving = true);
     final now = DateTime.now().toIso8601String();
     final data = {
@@ -372,8 +384,8 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       'province': _province.text.trim(),
       'city': _city.text.trim(),
       'address': _address.text.trim(),
-      'contract_amount': int.tryParse(_contract.text.replaceAll(',', '')) ?? 0,
-      'advance_amount': int.tryParse(_advance.text.replaceAll(',', '')) ?? 0,
+      'contract_amount': parseMoney(_contract.text),
+      'advance_amount': parseMoney(_advance.text),
       'description': _desc.text.trim(),
       'status': _status,
       'progress': _progress,
@@ -914,7 +926,7 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
               onPressed: selected.isEmpty
                   ? null
                   : () async {
-                      final amount = int.tryParse(PersianUtils.toEnDigits(rate.text).replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+                      final amount = parseMoney(rate.text);
                       if (amount <= 0) {
                         _toast(context, 'مبلغ دستمزد را درست وارد کنید');
                         return;
@@ -986,7 +998,7 @@ Future<void> _openContract(BuildContext context, String projectId, Map<String, d
   final id = emp['id'] as String;
   final name = '${emp['first_name']} ${emp['last_name']}';
   var type = current == null ? engine.wageTypeOf(id) : ((current['wage_type'] ?? '').toString().contains('ساعت') ? 'ساعتی' : 'روزمزد');
-  final rate = TextEditingController(text: current == null ? '' : ((current['rate'] as int?) ?? 0).toString());
+  final rate = TextEditingController(text: current == null ? '' : moneyFieldText(current['rate']));
   final effective = TextEditingController(text: PersianUtils.todayJalali());
   final note = TextEditingController();
 
@@ -1022,7 +1034,7 @@ Future<void> _openContract(BuildContext context, String projectId, Map<String, d
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: () async {
-                final amount = int.tryParse(PersianUtils.toEnDigits(rate.text).replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+                final amount = parseMoney(rate.text);
                 if (amount <= 0) {
                   _toast(context, 'مبلغ را درست وارد کنید');
                   return;

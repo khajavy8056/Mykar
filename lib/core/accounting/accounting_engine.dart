@@ -21,6 +21,7 @@
 ///  - درآمد تعهدی از پیشرفت پروژه شناسایی می‌شود؛ تفاوت با نقد = مطالبات
 library;
 
+import '../utils/money_input.dart';
 import '../utils/persian_utils.dart';
 
 // ---------------------------------------------------------------------------
@@ -95,6 +96,50 @@ class AccountLedgerView {
   final int closing;
   const AccountLedgerView({required this.code, required this.title, required this.opening, required this.rows, required this.closing});
 }
+
+/// تفکیک کامل دستمزد یک شیفت — برای نمایش «دستمزد به تفکیک روز»
+class ShiftEarning {
+  /// مبلغ نهایی همان شیفت (با احتساب اضافه‌کاری)
+  final int amount;
+
+  /// مبلغ کارکرد عادی (پیش از اضافه‌کاری)
+  final int baseAmount;
+
+  /// مبلغ اضافه‌کاری
+  final int overtimePay;
+
+  /// نرخ مبنای استفاده‌شده (قرارداد یا دستمزد اختصاصی)
+  final int baseRate;
+
+  /// «اختصاصی» یا «قرارداد»
+  final String source;
+
+  /// نرخ معتبر قرارداد در همان روز (برای مقایسه و نمایش)
+  final int contractRate;
+
+  /// نوع دستمزد همان روز: روزمزد / ساعتی
+  final String wageType;
+
+  final int normalMinutes;
+  final int overtimeMinutes;
+
+  const ShiftEarning({
+    required this.amount,
+    required this.baseAmount,
+    required this.overtimePay,
+    required this.baseRate,
+    required this.source,
+    required this.contractRate,
+    required this.wageType,
+    required this.normalMinutes,
+    required this.overtimeMinutes,
+  });
+
+  bool get isCustom => source == shiftWageSourceCustom;
+}
+
+const String shiftWageSourceCustom = 'اختصاصی';
+const String shiftWageSourceContract = 'قرارداد';
 
 class EmployeeLedgerRow {
   final DateTime date;
@@ -195,11 +240,19 @@ class AuditFinding {
 // ابزارهای داخلی
 // ---------------------------------------------------------------------------
 
+/// تبدیل امن هر مقدار دیتابیسی به عدد؛ ارقام فارسی/عربی و جداکننده‌ها را هم می‌فهمد
+/// (اگر ستون متنی با «۱٬۵۰۰٬۰۰۰» پر شده باشد، به‌جای صفر شدن درست خوانده می‌شود)
 int _int(dynamic v) {
   if (v == null) return 0;
   if (v is int) return v;
   if (v is num) return v.round();
-  return int.tryParse(v.toString().replaceAll(RegExp(r'[^0-9\-]'), '')) ?? 0;
+  final raw = v.toString().trim();
+  if (raw.isEmpty) return 0;
+  if (raw.startsWith('-')) {
+    final m = parseMoneyOrNull(raw.substring(1));
+    return m == null ? 0 : -m;
+  }
+  return parseMoneyOrNull(raw) ?? 0;
 }
 
 String _str(dynamic v) => v?.toString() ?? '';
@@ -387,48 +440,150 @@ class AccountingEngine {
     return v > 0 ? v : 8;
   }
 
-  /// تفکیک دستمزد یک رکورد کارکرد به ساعات عادی/اضافه و مبلغ
-  /// - نیروی ساعتی: نرخ ساعتی × همه ساعات (+ نرخ اضافه‌کاری برای ساعات اضافه‌کاری ثبت‌شده)
-  /// - نیروی روزمزد: ۸ ساعت = یک روز کامل؛ کمتر = متناسب؛ بیشتر = یک روز + اضافه‌کاری ساعات مازاد
-  Map<String, int> earningBreakdown(Map<String, dynamic> a) {
+  /// نرخ اختصاصی ثبت‌شده برای همین شیفت (اگر کاربر هنگام ثبت خروج تعیین کرده باشد)
+  int? customShiftWage(Map<String, dynamic> a) {
+    final raw = a['shift_wage'];
+    if (raw == null) return null;
+    final v = _int(raw);
+    return v > 0 ? v : null;
+  }
+
+  /// تفکیک کامل دستمزد یک شیفت (منبع نرخ، مبنا، اضافه‌کاری و مبلغ نهایی)
+  ///
+  /// قاعدهٔ «دستمزد اختصاصی شیفت»: اگر برای همین رکورد `shift_wage` ثبت شده باشد،
+  /// همان مبلغ مبنای محاسبهٔ **همین شیفت** است و هیچ نرخ دیگری در محاسبه دخالت نمی‌کند؛
+  /// نرخ قرارداد، تاریخچهٔ دستمزد و سایر روزها/پروژه‌ها دست‌نخورده می‌مانند.
+  ShiftEarning earningDetail(Map<String, dynamic> a) {
     final empId = _str(a['employee_id']);
     final date = _date(a['date']);
     final projectId = _str(a['project_id']);
-    final rate = rateAt(empId, date, projectId: projectId);
+    final contractRate = rateAt(empId, date, projectId: projectId);
+    final custom = customShiftWage(a);
+    final wageType = wageTypeAt(empId, date, projectId: projectId);
+    final base = custom ?? contractRate;
     final regularMinutes = _int(a['work_minutes']);
     final overtimeMinutes = _int(a['overtime_minutes']);
     final totalMinutes = regularMinutes + overtimeMinutes;
 
-    if (wageTypeAt(empId, date, projectId: projectId) == 'ساعتی') {
-      final normal = ((totalMinutes.clamp(0, 1 << 30)) / 60.0 * rate).round();
-      return {
-        'normal_minutes': totalMinutes,
-        'overtime_minutes': overtimeMinutes,
-        'overtime_pay': 0,
-        'amount': normal,
-      };
+    if (wageType == 'ساعتی') {
+      // منطق ساعتی بدون تغییر: نرخ ساعتی × همهٔ ساعات کارکرد
+      final pay = ((totalMinutes.clamp(0, 1 << 30)) / 60.0 * base).round();
+      return ShiftEarning(
+        amount: pay,
+        baseAmount: pay,
+        overtimePay: 0,
+        baseRate: base,
+        source: custom == null ? shiftWageSourceContract : shiftWageSourceCustom,
+        contractRate: contractRate,
+        wageType: wageType,
+        normalMinutes: totalMinutes,
+        overtimeMinutes: overtimeMinutes,
+      );
     }
 
     // روزمزد
     final dailyHours = dailyHoursOf(empId, date: date, projectId: projectId);
     final standardMinutes = dailyHours * 60;
-    final otRate = overtimeRateOf(empId, date, rate, projectId: projectId);
+    final otRate = overtimeRateOf(empId, date, base, projectId: projectId);
     if (totalMinutes <= standardMinutes) {
-      return {
-        'normal_minutes': totalMinutes,
-        'overtime_minutes': 0,
-        'overtime_pay': 0,
-        'amount': (rate * totalMinutes / standardMinutes).round(),
-      };
+      final pay = standardMinutes <= 0 ? 0 : (base * totalMinutes / standardMinutes).round();
+      return ShiftEarning(
+        amount: pay,
+        baseAmount: pay,
+        overtimePay: 0,
+        baseRate: base,
+        source: custom == null ? shiftWageSourceContract : shiftWageSourceCustom,
+        contractRate: contractRate,
+        wageType: wageType,
+        normalMinutes: totalMinutes,
+        overtimeMinutes: 0,
+      );
     }
     final extraMinutes = totalMinutes - standardMinutes;
     final otPay = (extraMinutes / 60.0 * otRate).round();
+    return ShiftEarning(
+      amount: base + otPay,
+      baseAmount: base,
+      overtimePay: otPay,
+      baseRate: base,
+      source: custom == null ? shiftWageSourceContract : shiftWageSourceCustom,
+      contractRate: contractRate,
+      wageType: wageType,
+      normalMinutes: standardMinutes,
+      overtimeMinutes: extraMinutes,
+    );
+  }
+
+  /// تفکیک دستمزد یک رکورد کارکرد به ساعات عادی/اضافه و مبلغ
+  /// - نیروی ساعتی: نرخ ساعتی × همه ساعات (+ نرخ اضافه‌کاری برای ساعات اضافه‌کاری ثبت‌شده)
+  /// - نیروی روزمزد: ۸ ساعت = یک روز کامل؛ کمتر = متناسب؛ بیشتر = یک روز + اضافه‌کاری ساعات مازاد
+  Map<String, int> earningBreakdown(Map<String, dynamic> a) {
+    final d = earningDetail(a);
     return {
-      'normal_minutes': standardMinutes,
-      'overtime_minutes': extraMinutes,
-      'overtime_pay': otPay,
-      'amount': rate + otPay,
+      'normal_minutes': d.normalMinutes,
+      'overtime_minutes': d.overtimeMinutes,
+      'overtime_pay': d.overtimePay,
+      'base_rate': d.baseRate,
+      'contract_rate': d.contractRate,
+      'base_amount': d.baseAmount,
+      'amount': d.amount,
     };
+  }
+
+  /// دستمزد به تفکیک روز — هر ردیف یک شیفت، بدون ادغام چند روز در یک مبلغ
+  ///
+  /// خروجی هر ردیف: تاریخ، پروژه، ساعت ورود/خروج، کارکرد، نوع دستمزد، نرخ مبنا،
+  /// نرخ قرارداد، مبلغ اضافه‌کاری، مبلغ نهایی و منبع («قرارداد» یا «اختصاصی»).
+  List<Map<String, dynamic>> dailyWorkRows({String? projectId, String? employeeId, DateTime? from, DateTime? to}) {
+    final rows = <Map<String, dynamic>>[];
+    for (final a in attendance) {
+      if (projectId != null && _str(a['project_id']) != projectId) continue;
+      if (employeeId != null && _str(a['employee_id']) != employeeId) continue;
+      final date = _date(a['date']);
+      if (from != null && date.isBefore(_dayOnly(from))) continue;
+      if (to != null && date.isAfter(_dayOnly(to).add(const Duration(days: 1)))) continue;
+      final d = earningDetail(a);
+      final emp = _employeesById[_str(a['employee_id'])];
+      rows.add({
+        'attendance_id': _str(a['id']),
+        'date': date,
+        'employee_id': _str(a['employee_id']),
+        'employee_name': emp == null ? '' : '${_str(emp['first_name'])} ${_str(emp['last_name'])}'.trim(),
+        'project_id': _str(a['project_id']),
+        'project_name': _projectName(_str(a['project_id'])),
+        'check_in': a['check_in'],
+        'check_out': a['check_out'],
+        'work_minutes': _int(a['work_minutes']),
+        'overtime_minutes': d.overtimeMinutes,
+        'wage_type': d.wageType,
+        'base_rate': d.baseRate,
+        'contract_rate': d.contractRate,
+        'overtime_pay': d.overtimePay,
+        'earning': d.amount,
+        'source': d.source,
+        'is_custom': d.isCustom,
+      });
+    }
+    rows.sort((a, b) {
+      final c = (a['date'] as DateTime).compareTo(b['date'] as DateTime);
+      return c != 0 ? c : (a['attendance_id'] as String).compareTo(b['attendance_id'] as String);
+    });
+    return rows;
+  }
+
+  List<Map<String, dynamic>> projectDailyWork(String projectId, {DateTime? from, DateTime? to}) =>
+      dailyWorkRows(projectId: projectId, from: from, to: to);
+
+  List<Map<String, dynamic>> employeeDailyWork(String employeeId, {DateTime? from, DateTime? to}) =>
+      dailyWorkRows(employeeId: employeeId, from: from, to: to);
+
+  DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  String _projectName(String id) {
+    for (final p in projects) {
+      if (_str(p['id']) == id) return _str(p['name']);
+    }
+    return '';
   }
 
   /// دستمزد تحقق‌یافته یک رکورد کارکرد

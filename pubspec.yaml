@@ -1,7 +1,7 @@
 name: mykar
 description: "مدیریت هوشمند پروژه‌های تاسیساتی — اپ آفلاین مدیریت پروژه، نیروها، امور مالی و تجهیزات"
 publish_to: 'none'
-version: 1.8.1+2
+version: 1.9.0+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -37,6 +37,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  # موتور SQLite در تست‌ها (روی دسکتاپ/CI) تا ذخیره و مایگریشن واقعی آزمایش شود
+  sqflite_common_ffi: ^2.3.3
 
 flutter:
   uses-material-design: true

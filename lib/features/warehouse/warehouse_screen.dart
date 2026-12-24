@@ -152,10 +152,10 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
               await AppDatabase.update('inventory_items', {'stock': newStock, 'project_stock': newProject, 'updated_at': now}, where: 'id = ?', whereArgs: [item['id']]);
               await AppDatabase.insert('inventory_movements', {
                 'id': uid('mov'), 'item_id': item['id'], 'movement_type': type, 'quantity': q,
-                'project_id': projectId, 'date': now, 'cost': int.tryParse(cost.text.replaceAll(RegExp(r'\D'), '')), 'description': desc.text, 'created_at': now,
+                'project_id': projectId, 'date': now, 'cost': parseMoney(cost.text), 'description': desc.text, 'created_at': now,
               });
               // خرید کالا = سند هزینه (یک‌بار). تحویل به پروژه هزینه جدید ایجاد نمی‌کند.
-              final costVal = int.tryParse(cost.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+              final costVal = parseMoney(cost.text);
               if (type == 'خرید' && costVal > 0) {
                 await AppDatabase.insert('transactions', {
                   'id': uid('tx'), 'type': 'پرداخت', 'title': 'خرید ${item['name']}', 'amount': costVal,
@@ -204,7 +204,7 @@ class _InventoryItemFormScreenState extends State<InventoryItemFormScreen> {
       _category.text = e['category'] ?? '';
       _unit.text = e['unit'] ?? 'عدد';
       _stock.text = (e['stock'] ?? 0).toString();
-      _price.text = (e['purchase_price'] ?? 0).toString();
+      _price.text = moneyFieldText(e['purchase_price']);
       _min.text = (e['min_stock'] ?? 0).toString();
       _location.text = e['location'] ?? '';
       _desc.text = e['description'] ?? '';
@@ -239,7 +239,7 @@ class _InventoryItemFormScreenState extends State<InventoryItemFormScreen> {
     final data = {
       'name': _name.text.trim(), 'code': _code.text.trim(), 'category': _category.text.trim(),
       'unit': _unit.text.trim(), 'stock': int.tryParse(_stock.text) ?? 0,
-      'purchase_price': int.tryParse(_price.text.replaceAll(RegExp(r'\D'), '')) ?? 0,
+      'purchase_price': parseMoney(_price.text),
       'min_stock': int.tryParse(_min.text) ?? 0, 'location': _location.text.trim(),
       'description': _desc.text.trim(), 'updated_at': now,
     };

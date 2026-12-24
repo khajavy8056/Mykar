@@ -128,7 +128,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       _card.text = e['card_number'] ?? '';
       _sheba.text = e['sheba'] ?? '';
       _owner.text = e['owner_name'] ?? '';
-      _initial.text = (e['initial_balance'] ?? 0).toString();
+      _initial.text = moneyFieldText(e['initial_balance']);
       _smsKeywords.text = (e['sms_keywords'] ?? '').toString();
       _smsEnabled = ((e['sms_enabled'] as int?) ?? 0) == 1;
     }
@@ -195,7 +195,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       'sheba': _sheba.text.trim(),
       'owner_name': _owner.text.trim(),
       'last4': last4,
-      'initial_balance': int.tryParse(_initial.text.replaceAll(',', '')) ?? 0,
+      'initial_balance': parseMoney(_initial.text),
       'sms_enabled': _smsEnabled ? 1 : 0,
       'sms_keywords': _smsKeywords.text.trim(),
       'updated_at': now,

@@ -305,7 +305,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       _model.text = e['model'] ?? '';
       _serial.text = e['serial_number'] ?? '';
       _qty.text = (e['quantity'] ?? 1).toString();
-      _price.text = (e['purchase_price'] ?? 0).toString();
+      _price.text = moneyFieldText(e['purchase_price']);
       _desc.text = e['description'] ?? '';
       _health = e['health_status'] ?? _health;
       _iconKey = e['icon_key'] as String?;
@@ -314,7 +314,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       _photoUrl = e['photo_url'] as String?;
       _kind = (e['kind'] as String?) ?? 'ابزار';
     } else if (widget.presetPurchasePrice != null) {
-      _price.text = widget.presetPurchasePrice.toString();
+      _price.text = moneyFieldText(widget.presetPurchasePrice);
     }
     _iconKey ??= Decor.randomIconKey(tool: true);
     _colorKey ??= Decor.randomColorKey();
@@ -542,7 +542,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
       return;
     }
     final now = DateTime.now().toIso8601String();
-    final price = int.tryParse(_price.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final price = parseMoney(_price.text);
     final qty = int.tryParse(_qty.text) ?? 1;
     final data = {
       'name': _name.text.trim(),
@@ -1164,7 +1164,7 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
     setState(() => _saving = true);
     try {
       final now = DateTime.now().toIso8601String();
-      final cost = int.tryParse(_cost.text.replaceAll(RegExp(r'\D'), ''));
+      final cost = parseMoney(_cost.text);
       final updates = <String, dynamic>{'updated_at': now};
       switch (widget.eventType) {
         case 'خرابی':

@@ -64,7 +64,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     await AppSettings.set(AppSettings.currency, _currency);
     await AppSettings.set(AppSettings.workHours, '${int.tryParse(_hours.text.trim()) ?? 8}');
     await AppSettings.set(
-        AppSettings.overtimeRateDefault, '${int.tryParse(_overtime.text.replaceAll(RegExp(r'\D'), '')) ?? 0}');
+        AppSettings.overtimeRateDefault, '${parseMoney(_overtime.text)}');
     await AppSettings.set(AppSettings.ownerPhoto, _photo ?? '');
     if (!mounted) return;
     setState(() => _saving = false);
