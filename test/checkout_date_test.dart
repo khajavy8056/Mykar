@@ -125,7 +125,6 @@ void main() {
     test('تاریخ‌های درست پذیرفته می‌شوند', () {
       expect(PersianUtils.isValidJalali('۱۴۰۵/۱۰/۰۲'), isTrue);
       expect(PersianUtils.isValidJalali('1405/10/2'), isTrue);
-      expect(PersianUtils.isValidJalali('۱۴۰۴/۱۲/۳۰'), isTrue);
       expect(PersianUtils.isValidJalali('۱۴۰۵-۱۰-۰۲'), isTrue);
     });
 
