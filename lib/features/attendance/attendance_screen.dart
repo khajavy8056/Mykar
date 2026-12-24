@@ -318,12 +318,22 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
   late int breakMinutes = (widget.attendance['break_minutes'] as int?) ?? 0;
   late String note = (widget.attendance['note'] as String?) ?? '';
   final _shiftWage = TextEditingController();
+
+  /// تاریخ کارکرد همین شیفت — هنگام خروج هم قابل تغییر است
+  late DateTime _date = AttendanceTime.dateOf(widget.attendance, fallback: ClockService.now());
+  late final TextEditingController _dateText = TextEditingController(text: PersianUtils.formatDate(_date));
+  bool _dateInvalid = false;
+
   AccountingEngine? _engine;
   bool _loadingRate = true;
   String _wageType = 'روزمزد';
   int _contractRate = 0;
 
   Map<String, dynamic> get attendance => widget.attendance;
+
+  /// تاریخ انتخابی به شکل ذخیره‌سازی دیتابیس (YYYY-MM-DD)
+  String get _dateIso =>
+      '${_date.year.toString().padLeft(4, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -334,6 +344,7 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
   @override
   void dispose() {
     _shiftWage.dispose();
+    _dateText.dispose();
     super.dispose();
   }
 
@@ -342,10 +353,13 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
       final engine = await AccountingRepository.load();
       final empId = (attendance['employee_id'] ?? '').toString();
       final projectId = attendance['project_id'] as String?;
-      final date = DateTime.tryParse((attendance['date'] as String?) ?? '') ?? ClockService.now();
-      final type = engine.wageTypeAt(empId, date, projectId: projectId);
-      final rate = engine.rateAt(empId, date, projectId: projectId);
+      final type = engine.wageTypeAt(empId, _date, projectId: projectId);
+      final rate = engine.rateAt(empId, _date, projectId: projectId);
       if (!mounted) return;
+      // اگر کاربر خودش مبلغی جز نرخ قبلی نوشته بود، آن را حفظ می‌کنیم
+      final typed = parseMoneyOrNull(_shiftWage.text);
+      final userEdited = typed != null && _contractRate > 0 && typed != _contractRate;
+      final keptText = _shiftWage.text;
       setState(() {
         _engine = engine;
         _wageType = type;
@@ -353,12 +367,57 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
         _loadingRate = false;
         // پیش‌فرض = نرخ قرارداد همان روز؛ اگر قبلاً برای این شیفت مبلغ اختصاصی ثبت شده، همان
         final custom = engine.customShiftWage(attendance);
-        _shiftWage.text = moneyFieldText(custom ?? rate);
+        _shiftWage.text = userEdited ? keptText : moneyFieldText(custom ?? rate);
       });
     } catch (_) {
       if (!mounted) return;
       setState(() => _loadingRate = false);
     }
+  }
+
+  /// تغییر تاریخ شیفت (چیپ میان‌بر یا تایپ دستی)
+  void _setDate(DateTime d, {bool fromTyping = false}) {
+    setState(() {
+      _date = DateTime(d.year, d.month, d.day);
+      _dateInvalid = false;
+      _loadingRate = true;
+      if (!fromTyping) _dateText.text = PersianUtils.formatDate(_date);
+    });
+    // نرخ و نوع دستمزد باید از همان روز خوانده شود
+    _loadRate();
+  }
+
+  /// تاریخ تایپ‌شده فقط وقتی پذیرفته می‌شود که یک تاریخ شمسی معتبر باشد
+  /// (مثلاً «۱۴۰۵/۱۳/۰۱» به‌جای تبدیل بی‌صدا، نامعتبر اعلام می‌شود)
+  void _applyTypedDate(String value) {
+    final raw = value.trim();
+    if (raw.isEmpty) {
+      if (mounted) setState(() => _dateInvalid = false);
+      return;
+    }
+    if (!PersianUtils.isValidJalali(raw)) {
+      if (mounted) setState(() => _dateInvalid = true);
+      return;
+    }
+    try {
+      final d = PersianUtils.parseJalali(raw);
+      _setDate(d, fromTyping: true);
+    } catch (_) {
+      if (mounted) setState(() => _dateInvalid = true);
+    }
+  }
+
+  Widget _dateChip(String label, int daysAgo) {
+    final now = ClockService.now();
+    final d = DateTime(now.year, now.month, now.day).subtract(Duration(days: daysAgo));
+    final selected = _dateIso ==
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      selected: selected,
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => _setDate(d),
+    );
   }
 
   bool get _customChanged {
@@ -372,20 +431,26 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
   int get _previewAmount {
     if (_engine == null) return 0;
     final sample = Map<String, dynamic>.from(attendance)
+      ..['date'] = _dateIso
       ..['work_minutes'] = _normalMinutes(out, breakMinutes)
       ..['overtime_minutes'] = _overtimeMinutes(out, breakMinutes)
       ..['shift_wage'] = _customChanged ? parseMoneyOrNull(_shiftWage.text) : null;
     return _engine!.attendanceEarning(sample);
   }
 
-  int _totalMinutes(TimeOfDay out, int breakMinutes) => _workedMinutesFor(attendance, out, breakMinutes);
+  int _totalMinutes(TimeOfDay out, int breakMinutes) => AttendanceTime.windowFor(
+        attendance,
+        outHour: out.hour,
+        outMinute: out.minute,
+        breakMinutes: breakMinutes,
+        dateOverride: _date,
+      ).minutes;
 
   int _standardMinutes() {
     if (_engine == null) return 8 * 60;
     try {
       final emp = (attendance['employee_id'] ?? '').toString();
-      final date = DateTime.tryParse((attendance['date'] as String?) ?? '') ?? ClockService.now();
-      final hours = _engine!.dailyHoursOf(emp, date: date, projectId: attendance['project_id'] as String?);
+      final hours = _engine!.dailyHoursOf(emp, date: _date, projectId: attendance['project_id'] as String?);
       return (hours <= 0 ? 8 : hours) * 60;
     } catch (_) {
       return 8 * 60;
@@ -417,9 +482,48 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('ثبت خروج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 4),
-            Text('ساعت ورود: ${PersianUtils.toFa(inText)} — ساعت خروج به‌صورت خودکار الان ثبت می‌شود',
+            Text('ورود: ${PersianUtils.formatDate(AttendanceTime.dateOf(attendance, fallback: ClockService.now()))} — ساعت ${PersianUtils.toFa(inText)}',
                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
+            Text('تاریخ و ساعت خروج را بررسی کنید؛ هر دو قابل تغییر هستند.',
+                style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600)),
+            const SizedBox(height: 12),
+            // ---------- تاریخ کارکرد (هم قابل تایپ، هم میان‌بر) ----------
+            GlassCard(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Icon(Icons.event, size: 18, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text('تاریخ کارکرد همین شیفت', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  ),
+                  Text(PersianUtils.toFa(_dateText.text),
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                ]),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, children: [
+                  _dateChip('امروز', 0),
+                  _dateChip('دیروز', 1),
+                  _dateChip('۲ روز پیش', 2),
+                ]),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _dateText,
+                  textAlign: TextAlign.left,
+                  decoration: InputDecoration(
+                    labelText: 'تاریخ شمسی',
+                    hintText: 'مثال: ۱۴۰۵/۱۰/۰۲',
+                    prefixIcon: const Icon(Icons.calendar_month, size: 18),
+                    suffixIcon: const FieldHelpIcon(content: HelpBook.attendanceDate),
+                    isDense: true,
+                    errorText: _dateInvalid ? 'تاریخ نامعتبر است' : null,
+                  ),
+                  onChanged: _applyTypedDate,
+                ),
+              ]),
+            ),
+            const SizedBox(height: 10),
             GlassCard(
               padding: const EdgeInsets.all(14),
               onTap: () async {
@@ -546,7 +650,7 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
               width: double.infinity,
               height: 48,
               child: ElevatedButton.icon(
-                onPressed: () async {
+                onPressed: _loadingRate ? null : () async {
                   if (minutes <= 0) {
                     showAppSnack(context, 'زمان کارکرد نامعتبر است', isError: true);
                     return;
@@ -555,7 +659,37 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                     showAppSnack(context, _wageError!, isError: true);
                     return;
                   }
+                  if (_dateInvalid) {
+                    showAppSnack(context, 'تاریخ کارکرد را درست وارد کنید', isError: true);
+                    return;
+                  }
                   final nowIso = ClockService.now().toIso8601String();
+                  final oldDate = _day(attendance);
+                  final dateChanged = oldDate.isNotEmpty && oldDate != _dateIso;
+                  // جلوگیری از دو رکورد برای یک نیرو در یک روز و یک پروژه
+                  if (dateChanged) {
+                    final projectId = attendance['project_id'] as String?;
+                    final dup = await AppDatabase.query(
+                      'attendance',
+                      where: projectId == null || projectId.isEmpty
+                          ? 'employee_id = ? AND date LIKE ?'
+                          : 'employee_id = ? AND date LIKE ? AND project_id = ?',
+                      whereArgs: projectId == null || projectId.isEmpty
+                          ? [attendance['employee_id'], '$_dateIso%']
+                          : [attendance['employee_id'], '$_dateIso%', projectId],
+                    );
+                    final other = dup.where((r) => (r['id'] as String?) != (attendance['id'] as String?)).toList();
+                    if (other.isNotEmpty) {
+                      if (mounted) {
+                        showAppSnack(
+                          context,
+                          'برای این نیرو در تاریخ ${PersianUtils.formatDate(_date)} و همین پروژه رکورد دیگری ثبت شده است',
+                          isError: true,
+                        );
+                      }
+                      return;
+                    }
+                  }
                   // تفکیک کارکرد عادی و اضافه‌کاری بر پایه ساعت کاری روزانه کارمند
                   final empRows = await AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]);
                   final dailyHours = (empRows.isNotEmpty ? (empRows.first['daily_hours'] as int?) : null) ?? 8;
@@ -565,6 +699,8 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                   // مبلغ اختصاصی فقط اگر کاربر آن را تغییر داده باشد ذخیره می‌شود
                   final custom = isDaily && _customChanged ? parseMoneyOrNull(_shiftWage.text) : null;
                   await AppDatabase.update('attendance', {
+                    // تاریخ کارکرد ممکن است هنگام خروج اصلاح شده باشد
+                    'date': '${_dateIso}T00:00:00.000',
                     'check_out': PersianUtils.formatTimeRaw(DateTime(2000, 1, 1, out.hour, out.minute)),
                     'work_minutes': normalMinutes,
                     'overtime_minutes': overtimeMinutes,
@@ -577,7 +713,7 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                     'updated_at': nowIso,
                   }, where: 'id = ?', whereArgs: [attendance['id']]);
                   await AppDatabase.logAudit('attendance', attendance['id'] as String, 'check_out',
-                      '${minutes}m${custom != null ? ' • دستمزد اختصاصی $custom' : ''}');
+                      '${minutes}m${custom != null ? ' • دستمزد اختصاصی $custom' : ''}${dateChanged ? ' • تاریخ $oldDate → $_dateIso' : ''}');
                   await ActivityLog.add(
                     entityType: 'attendance',
                     entityId: attendance['id'] as String,
@@ -585,6 +721,7 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                     employeeId: attendance['employee_id'] as String?,
                     action: 'ثبت خروج',
                     after: '${PersianUtils.durationText(Duration(minutes: minutes))}'
+                        '${dateChanged ? ' • تاریخ اصلاح‌شده به ${PersianUtils.formatDate(_date)}' : ''}'
                         '${custom != null ? ' — دستمزد اختصاصی ${PersianUtils.formatMoneyToman(custom)}' : ''}',
                   );
                   // صدا فقط بعد از ثبت قطعی خروج
@@ -592,7 +729,8 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                   await NotificationEngine.sync();
                   if (!mounted) return;
                   Navigator.pop(context);
-                  showAppSnack(context, 'خروج ثبت شد — ${PersianUtils.durationText(Duration(minutes: minutes))}');
+                  showAppSnack(context,
+                      'خروج ثبت شد — ${PersianUtils.durationText(Duration(minutes: minutes))} • ${PersianUtils.formatDate(_date)}');
                 },
                 icon: const Icon(Icons.check),
                 label: const Text('ثبت خروج'),
@@ -603,14 +741,6 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
       ),
     );
   }
-}
-
-/// کارکرد بین لحظه ورود ثبت‌شده و ساعت خروج انتخابی (شیفت شبانه هم درست است)
-int _workedMinutesFor(Map<String, dynamic> attendance, TimeOfDay out, int breakMinutes) {
-  final start = AttendanceTime.startOf(attendance, fallback: ClockService.now());
-  if (start == null) return 0;
-  final end = AttendanceTime.endOf(start: start, outHour: out.hour, outMinute: out.minute, outDate: ClockService.now());
-  return AttendanceTime.minutesBetween(start, end, breakMinutes: breakMinutes);
 }
 
 /// لیست سوابق (تکمیل‌شده)

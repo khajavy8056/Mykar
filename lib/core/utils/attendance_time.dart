@@ -37,6 +37,28 @@ class AttendanceTime {
     return end;
   }
 
+  /// پنجرهٔ کامل یک شیفت بر پایهٔ «تاریخ کارکرد» (با امکان تغییر تاریخ هنگام
+  /// ثبت خروج). تاریخ ورود و خروج هر دو از [dateOverride] گرفته می‌شوند تا اگر
+  /// کاربر تاریخ شیفت را اصلاح کند، کارکرد از همان روز حساب شود (نه از امروز).
+  static ({DateTime start, DateTime end, int minutes}) windowFor(
+    Map<String, dynamic> a, {
+    required int outHour,
+    required int outMinute,
+    int breakMinutes = 0,
+    DateTime? dateOverride,
+  }) {
+    final base = dateOverride ?? dateOf(a, fallback: DateTime.now());
+    final day = DateTime(base.year, base.month, base.day);
+    final inMin = PersianUtils.parseMinutes(a['check_in'] as String?);
+    if (inMin == null) {
+      // ساعت ورود نامعتبر: کارکرد صفر (فرم خودش پیام می‌دهد)
+      return (start: day, end: day, minutes: 0);
+    }
+    final start = DateTime(day.year, day.month, day.day, inMin ~/ 60, inMin % 60);
+    final end = endOf(start: start, outHour: outHour, outMinute: outMinute, outDate: day);
+    return (start: start, end: end, minutes: minutesBetween(start, end, breakMinutes: breakMinutes));
+  }
+
   /// دقایق بین دو لحظه با کسر استراحت — هرگز منفی نمی‌شود
   static int minutesBetween(DateTime start, DateTime end, {int breakMinutes = 0}) {
     final raw = end.difference(start).inMinutes - breakMinutes;
