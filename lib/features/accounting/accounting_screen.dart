@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
@@ -38,6 +40,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
             ],
           ),
           actions: [
+            const SectionHelpButton(sectionId: 'finance'),
             const MoneyVisibilityButton(),
             IconButton(
               tooltip: 'بررسی سلامت داده‌ها',

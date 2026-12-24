@@ -14,6 +14,8 @@ import '../../core/demo/demo_session.dart';
 import '../../core/demo/demo_switch_ui.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../finance/cheques_screen.dart';
@@ -155,7 +157,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('پشتیبان‌گیری و بازیابی')),
+      appBar: AppBar(title: const Text('پشتیبان‌گیری و بازیابی'), actions: const [SectionHelpButton(sectionId: 'backup')]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -495,7 +497,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('اطلاعات فعلی ابتدا به‌صورت خودکار پشتیبان‌گیری می‌شود، سپس بازیابی انجام خواهد شد. ادامه می‌دهید؟', style: TextStyle(fontSize: 12)),
           const SizedBox(height: 12),
-          TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'رمز بازیابی (در صورت رمزنگاری)')),
+          TextField(
+            controller: passCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'رمز بازیابی (در صورت رمزنگاری)',
+              suffixIcon: FieldHelpIcon(content: HelpBook.backupPassword),
+            ),
+          ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),

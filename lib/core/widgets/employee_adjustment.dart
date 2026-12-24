@@ -2,6 +2,8 @@ import '../../core/utils/money_input.dart';
 import 'package:flutter/material.dart';
 
 import '../database/app_database.dart';
+import '../help/help_content.dart';
+import '../help/help_widgets.dart';
 import '../theme/app_colors.dart';
 import '../utils/persian_utils.dart';
 import 'common_widgets.dart';
@@ -140,6 +142,7 @@ Future<void> showAdjustmentSheet(
                 decoration: InputDecoration(
                   labelText: 'مبلغ (تومان) *',
                   prefixIcon: const Icon(Icons.payments_outlined),
+                  suffixIcon: const FieldHelpIcon(content: HelpBook.adjustmentAmount),
                   helperText: amount.text.isEmpty
                       ? null
                       : PersianUtils.formatMoneyToman(parseMoney(amount.text)),

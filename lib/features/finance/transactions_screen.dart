@@ -7,6 +7,8 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
@@ -26,7 +28,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Widget build(BuildContext context) {
     final txs = ref.watch(transactionsProvider);
     return MoneyScope(child: Scaffold(
-      appBar: AppBar(title: const Text('تراکنش‌ها'), actions: const [MoneyVisibilityButton()]),
+      appBar: AppBar(title: const Text('تراکنش‌ها'), actions: const [SectionHelpButton(sectionId: 'income_expense'), MoneyVisibilityButton()]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -181,7 +183,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
   Widget build(BuildContext context) {
     final accounts = ref.watch(accountsProvider);
     return MoneyScope(child: Scaffold(
-      appBar: AppBar(title: const Text('انتقال بین حساب‌ها'), actions: const [MoneyVisibilityButton()]),
+      appBar: AppBar(title: const Text('انتقال بین حساب‌ها'), actions: const [SectionHelpButton(sectionId: 'transfer'), MoneyVisibilityButton()]),
       body: accounts.when(
         data: (list) => ListView(padding: const EdgeInsets.all(16), children: [
           GlassCard(
@@ -209,7 +211,17 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
             onChanged: (v) => setState(() => _to = v),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _amount, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ (تومان) *', helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(parseMoney(_amount.text))), onChanged: (_) => setState(() {})),
+          TextField(
+            controller: _amount,
+            keyboardType: TextInputType.number,
+            inputFormatters: const [MoneyInputFormatter()],
+            decoration: InputDecoration(
+              labelText: 'مبلغ (تومان) *',
+              suffixIcon: const FieldHelpIcon(content: HelpBook.transferBetweenAccounts),
+              helperText: _amount.text.isEmpty ? null : PersianUtils.formatMoneyToman(parseMoney(_amount.text)),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
           const SizedBox(height: 12),
           TextField(controller: _tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
           const SizedBox(height: 12),

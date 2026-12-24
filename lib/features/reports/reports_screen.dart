@@ -11,6 +11,8 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/database/app_database.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'payroll_report_screen.dart';
@@ -52,7 +54,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return MoneyScope(child: Scaffold(
-      appBar: AppBar(title: const Text('گزارش‌ها'), actions: const [MoneyVisibilityButton()]),
+      appBar: AppBar(title: const Text('گزارش‌ها'), actions: const [SectionHelpButton(sectionId: 'reports'), MoneyVisibilityButton()]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('فیلتر گزارش', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -66,7 +68,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: TextField(controller: _from, decoration: const InputDecoration(labelText: 'از تاریخ', prefixIcon: Icon(Icons.calendar_today, size: 18)))),
+            Expanded(child: TextField(controller: _from, decoration: const InputDecoration(labelText: 'از تاریخ', prefixIcon: Icon(Icons.calendar_today, size: 18), suffixIcon: FieldHelpIcon(content: HelpBook.reportRange)))),
             const SizedBox(width: 10),
             Expanded(child: TextField(controller: _to, decoration: const InputDecoration(labelText: 'تا تاریخ'))),
           ]),

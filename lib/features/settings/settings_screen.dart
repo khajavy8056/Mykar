@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../backup/backup_screen.dart';
@@ -54,7 +56,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('تنظیمات')),
+      appBar: AppBar(title: const Text('تنظیمات'), actions: const [SectionHelpButton(sectionId: 'settings')]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('ظاهر برنامه', style: TextStyle(fontWeight: FontWeight.bold)),

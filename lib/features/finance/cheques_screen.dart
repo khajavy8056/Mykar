@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
@@ -38,7 +40,20 @@ class _ChequesScreenState extends ConsumerState<ChequesScreen> with SingleTicker
       appBar: AppBar(
         title: const Text('چک‌ها'),
         bottom: TabBar(controller: _tab, tabs: const [Tab(text: 'دریافتی'), Tab(text: 'صادره')]),
-        actions: [const MoneyVisibilityButton(), IconButton(icon: const Icon(Icons.refresh), onPressed: _refresh)],
+        actions: [
+          const SectionHelpButton(content: HelpContent(
+            title: 'چک‌ها و مطالبات',
+            kind: HelpKind.info,
+            points: [
+              '«دریافتی» چکی است که از کسی گرفته‌اید؛ «صادره» چکی است که خودتان داده‌اید.',
+              'تا زمان وصول، موجودی حساب تغییر نمی‌کند و چک به‌عنوان تعهد ثبت می‌ماند.',
+              'با وصول، مبلغ به حساب انتخاب‌شده منتقل می‌شود؛ چک برگشتی تعهد را برمی‌گرداند.',
+              'سررسیدهای نزدیک و گذشته در هشدارهای خانه دیده می‌شوند.',
+            ],
+          )),
+          const MoneyVisibilityButton(),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _refresh),
+        ],
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -277,7 +292,7 @@ Future<void> showChequeSheet(BuildContext context, {String direction = 'دریا
               const SizedBox(height: 12),
               TextField(controller: number, decoration: const InputDecoration(labelText: 'شماره چک *')),
               const SizedBox(height: 10),
-              TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ (تومان) *')),
+              TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ (تومان) *', suffixIcon: FieldHelpIcon(content: HelpBook.chequeAmount))),
               const SizedBox(height: 10),
               TextField(controller: bank, decoration: const InputDecoration(labelText: 'بانک')),
               const SizedBox(height: 10),
@@ -304,7 +319,11 @@ Future<void> showChequeSheet(BuildContext context, {String direction = 'دریا
                     padding: const EdgeInsets.all(12),
                     onTap: () => pick(isDue: true),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('تاریخ سررسید *', style: TextStyle(fontSize: 10)),
+                      const Row(children: [
+                        Text('تاریخ سررسید *', style: TextStyle(fontSize: 10)),
+                        SizedBox(width: 2),
+                        FieldHelpIcon(content: HelpBook.chequeDueDate, size: 16),
+                      ]),
                       Text(PersianUtils.formatDate(due), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                     ]),
                   ),

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
@@ -50,6 +52,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
     final brightness = Theme.of(context).brightness;
     return Scaffold(
       appBar: AppBar(title: const Text('ابزار و تجهیزات'), actions: [
+        const SectionHelpButton(sectionId: 'tools'),
         IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'تاریخچه گردش',
@@ -426,7 +429,7 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
         Row(children: [
           Expanded(child: TextField(controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد'))),
           const SizedBox(width: 12),
-          Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)'))),
+          Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.toolPrice)))),
         ]),
         const SizedBox(height: 12),
         Row(children: [

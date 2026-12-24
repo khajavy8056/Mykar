@@ -7,6 +7,8 @@ import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/settings/app_sounds.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../../core/providers.dart';
@@ -43,6 +45,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       appBar: AppBar(
         title: const Text('حضور و غیاب'),
         actions: [
+          const SectionHelpButton(sectionId: 'attendance'),
           const MoneyVisibilityButton(),
           IconButton(tooltip: 'بررسی یادآوری‌ها', icon: const Icon(Icons.notifications_active_outlined), onPressed: () async {
             await NotificationEngine.sync();
@@ -158,7 +161,7 @@ class _PickOpenRecordScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final atts = ref.watch(attendanceProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('ثبت خروج')),
+      appBar: AppBar(title: const Text('ثبت خروج'), actions: const [SectionHelpButton(sectionId: 'attendance')]),
       body: atts.when(
         data: (list) {
           final open = list.where(_isOpen).toList();
@@ -424,7 +427,11 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                 if (picked != null) setState(() => out = picked);
               },
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Text('ساعت خروج', style: TextStyle(fontSize: 12)),
+                Row(children: const [
+                  Text('ساعت خروج', style: TextStyle(fontSize: 12)),
+                  SizedBox(width: 2),
+                  FieldHelpIcon(content: HelpBook.checkOutTime, size: 16),
+                ]),
                 Text(PersianUtils.toFa('${out.hour.toString().padLeft(2, '0')}:${out.minute.toString().padLeft(2, '0')}'),
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 const Icon(Icons.edit, size: 16),
@@ -471,13 +478,16 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                               ? 'مبلغ اختصاصی فقط برای همین شیفت ذخیره می‌شود — نرخ قرارداد تغییری نمی‌کند'
                               : 'پیش‌فرض از قرارداد این پروژه در همین روز خوانده شده است'),
                   helperMaxLines: 3,
-                  suffixIcon: _customChanged
-                      ? IconButton(
-                          tooltip: 'بازگشت به نرخ قرارداد',
-                          icon: const Icon(Icons.restore, size: 18),
-                          onPressed: () => setState(() => _shiftWage.text = moneyFieldText(_contractRate)),
-                        )
-                      : null,
+                  suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+                  suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const FieldHelpIcon(content: HelpBook.shiftWage, size: 18),
+                    if (_customChanged)
+                      IconButton(
+                        tooltip: 'بازگشت به نرخ قرارداد',
+                        icon: const Icon(Icons.restore, size: 18),
+                        onPressed: () => setState(() => _shiftWage.text = moneyFieldText(_contractRate)),
+                      ),
+                  ]),
                 ),
               ),
               if (_customChanged && _contractRate > 0)
@@ -1003,6 +1013,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                 labelText: 'تاریخ شمسی (برای ثبت کارهای گذشته)',
                 hintText: 'مثال: ۱۴۰۵/۱۰/۰۲',
                 prefixIcon: Icon(Icons.calendar_month, size: 18),
+                suffixIcon: FieldHelpIcon(content: HelpBook.attendanceDate),
                 isDense: true,
               ),
               onChanged: _applyTypedDate,

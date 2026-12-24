@@ -3,6 +3,8 @@ import '../../core/accounting/accounting_engine.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 
@@ -21,7 +23,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
   @override
   Widget build(BuildContext context) {
     return MoneyScope(child: Scaffold(
-      appBar: AppBar(title: const Text('مطالبات و بدهی‌ها'), actions: const [MoneyVisibilityButton()]),
+      appBar: AppBar(title: const Text('مطالبات و بدهی‌ها'), actions: const [SectionHelpButton(sectionId: 'finance'), MoneyVisibilityButton()]),
       body: FutureBuilder<AccountingEngine>(
         future: _load(),
         builder: (c, snap) {

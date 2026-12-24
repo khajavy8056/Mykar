@@ -3,6 +3,8 @@ import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/accounting/accounting_engine.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/accounting/accounting_repository.dart';
 import '../../core/database/activity_log.dart';
 import '../../core/database/app_database.dart';
@@ -35,7 +37,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     return MoneyScope(child: Scaffold(
       body: Column(
         children: [
-          const GradientHeader(title: 'پروژه‌ها', subtitle: 'مدیریت کامل پرونده هر پروژه', trailing: MoneyVisibilityButton(color: Colors.white)),
+          const GradientHeader(
+            title: 'پروژه‌ها',
+            subtitle: 'مدیریت کامل پرونده هر پروژه',
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              SectionHelpButton(sectionId: 'projects', color: Colors.white),
+              MoneyVisibilityButton(color: Colors.white),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
@@ -254,7 +263,10 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.existing == null ? 'پروژه جدید' : 'ویرایش پروژه')),
+      appBar: AppBar(
+        title: Text(widget.existing == null ? 'پروژه جدید' : 'ویرایش پروژه'),
+        actions: const [SectionHelpButton(sectionId: 'projects')],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -324,9 +336,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'آدرس')),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ قرارداد (تومان)'))),
+            Expanded(child: TextField(controller: _contract, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ قرارداد (تومان)', suffixIcon: const FieldHelpIcon(content: HelpBook.contractAmount)))),
             const SizedBox(width: 12),
-            Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'پیش‌پرداخت (تومان)'))),
+            Expanded(child: TextField(controller: _advance, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: InputDecoration(labelText: 'پیش‌پرداخت (تومان)', suffixIcon: const FieldHelpIcon(content: HelpBook.advanceAmount)))),
           ]),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
@@ -422,6 +434,7 @@ class ProjectDetailScreen extends ConsumerWidget {
     final detail = ref.watch(projectDetailProvider(projectId));
     return MoneyScope(child: Scaffold(
       appBar: AppBar(title: const Text('جزئیات پروژه'), actions: [
+        const SectionHelpButton(sectionId: 'projects'),
         const MoneyVisibilityButton(),
         IconButton(icon: const Icon(Icons.edit), onPressed: () async {
           final p = await ref.read(projectDetailProvider(projectId).future);
@@ -913,12 +926,12 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
                 child: TextField(
                   controller: rate,
                   keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()],
-                  decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
+                  decoration: const InputDecoration(labelText: 'مبلغ (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.contractRate)),
                 ),
               ),
             ]),
             const SizedBox(height: 8),
-            TextField(controller: effective, decoration: const InputDecoration(labelText: 'تاریخ شروع اعتبار (شمسی)')),
+            TextField(controller: effective, decoration: const InputDecoration(labelText: 'تاریخ شروع اعتبار (شمسی)', suffixIcon: FieldHelpIcon(content: HelpBook.effectiveFrom))),
             const SizedBox(height: 8),
             TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیح (اختیاری)')),
             const SizedBox(height: 12),
@@ -1018,7 +1031,7 @@ Future<void> _openContract(BuildContext context, String projectId, Map<String, d
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               value: type,
-              decoration: const InputDecoration(labelText: 'نوع دستمزد'),
+              decoration: const InputDecoration(labelText: 'نوع دستمزد', suffixIcon: FieldHelpIcon(content: HelpBook.wageType)),
               items: const [
                 DropdownMenuItem(value: 'روزمزد', child: Text('روزمزد', style: TextStyle(fontSize: 12))),
                 DropdownMenuItem(value: 'ساعتی', child: Text('ساعتی', style: TextStyle(fontSize: 12))),
@@ -1026,9 +1039,9 @@ Future<void> _openContract(BuildContext context, String projectId, Map<String, d
               onChanged: (v) => setSheet(() => type = v ?? 'روزمزد'),
             ),
             const SizedBox(height: 8),
-            TextField(controller: rate, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)')),
+            TextField(controller: rate, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ توافق‌شده (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.contractRate))),
             const SizedBox(height: 8),
-            TextField(controller: effective, decoration: const InputDecoration(labelText: 'معتبر از تاریخ (شمسی)')),
+            TextField(controller: effective, decoration: const InputDecoration(labelText: 'معتبر از تاریخ (شمسی)', suffixIcon: FieldHelpIcon(content: HelpBook.effectiveFrom))),
             const SizedBox(height: 8),
             TextField(controller: note, decoration: const InputDecoration(labelText: 'دلیل/توضیح تغییر')),
             const SizedBox(height: 12),

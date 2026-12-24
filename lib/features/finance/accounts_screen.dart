@@ -3,6 +3,8 @@ import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
+import '../../core/help/help_content.dart';
+import '../../core/help/help_widgets.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
@@ -18,6 +20,7 @@ class AccountsScreen extends ConsumerWidget {
     final accounts = ref.watch(accountsProvider);
     return MoneyScope(child: Scaffold(
       appBar: AppBar(title: const Text('حساب‌ها'), actions: [
+        const SectionHelpButton(sectionId: 'accounts'),
         const MoneyVisibilityButton(),
         IconButton(
           tooltip: 'پیامک بانکی',
@@ -137,7 +140,10 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.existing == null ? 'حساب جدید' : 'ویرایش حساب')),
+      appBar: AppBar(
+        title: Text(widget.existing == null ? 'حساب جدید' : 'ویرایش حساب'),
+        actions: const [SectionHelpButton(sectionId: 'accounts')],
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(controller: _bank, decoration: const InputDecoration(labelText: 'نام بانک *')),
         const SizedBox(height: 12),
@@ -153,7 +159,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         const SizedBox(height: 12),
         TextField(controller: _owner, decoration: const InputDecoration(labelText: 'نام صاحب حساب')),
         const SizedBox(height: 12),
-        TextField(controller: _initial, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'موجودی اولیه (تومان)')),
+        TextField(controller: _initial, keyboardType: TextInputType.number, inputFormatters: [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'موجودی اولیه (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.initialBalance))),
         const SizedBox(height: 8),
         SwitchListTile(
           value: _smsEnabled,
