@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -7,6 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/export/export_paths.dart';
 import '../../core/export/xlsx_writer.dart';
 import '../../core/utils/persian_utils.dart';
 import 'employee_report_data.dart';
@@ -412,10 +414,10 @@ Uint8List buildEmployeeReportXlsx(EmployeeReport report) {
       sheets.add(XlsxSheet(
         name: 'حضور ${s.name}',
         title: 'حضور و غیاب ${s.name} — ${report.rangeLabel}',
-        columnWidths: const [13, 20, 9, 9, 10, 10, 12, 14, 15, 12, 26],
+        columnWidths: const [13, 20, 9, 9, 12, 13, 15, 14, 14, 12, 15, 24],
         rows: [
           ['تاریخ', 'پروژه', 'ورود', 'خروج', 'استراحت (دقیقه)', 'کارکرد (دقیقه)', 'اضافه‌کاری (دقیقه)',
-            'نرخ مبنا', 'نرخ قرارداد', 'منبع نرخ', 'توضیحات'],
+            'نرخ مبنا', 'نرخ قرارداد', 'منبع نرخ', 'مبلغ شیفت', 'توضیحات'],
           for (final r in s.attendance)
             [
               PersianUtils.formatDate(r.date),
@@ -428,9 +430,10 @@ Uint8List buildEmployeeReportXlsx(EmployeeReport report) {
               r.baseRate,
               r.contractRate,
               r.source,
+              r.amount,
               r.note,
             ],
-          ['جمع', '', '', '', '', s.totalMinutes, s.totalOvertime, '', '', '', 'دستمزد: ${s.totalEarned}'],
+          ['جمع', '', '', '', '', s.totalMinutes, s.totalOvertime, '', '', '', s.totalEarned, ''],
         ],
       ));
     }
@@ -468,23 +471,46 @@ num _rateOf(Map<String, dynamic> employee) => (employee['wage_rate'] as int?) ??
 // ذخیره و اشتراک‌گذاری فایل خروجی
 // ---------------------------------------------------------------------------
 
-/// فایل گزارش را در پوشهٔ موقت می‌سازد و برگهٔ اشتراک‌گذاری سیستم را باز می‌کند.
-/// نام فایل و نوع آن در [fileName] و [mime] می‌آید.
-Future<String> shareReportPdf(EmployeeReport report, {required String tempDir}) async {
-  final bytes = await buildEmployeeReportPdf(report);
-  final file = File(p.join(tempDir, '${report.fileBaseName}.pdf'));
-  await file.writeAsBytes(bytes, flush: true);
-  await Share.shareXFiles([XFile(file.path, mimeType: 'application/pdf')], text: 'گزارش کارمند — مایکار');
-  return file.path;
+/// نوع فایل خروجی گزارش
+enum EmployeeReportFileKind {
+  pdf('.pdf', 'application/pdf', 'PDF'),
+  xlsx('.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'اکسل');
+
+  final String extension;
+  final String mime;
+  final String label;
+
+  const EmployeeReportFileKind(this.extension, this.mime, this.label);
 }
 
-Future<String> shareReportXlsx(EmployeeReport report, {required String tempDir}) async {
-  final bytes = buildEmployeeReportXlsx(report);
-  final file = File(p.join(tempDir, '${report.fileBaseName}.xlsx'));
+/// ساخت بایت‌های گزارش اکسل. برای دادهٔ سنگین در ایزولهٔ جداگانه اجرا می‌شود
+/// تا رابط کاربری قفل نکند؛ اگر ایزوله در دسترس نبود، همان‌جا ساخته می‌شود.
+Future<Uint8List> buildXlsxInBackground(EmployeeReport report) async {
+  try {
+    return await Isolate.run(() => buildEmployeeReportXlsx(report));
+  } catch (_) {
+    return buildEmployeeReportXlsx(report);
+  }
+}
+
+/// ساخت و ذخیرهٔ فایل خروجی در پوشهٔ استاندارد برنامه.
+///
+/// مسیر: `<اسناد برنامه>/Mykar/گزارش‌ها/<نام فایل>.<پسوند>`
+/// اگر فایل هم‌نام باشد، نسخهٔ شماره‌دار ساخته می‌شود و هیچ فایلی پاک نمی‌شود.
+Future<File> saveEmployeeReportFile(
+  EmployeeReport report,
+  EmployeeReportFileKind kind,
+) async {
+  final dir = await ExportPaths.reportsDirectory();
+  final file = ExportPaths.uniqueFile(dir, report.fileBaseName, kind.extension);
+  final bytes = kind == EmployeeReportFileKind.pdf
+      ? await buildEmployeeReportPdf(report)
+      : await buildXlsxInBackground(report);
   await file.writeAsBytes(bytes, flush: true);
-  await Share.shareXFiles(
-    [XFile(file.path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
-    text: 'گزارش کارمند — مایکار',
-  );
-  return file.path;
+  return file;
+}
+
+/// برگهٔ اشتراک‌گذاری سیستم برای فایل ساخته‌شده
+Future<void> shareEmployeeReportFile(File file, EmployeeReportFileKind kind) async {
+  await Share.shareXFiles([XFile(file.path, mimeType: kind.mime)], text: 'گزارش کارمند — مایکار');
 }

@@ -361,6 +361,19 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
 
   int get _validCount => widget.records.where((r) => _minutesOf(r) > 0).length;
 
+  /// نوع دستمزد هر نفر در همان تاریخ/پروژه
+  bool _isHourly(Map<String, dynamic> r) {
+    final engine = _engine;
+    if (engine == null) return false;
+    final empId = (r['employee_id'] as String?) ?? '';
+    final projectId = (r['project_id'] as String?) ?? '';
+    return engine.wageTypeAt(empId, _date, projectId: projectId.isEmpty ? null : projectId) == 'ساعتی';
+  }
+
+  /// نیروهای ساعتیِ انتخاب‌شده — مبلغ مشترک روی آن‌ها اعمال نمی‌شود
+  List<Map<String, dynamic>> get _hourlySelected =>
+      widget.records.where(_isHourly).toList();
+
   Future<void> _save() async {
     if (_dateInvalid) {
       showAppSnack(context, 'تاریخ کارکرد را درست وارد کنید', isError: true);
@@ -513,6 +526,47 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
                           ),
                   ),
                 ),
+                // هشدار اختصاصی نیروهای ساعتی — وقتی مبلغ مشترک وارد شده باشد
+                if (_sharedWageValue != null && _hourlySelected.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.warning, width: 1.6),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        const Icon(Icons.info, color: AppColors.warning, size: 20),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'هشدار: ${PersianUtils.toFaNum(_hourlySelected.length)} نفر از انتخاب‌شده‌ها ساعتی هستند',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.warning),
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 5),
+                      Text(
+                        'مبلغ مشترکی که وارد کرده‌اید روی این افراد اعمال نمی‌شود؛ دستمزدشان از نرخ ساعتی قرارداد خودشان در همان پروژه حساب می‌شود:',
+                        style: const TextStyle(fontSize: 10.5, height: 1.6),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _hourlySelected.map(_nameOf).join('، '),
+                        style: const TextStyle(fontSize: 10.5, height: 1.6, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'اگر می‌خواهید همه با مبلغ یکسان حساب شوند، این افراد ساعتی را از انتخاب خارج کنید یا مبلغ مشترک را خالی بگذارید.',
+                        style: TextStyle(fontSize: 9.5, height: 1.5),
+                      ),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 // هشدار مهم — عمداً بزرگ، قرمز و پرکنتراست تا اشتباه ثبت نشود
                 Container(
@@ -569,12 +623,23 @@ class _GroupCheckoutSheetState extends ConsumerState<GroupCheckoutSheet> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
-                      '${_nameOf(r)}${(_projects[r['project_id']] ?? '').isEmpty ? '' : ' — ${_projects[r['project_id']]}'}',
-                      style: const TextStyle(fontSize: 11.5),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        '${_nameOf(r)}${(_projects[r['project_id']] ?? '').isEmpty ? '' : ' — ${_projects[r['project_id']]}'}',
+                        style: const TextStyle(fontSize: 11.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (_isHourly(r))
+                        Text(
+                          _sharedWageValue != null
+                              ? 'ساعتی — مبلغ مشترک روی این نفر اعمال نمی‌شود'
+                              : 'ساعتی — محاسبه با نرخ ساعتی قرارداد',
+                          style: const TextStyle(fontSize: 9, color: AppColors.warning),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ]),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(

@@ -161,7 +161,7 @@ class EmployeeReport {
         '${generatedAt.day.toString().padLeft(2, '0')}-'
         '${generatedAt.hour.toString().padLeft(2, '0')}${generatedAt.minute.toString().padLeft(2, '0')}';
     if (sections.length == 1) return 'گزارش-${sections.first.fileSafeName}-$stamp';
-    return 'گزارش-${sections.length}-نفر-$stamp';
+    return 'گزارش-${PersianUtils.toFaNum(sections.length)}-نفر-$stamp';
   }
 }
 

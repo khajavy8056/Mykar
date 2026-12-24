@@ -3,7 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:mykar/core/export/export_paths.dart';
+import 'package:mykar/core/export/export_result_dialog.dart';
 import 'package:mykar/core/accounting/accounting_engine.dart';
 import 'package:mykar/core/export/xlsx_writer.dart';
 import 'package:mykar/core/help/help_content.dart';
@@ -430,6 +434,25 @@ void main() {
     });
   });
 
+  group('مسیر و اندازهٔ فایل خروجی', () {
+    test('مسیر نمایشی کوتاه و اندازهٔ خوانا', () {
+      expect(ExportPaths.displayPath('/data/user/0/com.mykar.app/app_flutter/Mykar/گزارش‌ها/فایل.xlsx'),
+          '…/Mykar/گزارش‌ها/فایل.xlsx');
+      expect(ExportPaths.sizeText(512).contains('بایت'), isTrue);
+      expect(ExportPaths.sizeText(20480).contains('کیلوبایت'), isTrue);
+      expect(ExportPaths.sizeText(3 * 1024 * 1024).contains('مگابایت'), isTrue);
+    });
+
+    test('نام فایل تکراری بازنویسی نمی‌شود', () async {
+      final dir = await Directory.systemTemp.createTemp('mykar-export-paths');
+      final first = ExportPaths.uniqueFile(dir, 'گزارش', '.xlsx');
+      first.writeAsBytesSync([1]);
+      final second = ExportPaths.uniqueFile(dir, 'گزارش', '.xlsx');
+      expect(second.path, isNot(first.path));
+      expect(second.path.contains('(2)'), isTrue);
+    });
+  });
+
   group('خروجی PDF', () {
     test('PDF با فونت فارسی و سربرگ ساخته می‌شود', () async {
       final report = EmployeeReport(
@@ -489,8 +512,67 @@ void main() {
       expect(src.contains('MoneyScope'), isTrue);
       expect(src.contains('EmployeeReportMode.values'), isTrue);
       expect(src.contains('projectId'), isTrue);
-      expect(src.contains('shareReportXlsx'), isTrue);
-      expect(src.contains('shareReportPdf'), isTrue);
+      expect(src.contains('saveEmployeeReportFile'), isTrue);
+      expect(src.contains('showExportResultDialog'), isTrue);
+      expect(src.contains('kPreviewRowLimit'), isTrue, reason: 'پیش‌نمایش باید سقف داشته باشد');
+    });
+
+    test('ذخیرهٔ فایل در پوشهٔ خود برنامه انجام می‌شود و اکسل در پس‌زمینه ساخته می‌شود', () {
+      final src = read('lib/features/reports/employee_report_export.dart');
+      expect(src.contains('ExportPaths.reportsDirectory()'), isTrue);
+      expect(src.contains('Isolate.run'), isTrue, reason: 'ساخت اکسل سنگین نباید رابط را قفل کند');
+      expect(src.contains('shareEmployeeReportFile'), isTrue);
+      final paths = read('lib/core/export/export_paths.dart');
+      expect(paths.contains("appFolder = 'Mykar'"), isTrue);
+      expect(paths.contains("reportsFolder = 'گزارش‌ها'"), isTrue);
+    });
+
+    testWidgets('پیام پایان خروجی سه گزینهٔ باز کردن/اشتراک‌گذاری/بستن دارد', (tester) async {
+      final dir = await Directory.systemTemp.createTemp('mykar-report-dialog');
+      final file = File(p.join(dir.path, 'گزارش.xlsx'))..writeAsBytesSync(List<int>.filled(2048, 7));
+      var opened = 0;
+      var shared = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (c) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showExportResultDialog(
+                  c,
+                  file: file,
+                  title: 'گزارش اکسل ساخته شد',
+                  onOpen: () async {
+                    opened++;
+                    return true;
+                  },
+                  onShare: () async {
+                    shared++;
+                  },
+                ),
+                child: const Text('نمایش'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('نمایش'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('گزارش اکسل ساخته شد'), findsOneWidget);
+      expect(find.textContaining('مسیر ذخیره'), findsOneWidget);
+      expect(find.text('باز کردن'), findsOneWidget);
+      expect(find.text('اشتراک‌گذاری'), findsOneWidget);
+      expect(find.text('بستن'), findsOneWidget);
+
+      await tester.tap(find.text('باز کردن'));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      await tester.tap(find.text('اشتراک‌گذاری'));
+      await tester.pumpAndSettle();
+      expect(shared, 1);
+      await tester.tap(find.text('بستن'));
+      await tester.pumpAndSettle();
+      expect(find.text('بستن'), findsNothing, reason: 'بستن باید پیام را ببندد');
     });
 
     test('راهنمای گزارش کارمند و مبلغ مشترک شیفت وجود دارد', () {

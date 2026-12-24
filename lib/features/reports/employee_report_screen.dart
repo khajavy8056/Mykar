@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/export/export_result_dialog.dart';
+import '../../core/export/file_opener.dart';
 import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/settings/money_visibility.dart';
@@ -13,6 +14,10 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import 'employee_report_data.dart';
 import 'employee_report_export.dart';
+
+/// سقف ردیف‌های پیش‌نمایش در صفحه — دادهٔ خیلی زیاد نباید رابط را کند/کرش کند.
+/// همهٔ ردیف‌ها همیشه در فایل اکسل/PDF هست؛ این فقط پیش‌نمایش است.
+const int kPreviewRowLimit = 80;
 
 /// گزارش کامل یک یا چند کارمند:
 ///  - حضور و غیاب: هر روز، ساعت ورود/خروج، نرخ آن روز و مبلغ همان شیفت
@@ -144,22 +149,30 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
     }
   }
 
-  Future<void> _export({required bool pdf}) async {
+  /// ساخت فایل (اکسل/PDF)، ذخیره در پوشهٔ استاندارد برنامه و نمایش پیام
+  /// «ساخته شد» با مسیر دقیق فایل و سه گزینه: باز کردن / اشتراک‌گذاری / بستن
+  Future<void> _export(EmployeeReportFileKind kind) async {
     final report = _report;
-    if (report == null) return;
+    if (report == null || _exporting) return;
     setState(() => _exporting = true);
     try {
-      final dir = await getTemporaryDirectory();
-      final path = pdf
-          ? await shareReportPdf(report, tempDir: dir.path)
-          : await shareReportXlsx(report, tempDir: dir.path);
+      final file = await saveEmployeeReportFile(report, kind);
       if (!mounted) return;
-      showAppSnack(context, 'فایل ${pdf ? 'PDF' : 'اکسل'} ساخته شد: $path');
+      setState(() => _exporting = false);
+      await showExportResultDialog(
+        context,
+        file: file,
+        title: 'گزارش ${kind.label} ساخته شد',
+        onOpen: () async {
+          final result = await FileOpener.open(file.path, mime: kind.mime);
+          return result.ok;
+        },
+        onShare: () => shareEmployeeReportFile(file, kind),
+      );
     } catch (e) {
       if (!mounted) return;
-      showAppSnack(context, friendlyError(e, action: pdf ? 'PDF' : 'اکسل'), isError: true);
-    } finally {
-      if (mounted) setState(() => _exporting = false);
+      setState(() => _exporting = false);
+      showAppSnack(context, friendlyError(e, action: 'ساخت فایل ${kind.label}'), isError: true);
     }
   }
 
@@ -196,7 +209,7 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
                 child: SizedBox(
                   height: 46,
                   child: ElevatedButton.icon(
-                    onPressed: _exporting ? null : () => _export(pdf: false),
+                    onPressed: _exporting ? null : () => _export(EmployeeReportFileKind.xlsx),
                     icon: const Icon(Icons.table_chart_outlined, size: 18),
                     label: const Text('اکسل (چند شیتی)', style: TextStyle(fontSize: 12)),
                   ),
@@ -208,7 +221,7 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
                   height: 46,
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-                    onPressed: _exporting ? null : () => _export(pdf: true),
+                    onPressed: _exporting ? null : () => _export(EmployeeReportFileKind.pdf),
                     icon: const Icon(Icons.picture_as_pdf, size: 18),
                     label: const Text('PDF با سربرگ', style: TextStyle(fontSize: 12)),
                   ),
@@ -218,6 +231,15 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
             const SizedBox(height: 6),
             Text('اکسل شامل شیت خلاصه + یک شیت حضور و یک شیت مالی برای هر کارمند است؛ PDF شامل سربرگ، مشخصات کارمند و جدول رنگی.',
                 style: TextStyle(fontSize: 10, color: muted)),
+            if (_exporting)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 8),
+                  Text('در حال ساخت فایل…', style: TextStyle(fontSize: 10.5, color: muted)),
+                ]),
+              ),
             const SizedBox(height: 14),
             if (_report!.sections.isEmpty)
               GlassCard(
@@ -437,14 +459,17 @@ class _EmployeeReportCardState extends State<_EmployeeReportCard> {
             if (s.attendance.isEmpty)
               Text('کارکردی ثبت نشده است', style: TextStyle(fontSize: 11, color: muted))
             else ...[
-              for (final r in (_showAllAttendance ? s.attendance : s.attendance.take(6)))
+              for (final r in (_showAllAttendance ? s.attendance.take(kPreviewRowLimit) : s.attendance.take(6)))
                 _attendanceRow(r, muted),
               if (s.attendance.length > 6)
                 TextButton(
                   onPressed: () => setState(() => _showAllAttendance = !_showAllAttendance),
-                  child: Text(_showAllAttendance ? 'نمایش کمتر' : 'نمایش همهٔ ${PersianUtils.toFaNum(s.attendance.length)} ردیف',
+                  child: Text(_showAllAttendance ? 'نمایش کمتر' : 'نمایش ${PersianUtils.toFaNum(s.attendance.length > kPreviewRowLimit ? kPreviewRowLimit : s.attendance.length)} ردیف از ${PersianUtils.toFaNum(s.attendance.length)}',
                       style: const TextStyle(fontSize: 11)),
                 ),
+              if (_showAllAttendance && s.attendance.length > kPreviewRowLimit)
+                Text('برای دیدن همهٔ ${PersianUtils.toFaNum(s.attendance.length)} ردیف، خروجی اکسل را بگیرید — پیش‌نمایش برای سبک‌ماندن صفحه محدود است.',
+                    style: TextStyle(fontSize: 9.5, color: muted)),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text('جمع: ${_hoursText(s.totalMinutes)} • دستمزد کارکرد با مبلغ',
@@ -459,14 +484,17 @@ class _EmployeeReportCardState extends State<_EmployeeReportCard> {
             if (s.finance.isEmpty)
               Text('سند مالی ثبت نشده است', style: TextStyle(fontSize: 11, color: muted))
             else ...[
-              for (final r in (_showAllFinance ? s.finance : s.finance.take(6)))
+              for (final r in (_showAllFinance ? s.finance.take(kPreviewRowLimit) : s.finance.take(6)))
                 _financeRow(r, muted),
               if (s.finance.length > 6)
                 TextButton(
                   onPressed: () => setState(() => _showAllFinance = !_showAllFinance),
-                  child: Text(_showAllFinance ? 'نمایش کمتر' : 'نمایش همهٔ ${PersianUtils.toFaNum(s.finance.length)} ردیف',
+                  child: Text(_showAllFinance ? 'نمایش کمتر' : 'نمایش ${PersianUtils.toFaNum(s.finance.length > kPreviewRowLimit ? kPreviewRowLimit : s.finance.length)} ردیف از ${PersianUtils.toFaNum(s.finance.length)}',
                       style: const TextStyle(fontSize: 11)),
                 ),
+              if (_showAllFinance && s.finance.length > kPreviewRowLimit)
+                Text('برای دیدن همهٔ ${PersianUtils.toFaNum(s.finance.length)} ردیف، خروجی اکسل را بگیرید — پیش‌نمایش برای سبک‌ماندن صفحه محدود است.',
+                    style: TextStyle(fontSize: 9.5, color: muted)),
               Wrap(spacing: 12, runSpacing: 4, children: [
                 _miniTotal('حقوق', s.totalSalary),
                 _miniTotal('پاداش', s.totalBonus),

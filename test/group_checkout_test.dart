@@ -231,6 +231,15 @@ void main() {
       expect(f['shift_base_rate'], 300000, reason: 'نرخ قرارداد دست‌نخورده می‌ماند');
     });
 
+    test('اگر بین انتخاب‌شده‌ها نیروی ساعتی باشد، هشدار داده می‌شود', () {
+      final src = File('lib/features/attendance/group_checkout.dart').readAsStringSync();
+      expect(src.contains('_hourlySelected'), isTrue);
+      expect(src.contains('ساعتی — مبلغ مشترک روی این نفر اعمال نمی‌شود'), isTrue);
+      final help = HelpBook.groupShiftWage.searchable;
+      expect(help.contains('هشدار'), isTrue);
+      expect(help.contains('ساعتی'), isTrue);
+    });
+
     test('ثبت گروهی، مبلغ مشترک را به موتور می‌دهد و برای ساعتی رد می‌کند', () {
       final src = File('lib/features/attendance/group_checkout.dart').readAsStringSync();
       expect(src.contains('sharedWage'), isTrue);
