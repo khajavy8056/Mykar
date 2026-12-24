@@ -40,6 +40,7 @@ import java.io.FileOutputStream
  *  - canInstallPackages       → آیا اجازه نصب بسته (منابع ناشناس) داده شده است
  *  - openInstallSettings      → باز کردن صفحه اجازه نصب همین برنامه
  *  - installApk(path)         → باز کردن نصب‌کننده اندروید برای APK دانلودشده
+ *  - openFile(path, mime)     → باز کردن فایل خروجی (PDF/اکسل) با برنامهٔ مناسب گوشی
  *  - hasSmsPermission         → آیا اجازه خواندن پیامک داده شده است
  *  - requestSmsPermission     → درخواست اجازه خواندن پیامک (پاسخ در قالب وضعیت فعلی)
  *  - readInboxSms(since, limit)→ خواندن پیامک‌های ورودی بانکی (فقط متن/فرستنده/زمان)
@@ -295,6 +296,35 @@ class MainActivity : FlutterFragmentActivity() {
                         return@setMethodCallHandler
                     }
                     result.success(openInstaller(file, packageName))
+                }
+
+                "openFile" -> {
+                    val path = call.argument<String>("path")
+                    val mime = call.argument<String>("mime") ?: "*/*"
+                    val file = if (path.isNullOrEmpty()) null else File(path)
+                    if (file == null || !file.exists() || file.length() == 0L) {
+                        result.success(mapOf("ok" to false, "code" to "file_missing"))
+                        return@setMethodCallHandler
+                    }
+                    val uri = try {
+                        FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    } catch (e: Exception) {
+                        result.success(mapOf("ok" to false, "code" to "uri_failed", "detail" to e.toString()))
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, mime)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            clipData = ClipData.newRawUri(file.name, uri)
+                        }
+                        startActivity(intent)
+                        result.success(mapOf("ok" to true, "code" to "started"))
+                    } catch (e: ActivityNotFoundException) {
+                        result.success(mapOf("ok" to false, "code" to "no_viewer"))
+                    } catch (e: Exception) {
+                        result.success(mapOf("ok" to false, "code" to "start_failed", "detail" to e.toString()))
+                    }
                 }
 
                 "hasSmsPermission" -> result.success(hasSmsPermission())

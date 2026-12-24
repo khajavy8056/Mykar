@@ -15,6 +15,7 @@ import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import 'employee_report_screen.dart';
 import 'payroll_report_screen.dart';
 import '../../core/settings/money_visibility.dart';
 
@@ -73,6 +74,23 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             Expanded(child: TextField(controller: _to, decoration: const InputDecoration(labelText: 'تا تاریخ'))),
           ]),
         ])),
+        const SizedBox(height: 10),
+        GlassCard(
+          padding: const EdgeInsets.all(12),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeReportScreen())),
+          child: Row(children: [
+            const Icon(Icons.groups_2_outlined, color: AppColors.primary, size: 18),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('گزارش جامع کارکنان', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Text('یک یا چند نفر را انتخاب کنید؛ کارکرد روزانه + واریزی/پاداش/جریمه — خروجی اکسل چندشیتی و PDF با سربرگ',
+                    style: TextStyle(fontSize: 10)),
+              ]),
+            ),
+            const Icon(Icons.chevron_left, size: 18),
+          ]),
+        ),
         const SizedBox(height: 10),
         GlassCard(
           padding: const EdgeInsets.all(12),

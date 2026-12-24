@@ -10,6 +10,7 @@ import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
+import '../reports/employee_report_screen.dart';
 import '../reports/payroll_report_screen.dart';
 
 /// پروفایل کاری و مالی یک کارمند:
@@ -112,6 +113,22 @@ class _EmployeeWorkAndFinanceState extends State<EmployeeWorkAndFinance> {
           _LedgerSection(account: account),
           const SizedBox(height: 18),
           _ActivityHistory(employeeId: widget.employeeId),
+          const SizedBox(height: 8),
+          // گزارش کامل این کارمند: کارکرد روزانه + همهٔ واریزی/پاداش/جریمه با خروجی اکسل و PDF
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: ElevatedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EmployeeReportScreen(initialEmployeeIds: [widget.employeeId]),
+                ),
+              ),
+              icon: const Icon(Icons.assessment_outlined, size: 18),
+              label: const Text('گزارش کامل این کارمند (اکسل و PDF)', style: TextStyle(fontSize: 12)),
+            ),
+          ),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,

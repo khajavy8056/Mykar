@@ -197,6 +197,57 @@ void main() {
     });
   });
 
+  group('مبلغ مشترک شیفت در ثبت گروهی', () {
+    test('مبلغ مشترک برای روزمزد ذخیره می‌شود', () {
+      expect(resolveGroupCustomWage(wageType: 'روزمزد', sharedWage: 600000), 600000);
+    });
+
+    test('خانهٔ خالی یعنی حفظ مبلغ اختصاصی قبلی یا قرارداد', () {
+      expect(resolveGroupCustomWage(wageType: 'روزمزد', sharedWage: null, existingCustom: 450000), 450000);
+      expect(resolveGroupCustomWage(wageType: 'روزمزد'), isNull);
+      expect(resolveGroupCustomWage(wageType: 'روزمزد', sharedWage: 0, existingCustom: 0), isNull);
+    });
+
+    test('برای نیروی ساعتی هیچ مبلغ روزانه‌ای نوشته نمی‌شود', () {
+      expect(resolveGroupCustomWage(wageType: 'ساعتی', sharedWage: 900000), isNull);
+      expect(resolveGroupCustomWage(wageType: 'ساعتی', existingCustom: 500000), isNull);
+    });
+
+    test('مبلغ مشترک روی رکورد ذخیره‌شده و منبع «اختصاصی» اثر می‌گذارد', () {
+      final shared = resolveGroupCustomWage(wageType: 'روزمزد', sharedWage: 700000);
+      final f = checkoutFieldsFor(
+        record: _record(checkIn: '08:00'),
+        date: DateTime(2026, 1, 10),
+        outHour: 16,
+        outMinute: 0,
+        breakMinutes: 0,
+        dailyHours: 8,
+        contractRate: 300000,
+        customWage: shared,
+        updatedAt: DateTime(2026, 1, 10, 16),
+      );
+      expect(f['shift_wage'], 700000);
+      expect(f['shift_wage_source'], shiftWageSourceCustom);
+      expect(f['shift_base_rate'], 300000, reason: 'نرخ قرارداد دست‌نخورده می‌ماند');
+    });
+
+    test('اگر بین انتخاب‌شده‌ها نیروی ساعتی باشد، هشدار داده می‌شود', () {
+      final src = File('lib/features/attendance/group_checkout.dart').readAsStringSync();
+      expect(src.contains('_hourlySelected'), isTrue);
+      expect(src.contains('ساعتی — مبلغ مشترک روی این نفر اعمال نمی‌شود'), isTrue);
+      final help = HelpBook.groupShiftWage.searchable;
+      expect(help.contains('هشدار'), isTrue);
+      expect(help.contains('ساعتی'), isTrue);
+    });
+
+    test('ثبت گروهی، مبلغ مشترک را به موتور می‌دهد و برای ساعتی رد می‌کند', () {
+      final src = File('lib/features/attendance/group_checkout.dart').readAsStringSync();
+      expect(src.contains('sharedWage'), isTrue);
+      expect(src.contains('resolveGroupCustomWage('), isTrue);
+      expect(src.contains('HelpBook.groupShiftWage'), isTrue);
+    });
+  });
+
   group('پیاده‌سازی صفحه‌ها', () {
     String read(String path) => File(path).readAsStringSync();
 
