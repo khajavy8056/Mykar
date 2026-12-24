@@ -81,6 +81,7 @@ Uint8List buildXlsx(List<XlsxSheet> sheets) {
   addText('xl/styles.xml', _stylesXml);
 
   final encoded = ZipEncoder().encode(archive);
+  if (encoded == null) throw StateError('ساخت فایل اکسل ناموفق بود');
   return Uint8List.fromList(encoded);
 }
 
