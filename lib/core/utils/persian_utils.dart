@@ -91,6 +91,25 @@ class PersianUtils {
     return Jalali(y, m, d).toDateTime();
   }
 
+  /// آیا متن ورودی یک تاریخ شمسی معتبر است؟ (مثل ۱۴۰۵/۱۰/۰۲)
+  ///
+  /// با تبدیل رفت‌وبرگشت بررسی می‌شود تا ماه ۱۳ یا روز ۳۲ به‌جای تبدیل بی‌صدا
+  /// به تاریخ دیگری، نامعتبر اعلام شود.
+  static bool isValidJalali(String? input) {
+    if (input == null) return false;
+    final parts = toEnDigits(input.trim()).replaceAll('-', '/').split('/');
+    if (parts.length != 3) return false;
+    final typed = parts.map(int.tryParse).toList();
+    if (typed.any((v) => v == null)) return false;
+    try {
+      final d = parseJalali(input);
+      final round = toEnDigits(formatDate(d)).split('/').map(int.tryParse).toList();
+      return round.length == 3 && round[0] == typed[0] && round[1] == typed[1] && round[2] == typed[2];
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// تاریخ شمسی ورودی را به «YYYY-MM-DD» میلادی تبدیل می‌کند و در صورت
   /// نامعتبر بودن، به‌جای پرتاب استثنا `null` برمی‌گرداند.
   static String? parseJalaliSafe(String? input) {
