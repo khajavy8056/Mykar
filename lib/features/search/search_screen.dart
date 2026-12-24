@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/database/app_database.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -68,27 +69,48 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Future<void> _search(String q) async {
     setState(() => _searching = true);
+    final query = q.trim();
     final results = <String, List<Map<String, dynamic>>>{};
+    if (query.isEmpty) {
+      if (mounted) setState(() { _results = results; _searching = false; });
+      return;
+    }
 
-    final projects = await AppDatabase.query('projects', where: 'name LIKE ? OR client_name LIKE ? OR code LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%']);
+    // جستجوی کلمه‌محور روی همان داده‌ها (فارسی/عربی و نیم‌فاصله یکسان می‌شوند)
+    final projects = (await AppDatabase.query('projects'))
+        .where((p) => SmartSearch.anyField([p['name'], p['client_name'], p['code'], p['city'], p['province'], p['address']], query))
+        .toList();
     if (projects.isNotEmpty) results['پروژه‌ها'] = projects.map((p) => {'title': p['name'], 'subtitle': '${p['status']} •', 'amount': p['contract_amount'] as int? ?? 0, 'id': p['id'], 'type': 'project'}).toList();
 
-    final employees = await AppDatabase.query('employees', where: 'first_name LIKE ? OR last_name LIKE ? OR mobile LIKE ? OR specialty LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%', '%$q%']);
+    final employees = (await AppDatabase.query('employees'))
+        .where((e) => SmartSearch.anyField([e['first_name'], e['last_name'], e['mobile'], e['specialty'], e['position'], e['national_id']], query))
+        .toList();
     if (employees.isNotEmpty) results['کارکنان'] = employees.map((e) => {'title': '${e['first_name']} ${e['last_name']}', 'subtitle': '${e['specialty'] ?? ''} • ${PersianUtils.toFa((e['mobile'] as String?) ?? '')}', 'id': e['id'], 'type': 'employee'}).toList();
 
-    final tools = await AppDatabase.query('tools', where: 'name LIKE ? OR code LIKE ? OR serial_number LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%']);
+    final tools = (await AppDatabase.query('tools'))
+        .where((t) => SmartSearch.anyField([t['name'], t['code'], t['serial_number'], t['brand'], t['model'], t['category']], query))
+        .toList();
     if (tools.isNotEmpty) results['ابزارها'] = tools.map((t) => {'title': t['name'], 'subtitle': '${t['health_status']} • محل: ${t['location'] ?? '-'}', 'id': t['id'], 'type': 'tool'}).toList();
 
-    final txs = await AppDatabase.query('transactions', where: 'title LIKE ? OR tracking_number LIKE ? OR description LIKE ? OR person_name LIKE ?', whereArgs: ['%$q%', '%$q%', '%$q%', '%$q%'], limit: 30);
+    final txs = (await AppDatabase.query('transactions', orderBy: 'date DESC', limit: 500))
+        .where((t) => SmartSearch.anyField([t['title'], t['tracking_number'], t['description'], t['person_name']], query))
+        .take(30)
+        .toList();
     if (txs.isNotEmpty) results['تراکنش‌ها'] = txs.map((t) => {'title': t['title'], 'subtitle': '${t['type']} • ${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String) ?? DateTime.now())}', 'amount': t['amount'] as int? ?? 0, 'id': t['id'], 'type': 'transaction'}).toList();
 
-    final items = await AppDatabase.query('inventory_items', where: 'name LIKE ? OR code LIKE ?', whereArgs: ['%$q%', '%$q%']);
+    final items = (await AppDatabase.query('inventory_items'))
+        .where((i) => SmartSearch.anyField([i['name'], i['code'], i['category'], i['unit']], query))
+        .toList();
     if (items.isNotEmpty) results['انبار'] = items.map((i) => {'title': i['name'], 'subtitle': 'موجودی: ${PersianUtils.toFaNum(i['stock'] ?? 0)} ${i['unit']}', 'id': i['id'], 'type': 'inventory'}).toList();
 
-    final tasks = await AppDatabase.query('tasks', where: 'title LIKE ? OR description LIKE ?', whereArgs: ['%$q%', '%$q%']);
+    final tasks = (await AppDatabase.query('tasks'))
+        .where((t) => SmartSearch.anyField([t['title'], t['description']], query))
+        .toList();
     if (tasks.isNotEmpty) results['وظایف'] = tasks.map((t) => {'title': t['title'], 'subtitle': t['status'] as String, 'id': t['id'], 'type': 'task'}).toList();
 
-    final docs = await AppDatabase.query('documents', where: 'title LIKE ?', whereArgs: ['%$q%']);
+    final docs = (await AppDatabase.query('documents'))
+        .where((d) => SmartSearch.anyField([d['title'], d['type'], d['description']], query))
+        .toList();
     if (docs.isNotEmpty) results['اسناد'] = docs.map((d) => {'title': d['title'], 'subtitle': d['type'] as String, 'id': d['id'], 'type': 'document'}).toList();
 
     if (mounted) setState(() { _results = results; _searching = false; });

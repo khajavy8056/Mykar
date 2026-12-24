@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../utils/smart_search.dart';
 
 /// یک گزینهٔ قابل انتخاب در [SearchSelectField] / [showSearchPicker]
 class SearchOption {
@@ -24,11 +25,8 @@ class SearchOption {
     this.dimmed = false,
   });
 
-  bool matches(String q) {
-    if (q.isEmpty) return true;
-    final hay = '$label ${subtitle ?? ''} ${keywords ?? ''}';
-    return hay.contains(q);
-  }
+  /// جستجوی کلمه‌محور: «نیلوفر» عبارت «مجتمع تجاری و صنعتی نیلوفر» را هم پیدا می‌کند
+  bool matches(String q) => SmartSearch.matches('$label ${subtitle ?? ''} ${keywords ?? ''}', q);
 }
 
 /// انتخاب‌گر جستجو‌دار: به‌جای لیست بازشوندهٔ بلند، یک شیت با کادر جستجو باز

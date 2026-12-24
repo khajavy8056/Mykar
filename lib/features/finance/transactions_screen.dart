@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
 import 'transaction_form_screen.dart';
@@ -43,7 +44,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         Expanded(child: txs.when(
           data: (list) {
             final filtered = list.where((t) {
-              final matchQ = _query.isEmpty || (t['title'] as String).contains(_query) || ((t['description'] as String?) ?? '').contains(_query) || ((t['tracking_number'] as String?) ?? '').contains(_query);
+              final matchQ = SmartSearch.anyField(
+                [t['title'], t['description'], t['tracking_number'], t['person_name'], t['category']],
+                _query,
+              );
               return matchQ && (_typeFilter == null || t['type'] == _typeFilter);
             }).toList();
             if (filtered.isEmpty) return const EmptyState(icon: Icons.receipt_long, message: 'تراکنشی یافت نشد');

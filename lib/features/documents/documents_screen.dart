@@ -1,4 +1,5 @@
 import '../../core/utils/error_text.dart';
+import '../../core/utils/smart_search.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -33,11 +34,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
         data: (all) {
           if (all.isEmpty) return const EmptyState(icon: Icons.folder_open, message: 'سندی ثبت نشده است');
           final q = _query.trim();
-          final list = all.where((d) {
-            if (q.isEmpty) return true;
-            final hay = '${d['title'] ?? ''} ${d['type'] ?? ''} ${d['description'] ?? ''}';
-            return hay.contains(q);
-          }).toList();
+          final list = all
+              .where((d) => SmartSearch.anyField([d['title'], d['type'], d['description']], q))
+              .toList();
           return Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

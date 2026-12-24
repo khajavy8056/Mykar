@@ -15,6 +15,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/clock_service.dart';
 import '../../core/utils/list_ordering.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/database/entity_deletion.dart';
@@ -71,13 +72,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               data: (list) {
                 final matched = list.where((p) {
                   final q = _query.trim();
-                  final matchQ = q.isEmpty ||
-                      (p['name'] as String).contains(q) ||
-                      ((p['client_name'] as String?) ?? '').contains(q) ||
-                      ((p['code'] as String?) ?? '').contains(q) ||
-                      ((p['city'] as String?) ?? '').contains(q) ||
-                      ((p['province'] as String?) ?? '').contains(q) ||
-                      ((p['client_phone'] as String?) ?? '').contains(q);
+                  // جستجوی کلمه‌محور: «نیلوفر» یا «تجاری نیلوفر» هر دو پیدا می‌شوند
+                  final matchQ = SmartSearch.anyField(
+                    [p['name'], p['client_name'], p['code'], p['city'], p['province'], p['client_phone']],
+                    q,
+                  );
                   final matchS = _statusFilter == null || p['status'] == _statusFilter;
                   return matchQ && matchS;
                 });
@@ -935,9 +934,10 @@ Future<void> _openAddMembers(BuildContext context, String projectId, AccountingE
             ),
             const SizedBox(height: 4),
             ...candidates
-                .where((e) => memberQuery.isEmpty ||
-                    '${e['first_name']} ${e['last_name']} ${e['position'] ?? ''} ${e['specialty'] ?? ''} ${e['mobile'] ?? ''}'
-                        .contains(memberQuery))
+                .where((e) => SmartSearch.anyField(
+                      [e['first_name'], e['last_name'], e['position'], e['specialty'], e['mobile']],
+                      memberQuery,
+                    ))
                 .map((e) {
               final id = e['id'] as String;
               final name = '${e['first_name']} ${e['last_name']}';

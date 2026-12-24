@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/utils/error_text.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/search_select.dart';
 import 'employee_report_data.dart';
@@ -595,7 +596,7 @@ class _EmployeePickerSheetState extends State<_EmployeePickerSheet> {
   Widget build(BuildContext context) {
     final filtered = _query.isEmpty
         ? widget.employees
-        : widget.employees.where((e) => widget.nameOf(e).contains(_query)).toList();
+        : widget.employees.where((e) => SmartSearch.matches(widget.nameOf(e), _query)).toList();
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(

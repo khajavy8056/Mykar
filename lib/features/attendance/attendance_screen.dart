@@ -17,6 +17,7 @@ import '../../core/utils/attendance_time.dart';
 import '../../core/utils/clock_service.dart';
 import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/list_ordering.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/search_select.dart';
@@ -1437,7 +1438,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 
     String nameOf(Map<String, dynamic> e) => '${e['first_name'] ?? ''} ${e['last_name'] ?? ''}'.trim();
     final query = _empQuery.text.trim();
-    final visible = query.isEmpty ? scoped : scoped.where((e) => nameOf(e).contains(query)).toList();
+    final visible = query.isEmpty
+        ? scoped
+        : scoped
+            .where((e) => SmartSearch.anyField(
+                  [nameOf(e), e['specialty'], e['position'], e['mobile']],
+                  query,
+                ))
+            .toList();
 
     final alreadyDone = scoped.where((e) => _registered.contains(e['id'])).toList();
     final selectable = scoped.where((e) => !_registered.contains(e['id'])).toList();

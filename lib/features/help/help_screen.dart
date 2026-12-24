@@ -5,6 +5,7 @@ import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
 import '../attendance/attendance_screen.dart';
@@ -128,7 +129,9 @@ class _HelpScreenState extends State<HelpScreen> {
   List<(IconData, String, List<String>)> get _guides {
     final q = _query.trim();
     if (q.isEmpty) return _quickGuides;
-    return _quickGuides.where((g) => g.$2.contains(q) || g.$3.any((s) => s.contains(q))).toList();
+    return _quickGuides
+        .where((g) => SmartSearch.matches('${g.$2} ${g.$3.join(' ')}', q))
+        .toList();
   }
 
   Widget? _screenFor(String? routeId) {
