@@ -13,6 +13,8 @@ import '../../core/theme/decor.dart';
 import '../../core/tools/tool_stock.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/database/entity_deletion.dart';
+import '../../core/widgets/entity_delete_sheet.dart';
 import '../../core/media/photo_service.dart';
 import '../../core/media/stock_image_service.dart';
 
@@ -673,6 +675,21 @@ class _ToolDetailScreenState extends ConsumerState<ToolDetailScreen> {
         final color = Decor.resolveColor(t['color_key'] as String?, fallback: AppColors.moduleTools);
         return Scaffold(
           appBar: AppBar(title: Text(t['name'] as String), actions: [
+            IconButton(
+              tooltip: 'حذف ابزار',
+              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+              onPressed: () async {
+                final done = await showEntityDeleteSheet(
+                  context,
+                  kind: EntityKind.tool,
+                  id: widget.toolId,
+                  name: (t['name'] as String?) ?? 'ابزار',
+                );
+                if (!done || !mounted) return;
+                ref.invalidate(toolsProvider);
+                Navigator.pop(context);
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.edit),
               onPressed: () async {

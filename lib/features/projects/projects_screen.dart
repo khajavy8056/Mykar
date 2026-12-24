@@ -16,6 +16,8 @@ import '../../core/theme/decor.dart';
 import '../../core/utils/clock_service.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/database/entity_deletion.dart';
+import '../../core/widgets/entity_delete_sheet.dart';
 import '../../core/widgets/expandable_row.dart';
 import '../attendance/attendance_screen.dart';
 import '../finance/transactions_screen.dart';
@@ -436,6 +438,25 @@ class ProjectDetailScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('جزئیات پروژه'), actions: [
         const SectionHelpButton(sectionId: 'projects'),
         const MoneyVisibilityButton(),
+        IconButton(
+          tooltip: 'حذف پروژه',
+          icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+          onPressed: () async {
+            final p = await ref.read(projectDetailProvider(projectId).future);
+            if (p == null || !context.mounted) return;
+            final done = await showEntityDeleteSheet(
+              context,
+              kind: EntityKind.project,
+              id: projectId,
+              name: (p['name'] as String?) ?? 'پروژه',
+            );
+            if (!done || !context.mounted) return;
+            ref.invalidate(projectsProvider);
+            ref.invalidate(projectDetailProvider(projectId));
+            ref.invalidate(accountingProvider);
+            Navigator.pop(context);
+          },
+        ),
         IconButton(icon: const Icon(Icons.edit), onPressed: () async {
           final p = await ref.read(projectDetailProvider(projectId).future);
           if (p != null && context.mounted) {

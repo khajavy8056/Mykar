@@ -16,6 +16,8 @@ import '../attendance/attendance_screen.dart';
 import 'salary_payment_sheet.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/database/entity_deletion.dart';
+import '../../core/widgets/entity_delete_sheet.dart';
 import 'employee_profile.dart';
 
 class EmployeesScreen extends ConsumerStatefulWidget {
@@ -351,6 +353,22 @@ class _EmployeeDetailScreenState extends ConsumerState<EmployeeDetailScreen> {
         return MoneyScope(child: Scaffold(
           appBar: AppBar(title: Text('${e['first_name']} ${e['last_name']}'), actions: [
             const MoneyVisibilityButton(),
+            IconButton(
+              tooltip: 'حذف کارمند',
+              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+              onPressed: () async {
+                final done = await showEntityDeleteSheet(
+                  context,
+                  kind: EntityKind.employee,
+                  id: widget.employeeId,
+                  name: '${e['first_name']} ${e['last_name']}',
+                );
+                if (!done || !mounted) return;
+                ref.invalidate(employeesProvider);
+                ref.invalidate(accountingProvider);
+                Navigator.pop(context);
+              },
+            ),
             IconButton(icon: const Icon(Icons.edit), onPressed: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => EmployeeFormScreen(existing: e)));
               setState(() {});
