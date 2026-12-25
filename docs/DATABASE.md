@@ -1,115 +1,119 @@
-# سند دیتابیس — Mykar
+# دیتابیس
 
-SQLite محلی (`mykar.db`) در `getApplicationDocumentsDirectory`. نسخه فعلی: **1**.
-`PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`.
+داده‌ها در یک فایل SQLite به نام `mykar.db` داخل پوشهٔ اسناد برنامه (`getApplicationDocumentsDirectory`) ذخیره می‌شوند. فایل دیتابیس به همراه فایل‌های پیوست در پشتیبان قرار می‌گیرد.
 
-## جداول
+- نسخهٔ ساختار: `AppDatabase.dbVersion` = **۹**
+- تنظیمات اتصال: `PRAGMA foreign_keys = ON` و `PRAGMA journal_mode = WAL`
+- همهٔ تاریخ‌ها `yyyy-MM-dd` و ساعت‌ها `HH:mm` هستند؛ مبلغ‌ها در ستون‌های `INTEGER` به تومان نگه داشته می‌شوند.
+- شناسه‌ها `TEXT` (UUID) هستند؛ دو استثنا: جدول `settings` با کلید متنی و رکوردهای نمایشی که پیشوند `demo-` دارند.
 
-### accounts — حساب‌های بانکی و صندوق
-| فیلد | نوع | توضیح |
+## جدول‌ها
+
+### پول و طرف حساب
+
+| جدول | نقش | ستون‌های مهم |
 |---|---|---|
-| id | TEXT PK | شناسه |
-| bank_name | TEXT | نام بانک / «صندوق» |
-| title | TEXT | عنوان حساب |
-| account_number | TEXT | شماره حساب |
-| card_number | TEXT | شماره کارت (بدون فاصله) |
-| sheba | TEXT | شبا |
-| owner_name | TEXT | صاحب حساب |
-| last4 | TEXT | چهار رقم پایانی (برای تطبیق رسید) |
-| initial_balance | INTEGER | موجودی اولیه (تومان) |
-| created_at / updated_at | TEXT | ISO-8601 |
+| `accounts` | حساب بانکی و صندوق | `bank_name`, `title`, `account_number`, `card_number`, `sheba`, `last4`, `initial_balance` |
+| `transactions` | دریافت، پرداخت و انتقال | `type`, `amount`, `date`, `time`, `account_id`, `to_account_id`, `project_id`, `employee_id`, `category`, `method`, `tracking_number`, `receipt_text`, `source` |
+| `cheques` | چک دریافتی و صادره | `direction`, `cheque_number`, `amount`, `issue_date`, `due_date`, `status`, `settled_date`, `transaction_id` |
+| `employee_adjustments` | پاداش و جریمه | `kind`, `amount`, `date`, `reason`, `project_id`, `transaction_id` |
+| `bank_sms` | پیامک‌های بانکی پردازش‌شده | `sms_id` (یکتا), `sender`, `body`, `amount`, `direction`, `account_id`, `status`, `transaction_id` |
 
-### projects — پروژه‌ها
-id, name, code, client_name, client_phone, province, city, address, activity_type, start_date, expected_end_date, actual_end_date, contract_amount, advance_amount, description, status, progress (0..100), created_at, updated_at
+`transactions.type` یکی از سه مقدار «دریافت»، «پرداخت» یا «انتقال» است. انتقال فقط بین دو حساب جابه‌جایی می‌کند و در درآمد/هزینه شمرده نمی‌شود. ستون `source` منبع سند را نگه می‌دارد (`salary`، `tool_purchase`، `inventory_purchase`، `bank_sms`).
 
-وضعیت‌ها: در حال برنامه‌ریزی | آماده شروع | فعال | متوقف | تکمیل‌شده | لغوشده
+### پروژه و نیرو
 
-### employees — کارکنان
-id, first_name, last_name, mobile, national_code, specialty, position, hire_date, wage_type (ساعتی/روزانه/ماهانه/پروژه‌ای), wage_rate, bank_info, description, photo_path, status, created_at, updated_at
+| جدول | نقش | ستون‌های مهم |
+|---|---|---|
+| `projects` | پروندهٔ پروژه | `client_name`, `contract_amount`, `advance_amount`, `budget_amount`, `start_date`, `expected_end_date`, `status`, `progress`, `icon_key`, `backdrop_key` |
+| `employees` | پروندهٔ نیرو | `first_name`, `last_name`, `mobile`, `national_code`, `specialty`, `wage_type`, `wage_rate`, `overtime_rate`, `daily_hours`, `photo_path`, `status`, `avatar_key` |
+| `employee_rates` | تاریخچهٔ نرخ دستمزد | `amount`, `wage_type`, `valid_from`, `valid_to`, `project_id` |
+| `project_assignments` | تخصیص نیرو به پروژه | `employee_id`, `project_id`, `role`, `start_date`, `end_date`, `custom_rate` |
+| `project_contracts` | قرارداد نیرو در یک پروژه | `wage_type`, `rate`, `daily_hours`, `overtime_rate`, `effective_from`, `status` |
+| `activity_log` | رویدادهای مهم پروژه و نیرو | `entity_type`, `entity_id`, `action`, `before_value`, `after_value`, `actor` |
 
-### employee_rates — تاریخچه نرخ دستمزد
-id, employee_id → employees, amount, wage_type, valid_from, valid_to (NULL = جاری), project_id, created_at
-> قاعده: تغییر نرخ، رکورد قبلی را `valid_to` می‌زند و رکورد جدید می‌سازد ⇒ سوابق گذشته تغییر نمی‌کند.
+قاعدهٔ نرخ: هر تغییر دستمزد یک رکورد جدید با تاریخ اعتبار می‌سازد؛ رکورد قبلی `valid_to` می‌گیرد و حذف نمی‌شود. بنابراین کارکرد گذشته هرگز بازمحاسبه نمی‌شود.
 
-### project_assignments — تخصیص نیرو
-id, employee_id, project_id, role, start_date, end_date, custom_rate, description, created_at
+### حضور و دستمزد
 
-### attendance — حضور و غیاب (چند بازه در روز)
-id, employee_id, project_id, date, check_in, check_out, break_minutes, work_minutes, overtime_minutes, type (حضور/مرخصی/غیبت/مأموریت), note, created_at, updated_at
-ایندکس: `(employee_id, date)`
+| جدول | نقش | ستون‌های مهم |
+|---|---|---|
+| `attendance` | هر بازهٔ کار در یک روز | `employee_id`, `project_id`, `date`, `check_in`, `check_out`, `break_minutes`, `break_started_at`, `work_minutes`, `overtime_minutes`, `type`, `status`, `shift_wage`, `shift_wage_source`, `shift_base_rate` |
+| `salary_periods` | دورهٔ حقوق (تاریخی) | `title`, `start_date`, `end_date` |
+| `salary_payments` | پرداخت به نیرو | `employee_id`, `amount`, `date`, `time`, `account_id`, `method`, `tracking_number`, `project_id` |
+| `payroll_snapshots` | عکس لحظه‌ای محاسبهٔ دوره | `employee_id`, `from_date`, `to_date`, `days`, `minutes`, `amount`, `rate` |
 
-### transactions — تراکنش‌های مالی
-id, type (**دریافت | پرداخت | انتقال**), title, amount, date, time, account_id (مبدأ/حساب)، to_account_id (مقصد انتقال)، project_id, person_name, category, method, tracking_number, reference_number, description, receipt_text (متن خام رسید)، receipt_path, is_duplicate_check, created_at, updated_at
+یک روز می‌تواند چند رکورد `attendance` داشته باشد (چند شیفت). رکوردی که `check_out` آن خالی است «باز» است و در ثبت دوباره همان روز یا هشدار «حضور باز» دیده می‌شود. `shift_wage` فقط زمانی پر می‌شود که کاربر دستمزد همان شیفت را دستی تعیین کرده باشد؛ در غیر این صورت محاسبه از نرخ قرارداد انجام می‌شود و `shift_wage_source` مقدار `contract` می‌گیرد.
 
-قواعد:
-- `انتقال` فقط بین `account_id` و `to_account_id` جابه‌جا می‌کند و در درآمد/هزینه شمرده نمی‌شود.
-- `receipt_text` متن اصلی رسید را برای حسابرسی نگه می‌دارد.
+ایندکس‌ها: `(employee_id, date)` و `(project_id, date)` روی `attendance`، `(date)` روی `transactions`، `(due_date, status)` روی `cheques`.
 
-### tools — ابزار
-id, name, code, category, brand, model, serial_number, quantity, purchase_price, purchase_date, health_status (سالم/نیازمند تعمیر/خراب/مفقود/اسقاط‌شده), location, location_type (انبار/پروژه), image_path, description, created_at, updated_at
+### ابزار و انبار
 
-### tool_events — رویدادهای ابزار (غیرقابل حذف بی‌ردپا)
-id, tool_id, event_type (ثبت اولیه/انتقال/خرابی/تعمیر/مفقودی/خرید جایگزین/اسقاط), quantity, from_location, to_location, from_type, to_type, date, cost, description, photo_path, created_at
+| جدول | نقش | ستون‌های مهم |
+|---|---|---|
+| `tools` | شناسنامهٔ ابزار | `quantity`, `purchase_price`, `health_status`, `location_type`, `current_project_id`, `return_due_date`, `image_path` |
+| `tool_stock` | موجودی ابزار در هر محل | `tool_id`, `location_type`, `project_id`, `quantity` |
+| `tool_events` | تاریخچهٔ رویداد ابزار | `event_type`, `quantity`, `from_location`, `to_location`, `cost`, `photo_path` |
+| `inventory_items` | کالای انبار | `unit`, `stock`, `project_stock`, `purchase_price`, `min_stock` |
+| `inventory_movements` | گردش کالا | `movement_type`, `quantity`, `project_id`, `cost` |
 
-### inventory_items — اقلام انبار
-id, name, code, category, unit, stock (انبار مرکزی), project_stock (مستقر در پروژه), purchase_price, min_stock, location, description, created_at, updated_at
+موجودی هر ابزار از جمع `tool_stock` به دست می‌آید، نه از یک عدد واحد؛ به همین دلیل انتقال بین انبار و پروژه همیشه قابل ردیابی است.
 
-### inventory_movements — گردش انبار
-id, item_id, movement_type (خرید/تحویل به پروژه/مصرف/ضایعات), quantity, project_id, date, cost, description, created_at
-> خرید ⇒ سند هزینه یک‌بار؛ تحویل به پروژه ⇒ بدون هزینه جدید.
+### سایر
 
-### tasks — وظایف
-id, title, description, project_id, due_date, priority (کم/متوسط/زیاد), status (انجام‌نشده/در حال انجام/متوقف/تکمیل‌شده), checklist, created_at, updated_at
-
-### documents — اسناد
-id, title, type, file_path, project_id, employee_id, transaction_id, tool_id, description, created_at
-
-### salary_periods / salary_payments
-salary_periods: id, title, start_date, end_date, created_at
-salary_payments: id, employee_id, period_id, amount, date, time, account_id, method, tracking_number, description, created_at
-> پرداخت حقوق، هزینه جدید نمی‌سازد؛ فقط نقدینگی و مانده را تغییر می‌دهد.
-> هر پرداخت حقوق یک تراکنش با `source='salary'` و `employee_id` می‌سازد تا در دفتر حسابداری به بدهی کارمند منتقل شود.
-
-### ستون‌های افزوده نسخه ۲ تراکنش‌ها
-| فیلد | توضیح |
+| جدول | نقش |
 |---|---|
-| employee_id | اتصال تراکنش به کارمند (پرداخت حقوق) |
-| source | منبع سند: `salary` / `tool_purchase` / `inventory_purchase` |
+| `tasks` | وظایف با `priority`، `due_date`، `status`، `checklist` |
+| `documents` | پیوست فایل با اتصال اختیاری به پروژه، نیرو، تراکنش یا ابزار |
+| `notifications` | اعلان‌ها با `rule_key`، `dedupe_key`، `severity`، `is_read`، `snoozed_until`، `resolved_at` |
+| `settings` | تنظیمات کلید/مقدار (تم، قفل، پشتیبان، WebDAV، Drive) |
+| `audit_log` | حسابرسی تغییرات حساس (`entity`, `action`, `details`) |
+| `image_cache` | کش تصویر ابزار (`query`, `url`, `local_path`) |
 
-## دفتر حسابداری مشتق‌شده (بدون جدول جدید)
-`lib/core/accounting/accounting_engine.dart` از داده‌های بالا یک دفتر دوطرفه می‌سازد:
-| کد | حساب |
-|---|---|
-| 1001 | نقد و بانک (به تفکیک هر حساب) |
-| 1101 | مطالبات از کارفرما (به تفکیک پروژه) |
-| 1201 | موجودی انبار |
-| 1301 | ابزار و تجهیزات |
-| 2001 | بدهی به کارکنان (به تفکیک هر کارمند) |
-| 2101 | بدهی به کارفرما (پیش‌دریافت) |
-| 3000 | سرمایه اولیه |
-| 4001 / 4002 | درآمد پروژه / سایر درآمدها |
-| 5001 / 5002 / 5003 / 5099 | هزینه پروژه / دستمزد / مصالح / هزینه عمومی |
+## روابط اصلی
 
-قواعد تولید سند:
-- دریافت ⇒ بدهکار بانک، بستانکار درآمد
-- پرداخت عمومی ⇒ بدهکار هزینه، بستانکار بانک
-- خرید ابزار/قطعه ⇒ بدهکار دارایی (نه هزینه)
-- پرداخت حقوق ⇒ بدهکار بدهی کارمند (نه هزینه)
-- کارکرد نیرو ⇒ بدهکار دستمزد پروژه، بستانکار بدهی کارمند (نرخ معتبر در تاریخ کارکرد)
-- مصرف/تحویل مصالح ⇒ بدهکار هزینه مصالح پروژه، بستانکار موجودی انبار
-- تعدیل تعهدی ⇒ تفاوت درآمد شناسایی‌شده با نقد دریافت‌شده به مطالبات/پیش‌دریافت منتقل می‌شود
+```
+accounts ──< transactions >── projects
+                 │                │
+                 │                ├──< project_contracts >── employees
+                 │                │                             │
+                 │                └──< attendance >────────────┘
+                 │                                              │
+                 └──< salary_payments >─────────────────────────┘
 
-### settings — تنظیمات key/value
-### audit_log — تاریخچه تغییرات مهم
-id, entity, entity_id, action, details, created_at
+tools ──< tool_stock
+      └──< tool_events
+inventory_items ──< inventory_movements
+```
 
-## قواعد محاسباتی
-- موجودی حساب = `initial_balance` + دریافتی‌های همان حساب − پرداختی‌های همان حساب ± انتقال‌ها
-- موجودی کل = مجموع حساب‌ها؛ انتقال روی آن اثر ندارد
-- سود = درآمد تحقق‌یافته − هزینه تحقق‌یافته
-- مانده کارمند = دستمزد تحقق‌یافته (کارکرد × نرخ معتبر) − مجموع پرداخت‌ها
-  - مثبت: بدهی مجموعه · صفر: تسویه · منفی: اضافه‌پرداخت (درآمد نیست)
-- خرید ابزار/قطعه ⇒ یک سند هزینه + یک رکورد دارایی/موجودی (نه دو هزینه)
+حذف پروژه یا نیرو با حذف آبشاری رکوردهای وابسته انجام نمی‌شود؛ برنامه پیش از حذف، وابستگی‌ها را بررسی و پیام راهنما نشان می‌دهد تا سابقهٔ مالی از دست نرود.
 
 ## نسخه‌بندی و مایگریشن
-`AppDatabase.dbVersion` و `_onUpgrade` برای افزودن جداول/ستون‌های آینده؛ همه تغییرات ساختاری در `onCreate` + مایگریشن متناظر نگه داشته می‌شوند.
+
+`AppDatabase` دو مسیر دارد که همیشه هم‌زمان به‌روز می‌شوند:
+
+1. `_onCreate`: ساخت کامل ساختار برای نصب تازه.
+2. `_onUpgrade`: مایگریشن گام‌به‌گام از هر نسخهٔ قبلی تا نسخهٔ جاری.
+
+نسخه‌های مهم:
+
+| نسخه | تغییر |
+|---|---|
+| ۲ | جدول ابزار و رویدادهای آن |
+| ۳ | جدول `notifications` |
+| ۴ | انبار، وظایف و اسناد |
+| ۵ | قرارداد پروژه‌محور و تاریخچهٔ نرخ |
+| ۶ | `activity_log` |
+| ۷ | `payroll_snapshots` |
+| ۸ | `tool_stock`، `employee_adjustments`، `bank_sms`، `image_cache` |
+| ۹ | ستون‌های چند شیفت: `break_started_at`، `shift_wage`، `shift_wage_source`، `shift_base_rate`، `status` |
+
+قاعده‌های توسعه:
+
+- هر ستون جدید باید `NOT NULL DEFAULT ...` داشته باشد یا nullable باشد؛ مایگریشن نباید دادهٔ موجود را بازنویسی کند.
+- ستون حذف نمی‌شود؛ اگر لازم شد، رها می‌شود تا مایگریشن‌های قدیمی نشکنند.
+- پس از هر تغییر ساختار، `test/database_migration_test.dart` و `test/database_repair_test.dart` باید سبز بمانند.
+
+## ترمیم خودکار
+
+اگر فایل دیتابیس ناقص یا خراب باشد (بستن ناگهانی برنامه، قطع برق)، `AppDatabase.repair()` ساختار را با `CREATE TABLE IF NOT EXISTS` بازسازی می‌کند و ستون‌های گمشده را با `ALTER TABLE` اضافه می‌کند؛ در این حالت پیام «دیتابیس ترمیم شد» به کاربر نشان داده می‌شود و پیش از ترمیم یک نسخهٔ پشتیبان از فایل فعلی گرفته می‌شود.
