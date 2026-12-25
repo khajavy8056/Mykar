@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/data_revision.dart';
 import '../../core/providers.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/utils/clock_service.dart';
@@ -36,9 +37,8 @@ class DashboardScreen extends ConsumerWidget {
     return MoneyScope(child: Scaffold(
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(dashboardStatsProvider);
-          ref.invalidate(totalBalanceProvider);
-          ref.invalidate(transactionsProvider);
+          refreshAllData(ref);
+          await ref.read(dashboardStatsProvider.future);
         },
         child: ListView(
           padding: EdgeInsets.zero,

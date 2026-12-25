@@ -122,12 +122,17 @@ void main() {
         'lib/features/tasks/tasks_screen.dart',
         'lib/features/warehouse/warehouse_screen.dart',
         'lib/features/tools/tools_screen.dart',
-        'lib/features/employees/salary_payment_sheet.dart',
         'lib/features/reports/employee_report_screen.dart',
       ]) {
         final src = read(path);
         expect(src.contains('SearchSelectField'), isTrue, reason: '$path → فیلد جستجو‌دار');
       }
+    });
+
+    test('فرم پرداخت حقوق عمداً انتخاب پروژه ندارد (حقوق مال شخص است)', () {
+      final src = read('lib/features/employees/salary_payment_sheet.dart');
+      expect(src.contains('SearchSelectField'), isFalse);
+      expect(src.contains('تخصیص این پرداخت به پروژه'), isFalse);
     });
 
     test('ثبت حضور فقط پروژه‌های جاری را نشان می‌دهد', () {

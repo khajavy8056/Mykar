@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data_revision.dart';
 import '../database/app_database.dart';
 import 'accounting_engine.dart';
 
@@ -41,4 +42,8 @@ class AccountingRepository {
 }
 
 /// موتور حسابداری مشترک؛ با هر تغییر مالی invalidate می‌شود
-final accountingProvider = FutureProvider<AccountingEngine>((ref) => AccountingRepository.load());
+final accountingProvider = FutureProvider<AccountingEngine>((ref) {
+  // با هر تغییر در دیتابیس، موتور و همهٔ اعداد وابسته تازه می‌شوند
+  ref.watch(dataRevisionProvider);
+  return AccountingRepository.load();
+});

@@ -15,6 +15,15 @@ class AppDatabase {
   static const int dbVersion = 8;
   static Database? _db;
 
+  /// کانال «چیزی در دیتابیس عوض شد» — رابط کاربری با همین خودکار تازه می‌شود
+  static final StreamController<String> _changeController = StreamController<String>.broadcast();
+  static Stream<String> get changes => _changeController.stream;
+
+  /// اعلام تغییر یک جدول (بعد از هر نوشتن موفق)
+  static void notifyChanged(String table) {
+    if (!_changeController.isClosed) _changeController.add(table);
+  }
+
   /// آیا الان به دیتابیس نمایشی وصل هستیم؟
   static bool isDemoMode = false;
 
@@ -1081,30 +1090,38 @@ class AppDatabase {
 
   static Future<int> insert(String table, Map<String, dynamic> values) async {
     final db = await database;
+    int id;
     try {
-      return await db.insert(table, values);
+      id = await db.insert(table, values);
     } on DatabaseException catch (e) {
       if (!_isSchemaError(e)) rethrow;
       // ترمیم خودکار ساختار و تلاش دوباره — هیچ داده‌ای گم نمی‌شود
       await _repairSchema(db);
-      return db.insert(table, values);
+      id = await db.insert(table, values);
     }
+    notifyChanged(table);
+    return id;
   }
 
   static Future<int> update(String table, Map<String, dynamic> values, {required String where, required List<dynamic> whereArgs}) async {
     final db = await database;
+    int rows;
     try {
-      return await db.update(table, values, where: where, whereArgs: whereArgs);
+      rows = await db.update(table, values, where: where, whereArgs: whereArgs);
     } on DatabaseException catch (e) {
       if (!_isSchemaError(e)) rethrow;
       await _repairSchema(db);
-      return db.update(table, values, where: where, whereArgs: whereArgs);
+      rows = await db.update(table, values, where: where, whereArgs: whereArgs);
     }
+    notifyChanged(table);
+    return rows;
   }
 
   static Future<int> delete(String table, {required String where, required List<dynamic> whereArgs}) async {
     final db = await database;
-    return db.delete(table, where: where, whereArgs: whereArgs);
+    final rows = await db.delete(table, where: where, whereArgs: whereArgs);
+    notifyChanged(table);
+    return rows;
   }
 
   /// کوئری خام (برای شمارش/پاک‌سازی محافظه‌کارانه)
@@ -1137,7 +1154,10 @@ class AppDatabase {
 
   static Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
     final db = await database;
-    return db.transaction(action);
+    final result = await db.transaction(action);
+    // نوشتن‌های داخل تراکنش (که مستقیم از txn استفاده می‌کنند) هم سیگنال می‌دهند
+    notifyChanged('*');
+    return result;
   }
 
   static Future<void> logAudit(String entity, String? entityId, String action, String? details) async {

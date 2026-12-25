@@ -1,12 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'accounting/accounting_repository.dart';
+import 'data_revision.dart';
 import 'database/app_database.dart';
 
 String uid(String prefix) => '$prefix-${DateTime.now().microsecondsSinceEpoch}';
 
 // ---------- Accounts ----------
 final accountsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('accounts', orderBy: 'created_at DESC');
 });
 
@@ -24,46 +26,55 @@ final incomeExpenseProvider = FutureProvider<({int income, int expense, int prof
 
 // ---------- Projects ----------
 final projectsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('projects', orderBy: 'updated_at DESC');
 });
 
 final projectDetailProvider = FutureProvider.family<Map<String, dynamic>?, String>((ref, id) async {
+  ref.watch(dataRevisionProvider);
   final rows = await AppDatabase.query('projects', where: 'id = ?', whereArgs: [id]);
   return rows.isEmpty ? null : rows.first;
 });
 
 // ---------- Employees ----------
 final employeesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('employees', orderBy: 'created_at DESC');
 });
 
 // ---------- Attendance ----------
 final attendanceProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('attendance', orderBy: 'date DESC, created_at DESC', limit: 200);
 });
 
 // ---------- Transactions ----------
 final transactionsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('transactions', orderBy: 'date DESC, created_at DESC', limit: 500);
 });
 
 // ---------- Tools ----------
 final toolsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('tools', orderBy: 'updated_at DESC');
 });
 
 // ---------- Inventory ----------
 final inventoryProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('inventory_items', orderBy: 'updated_at DESC');
 });
 
 // ---------- Tasks ----------
 final tasksProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('tasks', orderBy: 'updated_at DESC');
 });
 
 // ---------- Documents ----------
 final documentsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(dataRevisionProvider);
   return AppDatabase.query('documents', orderBy: 'created_at DESC');
 });
 
@@ -72,6 +83,7 @@ final themeModeProvider = StateProvider<String>((ref) => 'system');
 
 // ---------- Dashboard stats ----------
 final dashboardStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  ref.watch(dataRevisionProvider);
   final engine = await ref.watch(accountingProvider.future);
   final summary = engine.summary();
   final projects = engine.projects;

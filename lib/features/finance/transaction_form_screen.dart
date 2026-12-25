@@ -143,9 +143,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 value: _category,
                 decoration: const InputDecoration(labelText: 'نوع ${"هزینه/درآمد"}'),
                 items: (_isIncome ? _incomeCats : _expenseCats).map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                onChanged: (v) => setState(() => _category = v),
+                onChanged: (v) => setState(() {
+                  _category = v;
+                  // حقوق، هزینهٔ پروژه نیست — پروژهٔ مرتبط پاک می‌شود
+                  if (v == 'حقوق و دستمزد') _projectId = null;
+                }),
               ),
               const SizedBox(height: 12),
+              if (_category == 'حقوق و دستمزد')
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.info_outline, size: 14, color: AppColors.info),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'پرداخت حقوق به پروژه نسبت داده نمی‌شود؛ دستمزد هر شیفت همان زمان در حساب و کتاب پروژهٔ خودش ثبت شده است.',
+                      style: TextStyle(fontSize: 10, height: 1.6, color: AppColors.textMuted(Theme.of(context).brightness)),
+                    ),
+                  ),
+                ])
+              else
               Consumer(builder: (c, ref, _) {
                 final projects = ref.watch(projectsProvider);
                 return projects.when(
@@ -431,7 +447,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             : PersianUtils.formatTime(DateTime.now()),
         'account_id': _accountId,
         'to_account_id': null,
-        'project_id': _projectId,
+        // حقوق مال شخص است؛ هیچ‌وقت به پروژه نسبت داده نمی‌شود
+        'project_id': _category == 'حقوق و دستمزد' ? null : _projectId,
         'person_name': _person.text.trim(),
         'category': _category,
         'method': _method,
@@ -451,7 +468,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         entityType: 'transaction',
         entityId: _employeeId,
         employeeId: _employeeId,
-        projectId: _projectId,
+        projectId: _category == 'حقوق و دستمزد' ? null : _projectId,
         action: _isIncome ? 'ثبت دریافتی' : (_category == 'حقوق و دستمزد' ? 'پرداخت حقوق' : 'ثبت هزینه'),
         after: PersianUtils.formatMoneyToman(amount),
         note: _title.text.trim(),

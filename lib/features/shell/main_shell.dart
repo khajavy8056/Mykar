@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/backup/auto_backup.dart';
 import '../../core/database/app_database.dart';
 import '../../core/demo/demo_session.dart';
+import '../../core/notifications/local_notifications.dart';
+import '../../core/notifications/notification_bootstrap.dart';
+import '../../core/data_revision.dart';
 import '../../core/providers.dart';
 import '../../core/media/stock_image_service.dart';
 import '../../core/settings/app_sounds.dart';
@@ -14,6 +18,7 @@ import '../dashboard/dashboard_screen.dart';
 import '../finance/finance_screen.dart';
 import '../more/more_screen.dart';
 import '../operations/operations_screen.dart';
+import '../notifications/notification_center_screen.dart';
 import '../projects/projects_screen.dart';
 
 /// ناوبری پایین ۵ بخشی: خانه، پروژه‌ها، مالی، عملیات، بیشتر
@@ -27,8 +32,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
   StreamSubscription<List<ConnectivityResult>>? _netSub;
   Timer? _startupTimer;
+  Timer? _notifTimer;
 
   void _go(int i) => setState(() => _index = i);
+
+  /// لمس اعلان سیستمی → همان بخش اعلان‌ها باز می‌شود
+  void _openTappedNotification() {
+    final payload = LocalNotifications.tappedPayload.value;
+    if (payload == null || !mounted) return;
+    LocalNotifications.tappedPayload.value = null;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationCenterScreen()));
+  }
 
   /// بکاپ روزانهٔ خودکار — هرگز کاربر را معطل یا با خطا مواجه نمی‌کند
   void _autoBackup() {
@@ -44,6 +58,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _startupTimer = Timer(const Duration(seconds: 6), () => StockImageService.retryPending());
     // بکاپ خودکار روزانه: اولین باز شدن برنامه در هر روز
     Timer(const Duration(seconds: 12), _autoBackup);
+    // اعلان‌ها: کمی بعد از بالا آمدن برنامه و سپس هر ۱۵ دقیقه همگام می‌شوند
+    Timer(const Duration(seconds: 3), () => NotificationBootstrap.refresh());
+    _notifTimer = Timer.periodic(const Duration(minutes: 15), (_) => NotificationBootstrap.refresh());
+    LocalNotifications.tappedPayload.addListener(_openTappedNotification);
     // صداها را زود آماده می‌کنیم تا اولین رویداد هم صدا داشته باشد
     Timer(const Duration(seconds: 2), () => AppSounds.warmUp());
     Timer(const Duration(seconds: 6), () => AppSounds.warmUp());
@@ -60,7 +78,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // بازگشت به برنامه = فرصت مناسب برای بکاپ روزانه (اگر امروز گرفته نشده)
     if (state == AppLifecycleState.resumed) {
+      // بازگشت به برنامه = داده‌ها بدون رفرش دستی تازه می‌شوند
+      try {
+        refreshAllDataOf(ProviderScope.containerOf(context, listen: false));
+      } catch (_) {}
       _autoBackup();
+      // اعلان‌ها بعد از بازگشت دوباره همگام و زمان‌بندی می‌شوند
+      NotificationBootstrap.refresh(force: true);
       // پس از بازگشت از پس‌زمینه، موتور صدا دوباره گرم می‌شود
       AppSounds.warmUp();
     }
@@ -71,6 +95,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _netSub?.cancel();
     _startupTimer?.cancel();
+    _notifTimer?.cancel();
+    LocalNotifications.tappedPayload.removeListener(_openTappedNotification);
     super.dispose();
   }
 

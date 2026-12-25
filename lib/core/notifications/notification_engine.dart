@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 
 import '../accounting/accounting_engine.dart';
@@ -5,6 +7,8 @@ import '../accounting/accounting_repository.dart';
 import '../database/app_database.dart';
 import '../utils/attendance_time.dart';
 import '../utils/clock_service.dart';
+import 'local_notifications.dart';
+import 'notification_plan.dart';
 
 /// دسته‌بندی اعلان‌ها
 enum NotificationCategory { attendance, finance, project, inventory, tool, system }
@@ -468,6 +472,7 @@ class NotificationEngine {
     final activeKeys = candidates.map((c) => c.dedupeKey).toSet();
     var created = 0;
     var resolved = 0;
+    var notified = 0;
 
     for (final c in candidates) {
       final prev = existing[c.dedupeKey];
@@ -488,6 +493,17 @@ class NotificationEngine {
           'updated_at': now,
         });
         created++;
+        // اعلان سیستمی همان لحظه (با صدای اختصاصی) — هم در برنامه، هم بیرون آن
+        if (!AppDatabase.isDemoMode && notified < 5) {
+          notified++;
+          final route = c.route;
+          unawaited(LocalNotifications.show(
+            id: stableNoticeId(c.dedupeKey),
+            title: c.title,
+            body: c.body,
+            payload: route,
+          ));
+        }
       } else {
         final wasResolved = prev['resolved_at'] != null;
         await AppDatabase.update('notifications', {
@@ -561,6 +577,7 @@ class NotificationEngine {
     final map = {for (final r in rows) r['key'] as String: (r['value'] as String?) ?? ''};
     return {
       'enabled': map['notif_enabled'] ?? '1',
+      'sound': map['notif_sound'] ?? '1',
       for (final c in NotificationCategory.values) c.key: map['notif_cat_${c.key}'] ?? '1',
     };
   }
@@ -568,6 +585,13 @@ class NotificationEngine {
   static Future<void> setEnabled(bool enabled) async {
     await AppDatabase.transaction((txn) => txn.insert('settings', {'key': 'notif_enabled', 'value': enabled ? '1' : '0'},
         conflictAlgorithm: ConflictAlgorithm.replace));
+  }
+
+  /// صدای اعلان‌های سیستمی روشن/خاموش
+  static Future<void> setSound(bool enabled) async {
+    await AppDatabase.transaction((txn) => txn.insert('settings', {'key': 'notif_sound', 'value': enabled ? '1' : '0'},
+        conflictAlgorithm: ConflictAlgorithm.replace));
+    LocalNotifications.setSoundEnabled(enabled);
   }
 
   static Future<void> setCategory(NotificationCategory c, bool enabled) async {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/data_revision.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
@@ -41,7 +42,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           _chip('پرداخت', _typeFilter == 'پرداخت', () => setState(() => _typeFilter = 'پرداخت')),
           _chip('انتقال', _typeFilter == 'انتقال', () => setState(() => _typeFilter = 'انتقال')),
         ])),
-        Expanded(child: txs.when(
+        Expanded(child: RefreshIndicator(
+          onRefresh: () async {
+            refreshAllData(ref);
+            await ref.read(transactionsProvider.future);
+          },
+          child: txs.when(
           data: (list) {
             final filtered = list.where((t) {
               final matchQ = SmartSearch.anyField(
@@ -50,8 +56,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               );
               return matchQ && (_typeFilter == null || t['type'] == _typeFilter);
             }).toList();
-            if (filtered.isEmpty) return const EmptyState(icon: Icons.receipt_long, message: 'تراکنشی یافت نشد');
+            if (filtered.isEmpty) return ListView(children: const [EmptyState(icon: Icons.receipt_long, message: 'تراکنشی یافت نشد')]);
             return ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               itemCount: filtered.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
@@ -103,7 +110,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           },
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text(friendlyError(e))),
-        )),
+        ))),
       ]),
       floatingActionButton: FloatingActionButton(
         onPressed: () => showModalBottomSheet(context: context, showDragHandle: true, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [

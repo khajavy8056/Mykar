@@ -9,6 +9,8 @@ import '../../core/help/help_widgets.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../backup/backup_screen.dart';
+import '../../core/notifications/local_notifications.dart';
+import '../../core/notifications/notification_bootstrap.dart';
 import '../../core/notifications/notification_engine.dart';
 import '../help/help_screen.dart';
 import '../notifications/notification_center_screen.dart';
@@ -28,6 +30,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _theme = 'system';
   bool _pinEnabled = false;
   bool _notifEnabled = true;
+  bool _notifSound = true;
+  bool _systemNotifOk = true;
   final Map<NotificationCategory, bool> _notifCats = {};
 
   @override
@@ -41,14 +45,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     setState(() {
       _notifEnabled = map['enabled'] != '0';
+      _notifSound = map['sound'] != '0';
       for (final c in NotificationCategory.values) {
         _notifCats[c] = map[c.key] != '0';
       }
     });
   }
 
+  Future<void> _checkSystemNotif() async {
+    final ok = await NotificationBootstrap.systemEnabled();
+    if (mounted) setState(() => _systemNotifOk = ok);
+  }
+
   Future<void> _load() async {
     await _loadNotif();
+    await _checkSystemNotif();
     final prefs = await SharedPreferences.getInstance();
     if (mounted) setState(() { _theme = prefs.getString('theme_mode') ?? 'system'; _pinEnabled = prefs.getBool('pin_enabled') ?? false; });
   }
@@ -93,9 +104,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onChanged: (v) async {
               setState(() => _notifEnabled = v);
               await NotificationEngine.setEnabled(v);
+              await NotificationBootstrap.refresh(force: true);
               ref.invalidate(notificationsProvider);
             },
           ),
+          if (_notifEnabled)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _notifSound,
+              activeColor: AppColors.secondary,
+              title: const Text('صدای اعلان‌ها', style: TextStyle(fontSize: 13)),
+              subtitle: const Text('اعلان سیستمی با صدای اختصاصی «کار من» می‌آید', style: TextStyle(fontSize: 10)),
+              onChanged: (v) async {
+                setState(() => _notifSound = v);
+                await NotificationEngine.setSound(v);
+                await NotificationBootstrap.refresh(force: true);
+              },
+            ),
+          if (_notifEnabled)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: (_systemNotifOk ? AppColors.success : AppColors.warning).withOpacity(0.10),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: (_systemNotifOk ? AppColors.success : AppColors.warning).withOpacity(0.3)),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(_systemNotifOk ? Icons.notifications_active : Icons.notifications_off,
+                      size: 16, color: _systemNotifOk ? AppColors.success : AppColors.warning),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _systemNotifOk
+                          ? 'اعلان‌های سیستمی در گوشی فعال است — هم با برنامهٔ باز، هم بسته.'
+                          : 'اعلان‌های گوشی خاموش است؛ با دکمهٔ زیر اجازه بدهید.',
+                      style: const TextStyle(fontSize: 10.5, height: 1.6),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), visualDensity: VisualDensity.compact),
+                    onPressed: () async {
+                      await LocalNotifications.requestPermissions(force: true);
+                      await NotificationBootstrap.refresh(force: true, requestPermission: true);
+                      await _checkSystemNotif();
+                      if (mounted) showAppSnack(context, 'اعلان‌ها آماده شد');
+                    },
+                    icon: const Icon(Icons.check_circle_outline, size: 14),
+                    label: const Text('اجازه / فعال‌سازی', style: TextStyle(fontSize: 10.5)),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), visualDensity: VisualDensity.compact),
+                    onPressed: () async {
+                      await LocalNotifications.init();
+                      await LocalNotifications.show(
+                        id: 990001,
+                        title: 'اعلان آزمایشی کار من',
+                        body: 'اگر این پیام را با صدا دیدید، اعلان‌ها درست کار می‌کنند.',
+                        payload: 'notifications',
+                      );
+                    },
+                    icon: const Icon(Icons.notifications_none, size: 14),
+                    label: const Text('اعلان آزمایشی', style: TextStyle(fontSize: 10.5)),
+                  ),
+                ]),
+              ]),
+            ),
           if (_notifEnabled)
             Wrap(spacing: 8, runSpacing: 6, children: NotificationCategory.values.map((c) => FilterChip(
               label: Text(c.label, style: const TextStyle(fontSize: 11)),
@@ -103,6 +181,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onSelected: (v) async {
                 setState(() => _notifCats[c] = v);
                 await NotificationEngine.setCategory(c, v);
+                await NotificationBootstrap.refresh(force: true);
                 ref.invalidate(notificationsProvider);
               },
             )).toList()),

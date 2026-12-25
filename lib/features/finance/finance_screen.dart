@@ -1,6 +1,7 @@
 import '../../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/data_revision.dart';
 import '../../core/providers.dart';
 import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
@@ -24,7 +25,13 @@ class FinanceScreen extends ConsumerWidget {
     final balance = ref.watch(totalBalanceProvider);
 
     return MoneyScope(child: Scaffold(
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          refreshAllData(ref);
+          await ref.read(transactionsProvider.future);
+        },
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         children: [
           const GradientHeader(
@@ -130,12 +137,30 @@ class FinanceScreen extends ConsumerWidget {
                 if (list.isEmpty) return const EmptyState(icon: Icons.receipt, message: 'هنوز تراکنشی ثبت نشده است');
                 return Column(
                   children: list.take(8).map((t) {
+                    // هر رویداد مالی — از هر جای برنامه (حقوق، هزینه، دریافت،
+                    // انتقال، خرید ابزار/انبار) — همین‌جا دیده می‌شود.
                     final isIn = t['type'] == 'دریافت';
+                    final isTransfer = t['type'] == 'انتقال';
+                    final color = isTransfer ? AppColors.primary : (isIn ? AppColors.success : AppColors.danger);
+                    final icon = isTransfer ? Icons.swap_horiz : (isIn ? Icons.arrow_downward : Icons.arrow_upward);
+                    final source = (t['source'] ?? '') as String;
+                    final tag = source == 'salary'
+                        ? 'حقوق'
+                        : (source == 'tool_purchase'
+                            ? 'خرید ابزار'
+                            : (source == 'inventory_purchase'
+                                ? 'خرید قطعات'
+                                : (t['category'] ?? t['type'])));
+                    final person = ((t['person_name'] ?? '') as String).trim();
                     return ListTile(
-                      leading: CircleAvatar(backgroundColor: (isIn ? AppColors.success : AppColors.danger).withOpacity(0.12), child: Icon(isIn ? Icons.arrow_downward : Icons.arrow_upward, color: isIn ? AppColors.success : AppColors.danger)),
+                      leading: CircleAvatar(backgroundColor: color.withOpacity(0.12), child: Icon(icon, color: color)),
                       title: Text(t['title'] as String, style: const TextStyle(fontSize: 14)),
-                      subtitle: Text('${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} • ${t['category'] ?? t['type']}', style: const TextStyle(fontSize: 11)),
-                      trailing: MoneyText(t['amount'] as int? ?? 0, withToman: true, compact: true, style: TextStyle(color: isIn ? AppColors.success : AppColors.danger, fontWeight: FontWeight.bold, fontSize: 13)),
+                      subtitle: Text(
+                        '${PersianUtils.formatDate(DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now())} • $tag'
+                        '${person.isEmpty ? '' : ' • $person'}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: MoneyText(t['amount'] as int? ?? 0, withToman: true, compact: true, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
                     );
                   }).toList(),
                 );
@@ -146,6 +171,7 @@ class FinanceScreen extends ConsumerWidget {
           }),
           const SizedBox(height: 30),
         ],
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => showModalBottomSheet(
