@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'core/database/app_database.dart';
 import 'core/demo/demo_cleanup.dart';
 import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
+import 'core/notifications/notification_bootstrap.dart';
 import 'core/settings/app_sounds.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
@@ -101,6 +103,10 @@ class _AppBootstrapState extends State<AppBootstrap> {
         await AppSettings.load(force: true).timeout(const Duration(seconds: 6));
         await AppSounds.load().timeout(const Duration(seconds: 3));
       } catch (_) {}
+      // اعلان‌های سیستمی: کانال + اجازه + همگام‌سازی اولیه + زمان‌بندی آینده
+      // (اجرای برنامه را معطل نمی‌کند)
+      unawaited(NotificationBootstrap.refresh(force: true, requestPermission: true)
+          .catchError((Object _) {}));
       if (!mounted) return;
       setState(() => _phase = 'بارگذاری تنظیمات…');
       String mode = 'system';

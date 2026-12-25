@@ -1,7 +1,7 @@
 name: mykar
 description: "مدیریت هوشمند پروژه‌های تاسیساتی — اپ آفلاین مدیریت پروژه، نیروها، امور مالی و تجهیزات"
 publish_to: 'none'
-version: 1.15.4+14
+version: 1.15.5+15
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -29,6 +29,9 @@ dependencies:
   http: ^1.2.2
   local_auth: ^2.3.0
   connectivity_plus: ^6.0.5
+  # اعلان‌های سیستمی (با صدا) — هم وقتی برنامه باز است و هم بسته
+  flutter_local_notifications: ^17.2.4
+  timezone: ^0.9.4
   pdf: ^3.11.1
   printing: ^5.13.2
   cupertino_icons: ^1.0.8
