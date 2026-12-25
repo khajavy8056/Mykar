@@ -177,7 +177,9 @@ void main() {
 
   group('راهنما و نسخه', () {
     test('راهنمای استراحت و چندشیفتی به‌روز است', () {
-      expect(HelpBook.shiftBreak.points.any((p) => p.contains('استراحت') && p.contains('ادامه')), isTrue);
+      expect(HelpBook.shiftBreak.points.any((p) => p.contains('استراحت')), isTrue);
+      expect(HelpBook.shiftBreak.points.any((p) => p.contains('ادامه')), isTrue);
+      expect(HelpBook.shiftBreak.points.any((p) => p.contains('کم می‌شود')), isTrue);
       expect(HelpBook.attendanceDate.points.any((p) => p.contains('چند شیفت')), isTrue);
       expect(HelpBook.attendanceDate.points.any((p) => p.contains('جلوگیری')), isFalse);
     });
