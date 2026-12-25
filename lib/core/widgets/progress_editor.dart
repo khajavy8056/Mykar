@@ -106,8 +106,12 @@ class _ProjectProgressEditorState extends ConsumerState<ProjectProgressEditor> {
         : (_percent >= 50 ? AppColors.primary : AppColors.warning);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        const Text('پیشرفت پروژه', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-        const Spacer(),
+        const Expanded(
+          child: Text('پیشرفت پروژه',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
         _StepButton(icon: Icons.remove, tooltip: 'یک درصد کمتر', onTap: _saving ? null : () => _step(-1)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
