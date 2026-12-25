@@ -64,11 +64,13 @@ void main() {
       expect(src.contains('خروج'), isTrue);
     });
 
-    test('پرداخت حقوق: مانده، پیامد پرداخت و تخصیص پروژه توضیح داده شده', () {
+    test('پرداخت حقوق: مانده، پیامد پرداخت و «بدون پروژه» توضیح داده شده', () {
       final src = read('lib/features/employees/salary_payment_sheet.dart');
       expect(src.contains('مانده فعلی'), isTrue);
       expect(src.contains('هزینهٔ جدید ایجاد نمی‌کند') || src.contains('هزینه جدید ایجاد نمی‌کند'), isTrue);
-      expect(src.contains('تخصیص این پرداخت به پروژه'), isTrue);
+      // ۱.۱۵.۳: پروژه انتخاب نمی‌شود و همین در فرم توضیح داده شده است
+      expect(src.contains('پروژه‌ای انتخاب نمی‌شود'), isTrue);
+      expect(src.contains('تخصیص این پرداخت به پروژه'), isFalse);
       expect(src.contains('helperText'), isTrue);
     });
 
