@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/backup/auto_backup.dart';
 import '../../core/database/app_database.dart';
 import '../../core/demo/demo_session.dart';
+import '../../core/data_revision.dart';
 import '../../core/providers.dart';
 import '../../core/media/stock_image_service.dart';
 import '../../core/settings/app_sounds.dart';
@@ -60,6 +62,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // بازگشت به برنامه = فرصت مناسب برای بکاپ روزانه (اگر امروز گرفته نشده)
     if (state == AppLifecycleState.resumed) {
+      // بازگشت به برنامه = داده‌ها بدون رفرش دستی تازه می‌شوند
+      try {
+        refreshAllDataOf(ProviderScope.containerOf(context, listen: false));
+      } catch (_) {}
       _autoBackup();
       // پس از بازگشت از پس‌زمینه، موتور صدا دوباره گرم می‌شود
       AppSounds.warmUp();
