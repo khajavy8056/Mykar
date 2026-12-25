@@ -3,7 +3,7 @@ class AppInfo {
   AppInfo._();
 
   /// باید با مقدار `version:` در pubspec.yaml یکی باشد
-  static const String version = '1.15.2';
+  static const String version = '1.15.3';
 
   /// مخزن رسمی گیت‌هاب — به‌روزرسانی همیشه از همین مخزن (شاخه main) خوانده می‌شود
   static const String repo = 'khajavy8056/Mykar';

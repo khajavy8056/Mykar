@@ -15,13 +15,17 @@ import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/money_input.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
-import '../../core/widgets/search_select.dart';
 
 /// فرم «واریز حقوق/دستمزد» — از پروفایل خود کارمند باز می‌شود.
 ///
 /// تصمیم محصول (۱.۸): دورهٔ حقوق و «محاسبهٔ قطعی» حذف شدند؛ تنها چیزی که
 /// ثبت می‌شود یک واریزی است با مبلغ، حساب، **ساعت و دقیقهٔ واریز** (قابل ویرایش)
 /// و **ساعت و دقیقهٔ ثبت** (خودکار). هر دو در پروفایل جدا نمایش داده می‌شوند.
+///
+/// تصمیم محصول (۱.۱۵.۳): در پرداخت حقوق **پروژه انتخاب نمی‌شود**؛ حقوق مال
+/// خودِ شخص است. هزینهٔ دستمزد هر شیفت همان لحظهٔ ثبت کارکرد روی همان پروژه
+/// در حساب و کتاب پروژه ثبت می‌شود و این پرداخت تنها بدهی کارمند را تسویه
+/// می‌کند (سند نقدی: بانک ← بدهی کارمند).
 Future<void> showSalaryPaymentSheet(
   BuildContext context,
   WidgetRef? ref,
@@ -34,8 +38,6 @@ Future<void> showSalaryPaymentSheet(
   final desc = TextEditingController();
   String? accountId;
   final accounts = await AppDatabase.query('accounts');
-  final projects = await AppDatabase.query('projects', where: "status != 'آرشیو'", orderBy: 'name');
-  String? projectId;
   final selectedId = fixedEmployeeId ?? e['id'] as String?;
   // زمان واریز (قابل تنظیم) — پیش‌فرض همین لحظه
   final registeredAt = DateTime.now();
@@ -112,23 +114,20 @@ Future<void> showSalaryPaymentSheet(
                 ),
               ]),
               const SizedBox(height: 12),
-              if (projects.isNotEmpty)
-                SearchSelectField(
-                  label: 'تخصیص این پرداخت به پروژه (اختیاری)',
-                  icon: Icons.apartment,
-                  value: projectId,
-                  allowNone: true,
-                  noneLabel: 'بدون پروژه (اداری)',
-                  searchHint: 'نام پروژه را تایپ کنید…',
-                  options: searchOptionsFromRows(
-                    projects,
-                    label: (x) => (x['name'] ?? '').toString(),
-                    subtitle: (x) => (x['client_name'] ?? '').toString(),
-                    keywords: (x) => '${x['code'] ?? ''}',
+              // یادآوری: پروژه اینجا انتخاب نمی‌شود — هزینهٔ شیفت‌ها همان زمان
+              // روی پروژهٔ خودشان ثبت شده و این واریز فقط بدهی شخص را می‌بندد.
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.info_outline, size: 14, color: AppColors.info),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'پروژه‌ای انتخاب نمی‌شود: دستمزد هر شیفت همان زمان روی حساب پروژهٔ همان شیفت ثبت شده است؛ '
+                    'این پرداخت فقط حقوق خودِ ${e['first_name']} را تسویه می‌کند.',
+                    style: TextStyle(fontSize: 10, height: 1.6, color: AppColors.textMuted(Theme.of(c).brightness)),
                   ),
-                  onChanged: (v) => setState(() => projectId = v),
                 ),
-              if (projects.isNotEmpty) const SizedBox(height: 12),
+              ]),
+              const SizedBox(height: 12),
               TextField(controller: tracking, decoration: const InputDecoration(labelText: 'شماره پیگیری')),
               const SizedBox(height: 12),
               TextField(controller: desc, decoration: const InputDecoration(labelText: 'توضیحات')),
@@ -167,7 +166,8 @@ Future<void> showSalaryPaymentSheet(
                       'method': 'واریز',
                       'tracking_number': tracking.text,
                       'description': desc.text,
-                      'project_id': projectId,
+                      // حقوق مال شخص است، نه پروژه — تخصیص پروژه اینجا معنا ندارد
+                      'project_id': null,
                       'created_at': createdIso,
                     });
                     // سند نقدی: انتقال از بانک به بدهی کارمند (نه هزینه)
@@ -179,7 +179,7 @@ Future<void> showSalaryPaymentSheet(
                       'date': paidAt,
                       'time': PersianUtils.formatClock(depositTime),
                       'account_id': accountId,
-                      'project_id': projectId,
+                      'project_id': null,
                       'employee_id': selectedId,
                       'person_name': payee,
                       'source': 'salary',
@@ -195,7 +195,7 @@ Future<void> showSalaryPaymentSheet(
                       entityType: 'salary',
                       entityId: selectedId,
                       employeeId: selectedId,
-                      projectId: projectId,
+                      projectId: null,
                       action: 'پرداخت حقوق',
                       after: PersianUtils.formatMoneyToman(v),
                       note: payee,
