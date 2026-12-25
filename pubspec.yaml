@@ -1,7 +1,7 @@
 name: mykar
 description: "مدیریت هوشمند پروژه‌های تاسیساتی — اپ آفلاین مدیریت پروژه، نیروها، امور مالی و تجهیزات"
 publish_to: 'none'
-version: 1.15.6+16
+version: 1.15.7+17
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

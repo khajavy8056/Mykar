@@ -7,7 +7,8 @@ class FileOpenResult {
   /// آیا برنامهٔ مقصد باز شد
   final bool ok;
 
-  /// کد وضعیت: started | no_viewer | file_missing | uri_failed | start_failed | not_android
+  /// کد وضعیت: chooser | share_sheet | started | no_viewer | file_missing |
+  /// uri_failed | start_failed | not_android
   final String code;
 
   /// متن فنی (فقط برای لاگ)
@@ -20,6 +21,10 @@ class FileOpenResult {
     switch (code) {
       case 'started':
         return 'فایل را با برنامهٔ انتخاب‌شده باز کنید';
+      case 'chooser':
+        return 'برنامهٔ موردنظر را از فهرست انتخاب کنید';
+      case 'share_sheet':
+        return 'برنامه‌ای مخصوص باز کردن این فایل نصب نیست — فهرست برنامه‌ها باز شد؛ یکی را انتخاب کنید';
       case 'no_viewer':
         return 'برنامه‌ای برای باز کردن این نوع فایل روی گوشی نصب نیست — از «اشتراک‌گذاری» استفاده کنید';
       case 'file_missing':
@@ -41,12 +46,19 @@ class FileOpener {
 
   static const MethodChannel _channel = MethodChannel('com.mykar.app/native');
 
-  static Future<FileOpenResult> open(String path, {String mime = '*/*'}) async {
+  static Future<FileOpenResult> open(String path, {String mime = '*/*'}) =>
+      _invoke('openFile', {'path': path, 'mime': mime});
+
+  /// باز کردن فایلی که در پوشهٔ دانلود گوشی ذخیره شده است (content:// یا file://)
+  static Future<FileOpenResult> openUri(String uri, {String mime = '*/*'}) =>
+      _invoke('openUri', {'uri': uri, 'mime': mime});
+
+  static Future<FileOpenResult> _invoke(String method, Map<String, dynamic> args) async {
     if (!Platform.isAndroid) {
       return const FileOpenResult(ok: false, code: 'not_android');
     }
     try {
-      final res = await _channel.invokeMethod('openFile', {'path': path, 'mime': mime});
+      final res = await _channel.invokeMethod(method, args);
       if (res is Map) {
         final code = (res['code'] ?? '').toString();
         return FileOpenResult(

@@ -21,6 +21,26 @@
     <!-- خواندن پیامک‌های بانکی برای ثبت خودکار تراکنش‌ها (اختیاری، با اجازه کاربر) -->
     <uses-permission android:name="android.permission.READ_SMS" />
 
+    <!-- برای «باز کردن» گزارش: دیدن برنامه‌هایی که PDF/اکسل را باز می‌کنند (اندروید ۱۱+) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/pdf" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.ms-excel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application

@@ -14,6 +14,8 @@ Future<void> showExportResultDialog(
   required File file,
   required String title,
   int? sizeBytes,
+  String? displayPath,
+  String? note,
   required Future<bool> Function() onOpen,
   required Future<void> Function() onShare,
 }) async {
@@ -46,7 +48,7 @@ Future<void> showExportResultDialog(
                 Text('مسیر ذخیره:', style: TextStyle(fontSize: 10, color: muted)),
                 const SizedBox(height: 3),
                 SelectableText(
-                  ExportPaths.displayPath(file.path),
+                  displayPath ?? ExportPaths.displayPath(file.path),
                   style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, height: 1.6),
                 ),
                 if (sizeBytes != null) ...[
@@ -56,7 +58,9 @@ Future<void> showExportResultDialog(
               ]),
             ),
             const SizedBox(height: 10),
-            Text('می‌توانید فایل را همین‌جا باز کنید یا برای دیگران بفرستید.',
+            Text(
+                note ??
+                    'می‌توانید فایل را همین‌جا باز کنید یا برای دیگران بفرستید.',
                 style: TextStyle(fontSize: 10.5, color: muted)),
             const SizedBox(height: 12),
             // سه گزینه، تمام‌عرض و پشت‌سرهم تا هیچ‌کدام پنهان یا بریده نشود
@@ -68,7 +72,10 @@ Future<void> showExportResultDialog(
                   final ok = await onOpen();
                   if (!ok && messenger != null) {
                     messenger.showSnackBar(
-                      const SnackBar(content: Text('برنامه‌ای برای باز کردن این فایل پیدا نشد — از «اشتراک‌گذاری» استفاده کنید')),
+                      const SnackBar(
+                        content: Text('برنامه‌ای برای باز کردن این فایل پیدا نشد — دکمهٔ «اشتراک‌گذاری» فهرست برنامه‌ها را باز می‌کند'),
+                        duration: Duration(seconds: 5),
+                      ),
                     );
                   }
                 },

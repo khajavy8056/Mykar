@@ -227,11 +227,25 @@ void main() {
       expect(bootstrap.contains('NotificationEngine.sync'), isTrue);
     });
 
-    test('تنظیمات: صدا و اجازهٔ اعلان و اعلان آزمایشی وجود دارد', () {
+    test('تنظیمات: صدا تنظیم جدا ندارد و اعلان آزمایشی وجود دارد', () {
       final src = read('lib/features/settings/settings_screen.dart');
-      expect(src.contains('صدای اعلان‌ها'), isTrue);
       expect(src.contains('اعلان آزمایشی'), isTrue);
-      expect(src.contains('NotificationEngine.setSound'), isTrue);
+      // تصمیم محصول: صدای اعلان پیش‌فرض و غیرقابل تنظیم است
+      expect(src.contains('صدای اعلان‌ها'), isFalse);
+      expect(src.contains('NotificationEngine.setSound'), isFalse);
+      final bootstrap = read('lib/core/notifications/notification_bootstrap.dart');
+      expect(bootstrap.contains('setSoundEnabled(true)'), isTrue);
+    });
+
+    test('صدای اعلان با usage=alarm می‌آید و کانال‌های بی‌صدای قبلی پاک می‌شوند', () {
+      final src = read('lib/core/notifications/local_notifications.dart');
+      expect(src.contains("soundChannelId = 'mykar_alerts_sound_v4'"), isTrue);
+      expect(src.contains('AudioAttributesUsage.alarm'), isTrue);
+      expect(src.contains('deleteNotificationChannel'), isTrue);
+      expect(src.contains('prepareAlertChannel'), isTrue);
+      final k = read('android/app/src/main/kotlin/com/mykar/app/MainActivity.kt');
+      expect(k.contains('USAGE_ALARM'), isTrue);
+      expect(k.contains('mykar_alerts_sound_v4'), isTrue);
     });
   });
 }

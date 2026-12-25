@@ -3,10 +3,13 @@ import 'package:flutter/services.dart';
 /// صداهای اختصاصی برنامه — هر رویداد صدای خودش را دارد و فقط پس از
 /// موفقیت قطعی عملیات پخش می‌شود.
 ///
+/// `alert` روی استریم «آلارم» پخش می‌شود؛ یعنی حتی وقتی گوشی بی‌صدا/لرزان است
+/// هم صدای اختصاصی اعلان شنیده می‌شود.
+///
 /// تصمیم محصول: صداها **همیشه فعال** هستند و در تنظیمات قابل خاموش‌کردن نیستند؛
 /// بلندی صدا ۱۰۰٪ است و اگر گوشی در حالت بی‌صدا/لرزان باشد، به‌جای صدا یک
 /// لرزش کوتاهِ اختصاصی همان رویداد اجرا می‌شود.
-enum AppSound { checkin, checkout, income, expense, salary, success }
+enum AppSound { checkin, checkout, income, expense, salary, success, alert, welcome }
 
 extension AppSoundName on AppSound {
   String get channelName => switch (this) {
@@ -16,6 +19,8 @@ extension AppSoundName on AppSound {
         AppSound.expense => 'expense',
         AppSound.salary => 'salary',
         AppSound.success => 'success',
+        AppSound.alert => 'alert',
+        AppSound.welcome => 'welcome',
       };
 
   String get label => switch (this) {
@@ -25,6 +30,8 @@ extension AppSoundName on AppSound {
         AppSound.expense => 'ثبت مخارج',
         AppSound.salary => 'پرداخت حقوق',
         AppSound.success => 'موفقیت عمومی',
+        AppSound.alert => 'اعلان‌های برنامه',
+        AppSound.welcome => 'خوش‌آمدگویی',
       };
 }
 
@@ -39,6 +46,17 @@ class AppSounds {
 
   /// بلندی ثابت ۱۰۰٪ طبق تنظیم پیش‌فرض محصول
   static const double volume = 1.0;
+
+  /// آیا صدای خوش‌آمدگویی در همین اجرای برنامه پخش شده است؟
+  static bool _welcomed = false;
+
+  /// صدای کوتاه و نرم خوش‌آمدگویی — فقط یک‌بار در هر اجرای برنامه.
+  /// تنظیمات ندارد و همیشه پخش می‌شود.
+  static Future<void> welcome() async {
+    if (_welcomed) return;
+    _welcomed = true;
+    await play(AppSound.welcome);
+  }
 
   /// پخش صدا — فقط بعد از موفقیت واقعی عملیات فراخوانی شود.
   /// خروجی: آیا پخش (یا ویبره در حالت بی‌صدا) انجام شد.

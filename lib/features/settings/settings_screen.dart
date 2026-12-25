@@ -30,7 +30,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _theme = 'system';
   bool _pinEnabled = false;
   bool _notifEnabled = true;
-  bool _notifSound = true;
   bool _systemNotifOk = true;
   final Map<NotificationCategory, bool> _notifCats = {};
 
@@ -45,7 +44,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     setState(() {
       _notifEnabled = map['enabled'] != '0';
-      _notifSound = map['sound'] != '0';
       for (final c in NotificationCategory.values) {
         _notifCats[c] = map[c.key] != '0';
       }
@@ -109,17 +107,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
           ),
           if (_notifEnabled)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _notifSound,
-              activeColor: AppColors.secondary,
-              title: const Text('صدای اعلان‌ها', style: TextStyle(fontSize: 13)),
-              subtitle: const Text('اعلان سیستمی با صدای اختصاصی «کار من» می‌آید', style: TextStyle(fontSize: 10)),
-              onChanged: (v) async {
-                setState(() => _notifSound = v);
-                await NotificationEngine.setSound(v);
-                await NotificationBootstrap.refresh(force: true);
-              },
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                const Icon(Icons.music_note, size: 15, color: AppColors.success),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'اعلان‌ها همیشه با صدای اختصاصی «کار من» می‌آیند — حتی وقتی گوشی بی‌صدا است. این صدا تنظیم جدا ندارد.',
+                    style: const TextStyle(fontSize: 10, height: 1.6),
+                  ),
+                ),
+              ]),
             ),
           if (_notifEnabled)
             Container(

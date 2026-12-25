@@ -6,18 +6,22 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
 import androidx.core.app.ActivityCompat
@@ -40,12 +44,15 @@ import java.io.FileOutputStream
  *  - canInstallPackages       → آیا اجازه نصب بسته (منابع ناشناس) داده شده است
  *  - openInstallSettings      → باز کردن صفحه اجازه نصب همین برنامه
  *  - installApk(path)         → باز کردن نصب‌کننده اندروید برای APK دانلودشده
- *  - openFile(path, mime)     → باز کردن فایل خروجی (PDF/اکسل) با برنامهٔ مناسب گوشی
+ *  - openFile(path, mime)     → باز کردن فایل خروجی با برنامهٔ مناسب گوشی
+ *  - openUri(uri, mime)       → باز کردن فایل ذخیره‌شده در پوشهٔ دانلود (content://)
+ *  - saveToDownloads(path, sub, name, mime) → ذخیره در Download/Mykar/<پروژه>/<فایل>
+ *  - prepareAlertChannel()    → ساخت/ترمیم کانال اعلان با صدای اختصاصی (usage=alarm)
  *  - hasSmsPermission         → آیا اجازه خواندن پیامک داده شده است
  *  - requestSmsPermission     → درخواست اجازه خواندن پیامک (پاسخ در قالب وضعیت فعلی)
  *  - readInboxSms(since, limit)→ خواندن پیامک‌های ورودی بانکی (فقط متن/فرستنده/زمان)
  *  - notifyBankSms(title,body)→ اعلان با صداي اختصاصی برنامه (res/raw/mykar_chime)
- *  - playSound(name, volume)  → پخش صدای اختصاصی رویداد (ورود/خروج/دریافت/هزینه/حقوق/موفقیت)
+ *  - playSound(name, volume)  → پخش صدای اختصاصی رویداد (ورود/خروج/دریافت/هزینه/حقوق/موفقیت/اعلان/خوش‌آمدگویی)
  *  - stopSounds               → توقف همهٔ صداها
  */
 class MainActivity : FlutterFragmentActivity() {
@@ -63,6 +70,13 @@ class MainActivity : FlutterFragmentActivity() {
     private var lastSoundAt = 0L
     private var lastSoundName = ""
 
+    // صدای اعلان روی استریم «آلارم» پخش می‌شود تا در حالت بی‌صدا/لرزان هم
+    // شنیده شود (کانال اعلان هم با همان usage ساخته می‌شود).
+    private var alertPool: SoundPool? = null
+    private var alertSoundId = 0
+    private var alertReady = false
+    private var pendingAlertVolume: Float? = null
+
     private fun ensureSounds() {
         if (soundPool != null) return
         val attrs = AudioAttributes.Builder()
@@ -76,7 +90,9 @@ class MainActivity : FlutterFragmentActivity() {
             "income" to R.raw.snd_income,
             "expense" to R.raw.snd_expense,
             "salary" to R.raw.snd_salary,
-            "success" to R.raw.snd_success
+            "success" to R.raw.snd_success,
+            // صدای نرم خوش‌آمدگویی — فقط یک‌بار هنگام باز شدن برنامه
+            "welcome" to R.raw.snd_welcome
         )
         // وقتی نمونه آماده شد: اگر درخواستی در انتظار بود، همان لحظه پخش می‌شود
         pool.setOnLoadCompleteListener { p, sampleId, status ->
@@ -96,10 +112,36 @@ class MainActivity : FlutterFragmentActivity() {
         soundPool = pool
     }
 
+    /** موتور صدای اعلان با usage=alarm (مستقل از حالت بی‌صدا) */
+    private fun ensureAlertPool() {
+        if (alertPool != null) return
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attrs).build()
+        pool.setOnLoadCompleteListener { p, sampleId, status ->
+            if (status == 0 && sampleId == alertSoundId) {
+                alertReady = true
+                pendingAlertVolume?.let { vol ->
+                    pendingAlertVolume = null
+                    try {
+                        p.play(sampleId, vol, vol, 1, 0, 1f)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+        alertSoundId = pool.load(this, R.raw.mykar_chime, 1)
+        alertPool = pool
+    }
+
     /** آماده‌سازی زودهنگام صداها تا اولین پخش در اجرای برنامه از دست نرود */
     private fun warmUpSounds() {
         try {
             ensureSounds()
+        } catch (_: Exception) {}
+        try {
+            ensureAlertPool()
         } catch (_: Exception) {}
     }
 
@@ -153,6 +195,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "income" -> longArrayOf(0, 30, 45, 30)
                 "expense" -> longArrayOf(0, 60)
                 "salary" -> longArrayOf(0, 45, 60, 45)
+                "welcome" -> longArrayOf(0, 30, 50, 20)
                 else -> longArrayOf(0, 35)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -163,8 +206,39 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (_: Exception) {}
     }
 
+    /** پخش صدای اعلان؛ در حالت بی‌صدا هم از استریم آلارم پخش می‌شود */
+    private fun playAlertSound(volume: Float, result: MethodChannel.Result) {
+        try {
+            if (!throttleAllows("alert")) {
+                result.success(false)
+                return
+            }
+            ensureAlertPool()
+            val pool = alertPool
+            val id = alertSoundId
+            if (pool == null || id == 0) {
+                vibrateFor("alert")
+                result.success(false)
+                return
+            }
+            val vol = volume.coerceIn(0f, 1f)
+            if (alertReady) {
+                pool.play(id, vol, vol, 1, 0, 1f)
+            } else {
+                pendingAlertVolume = vol
+            }
+            result.success(true)
+        } catch (e: Exception) {
+            result.success(false)
+        }
+    }
+
     private fun playSound(name: String, volume: Float, result: MethodChannel.Result) {
         try {
+            if (name == "alert") {
+                playAlertSound(volume, result)
+                return
+            }
             if (!throttleAllows(name)) {
                 result.success(false)
                 return
@@ -306,26 +380,31 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(mapOf("ok" to false, "code" to "file_missing"))
                         return@setMethodCallHandler
                     }
-                    val uri = try {
-                        FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                    } catch (e: Exception) {
-                        result.success(mapOf("ok" to false, "code" to "uri_failed", "detail" to e.toString()))
+                    result.success(openFileWithFallback(file, mime))
+                }
+
+                // باز کردن فایلی که در پوشهٔ دانلود ذخیره شده (content:// از MediaStore)
+                "openUri" -> {
+                    val raw = call.argument<String>("uri") ?: ""
+                    val mime = call.argument<String>("mime") ?: "*/*"
+                    if (raw.isEmpty()) {
+                        result.success(mapOf("ok" to false, "code" to "file_missing"))
                         return@setMethodCallHandler
                     }
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, mime)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                            clipData = ClipData.newRawUri(file.name, uri)
-                        }
-                        startActivity(intent)
-                        result.success(mapOf("ok" to true, "code" to "started"))
-                    } catch (e: ActivityNotFoundException) {
-                        result.success(mapOf("ok" to false, "code" to "no_viewer"))
-                    } catch (e: Exception) {
-                        result.success(mapOf("ok" to false, "code" to "start_failed", "detail" to e.toString()))
-                    }
+                    result.success(openUriWithFallback(Uri.parse(raw), mime))
                 }
+
+                // ذخیرهٔ فایل خروجی در پوشهٔ دانلود گوشی: Download/Mykar/<زیرپوشه>/<نام فایل>
+                "saveToDownloads" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    val sub = call.argument<String>("sub")
+                    val name = call.argument<String>("name")
+                    val mime = call.argument<String>("mime") ?: "*/*"
+                    result.success(saveToDownloads(path, sub, name, mime))
+                }
+
+                // ساخت/ترمیم کانال اعلان با صدای اختصاصی و گزارش وضعیت صدا
+                "prepareAlertChannel" -> result.success(prepareAlertChannel())
 
                 "hasSmsPermission" -> result.success(hasSmsPermission())
 
@@ -503,6 +582,270 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
 
+    // ---------------------------------------------------------------------
+    // باز کردن/ذخیرهٔ فایل‌های خروجی (گزارش‌ها)
+    // ---------------------------------------------------------------------
+
+    /** uri قابل اشتراک برای فایل؛ اگر بیرون از مسیرهای FileProvider بود، کپی در cache */
+    private fun shareableUri(file: File): Uri? {
+        return try {
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        } catch (_: IllegalArgumentException) {
+            try {
+                val safe = File(cacheDir, "mykar-open-${file.name}")
+                file.inputStream().use { input -> FileOutputStream(safe).use { out -> input.copyTo(out) } }
+                FileProvider.getUriForFile(this, "$packageName.fileprovider", safe)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    /** فهرست برنامه‌هایی که می‌توانند این uri را با این نوع باز کنند */
+    private fun viewersFor(uri: Uri, mime: String, fileName: String): Int {
+        return try {
+            val probe = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newRawUri(fileName, uri)
+            }
+            packageManager.queryIntentActivities(probe, 0).size
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    /** برگهٔ اشتراک‌گذاری سیستم — وقتی برنامهٔ مناسبی برای «باز کردن» نصب نیست */
+    private fun openShareSheet(uri: Uri, mime: String, fileName: String, title: String): Map<String, Any?> {
+        return try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TITLE, fileName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newRawUri(fileName, uri)
+            }
+            val chooser = Intent.createChooser(send, title)
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(chooser)
+            mapOf("ok" to true, "code" to "share_sheet")
+        } catch (e: ActivityNotFoundException) {
+            mapOf("ok" to false, "code" to "no_viewer")
+        } catch (e: Exception) {
+            mapOf("ok" to false, "code" to "start_failed", "detail" to e.toString())
+        }
+    }
+
+    /**
+     * باز کردن فایل با «برنامهٔ مناسب»:
+     *  ۱) فهرست برنامه‌های همان نوع فایل → اگر چند برنامه بود، انتخابگر باز می‌شود
+     *  ۲) اگر هیچ برنامه‌ای نبود، با نوع «همهٔ فایل‌ها» دوباره تلاش می‌شود
+     *  ۳) اگر باز هم نبود، برگهٔ اشتراک‌گذاری سیستم باز می‌شود تا کاربر خودش
+     *     برنامه را انتخاب کند (پیام «برنامه شناسایی نشد» دیگر بی‌جواب نمی‌ماند)
+     */
+    private fun openWithFallback(uri: Uri, mime: String, fileName: String): Map<String, Any?> {
+        var chosenMime = mime
+        var count = viewersFor(uri, chosenMime, fileName)
+        if (count == 0) {
+            chosenMime = "*/*"
+            count = viewersFor(uri, chosenMime, fileName)
+        }
+        if (count == 0) {
+            return openShareSheet(uri, mime, fileName, "برای باز کردن برنامه‌ای نصب نیست — با یکی از برنامه‌ها باز کنید")
+        }
+        return try {
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, chosenMime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri(fileName, uri)
+            }
+            val chooser = Intent.createChooser(view, "باز کردن با")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(chooser)
+            mapOf("ok" to true, "code" to "chooser", "mime" to chosenMime)
+        } catch (e: ActivityNotFoundException) {
+            openShareSheet(uri, mime, fileName, "انتخاب برنامه برای باز کردن فایل")
+        } catch (e: Exception) {
+            mapOf("ok" to false, "code" to "start_failed", "detail" to e.toString())
+        }
+    }
+
+    private fun openFileWithFallback(file: File, mime: String): Map<String, Any?> {
+        val uri = shareableUri(file) ?: return mapOf("ok" to false, "code" to "uri_failed")
+        return openWithFallback(uri, mime, file.name)
+    }
+
+    private fun openUriWithFallback(uri: Uri, mime: String): Map<String, Any?> {
+        val name = uri.lastPathSegment ?: "file"
+        return try {
+            // برای content:// های MediaStore نیازی به FileProvider نیست
+            if (uri.scheme == "content") {
+                contentResolver.openInputStream(uri)?.close()
+            }
+            openWithFallback(uri, mime, name)
+        } catch (e: Exception) {
+            mapOf("ok" to false, "code" to "file_missing", "detail" to e.toString())
+        }
+    }
+
+    /** نام پوشهٔ امن: کاراکترهای غیرمجاز حذف و طول محدود می‌شود */
+    private fun safeFolderName(raw: String?): String {
+        val base = (raw ?: "").trim().ifEmpty { "گزارش‌ها" }
+        val cleaned = base
+            .replace(Regex("[\\\\/:*?\"<>|]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+        return (if (cleaned.isEmpty()) "گزارش‌ها" else cleaned).take(60)
+    }
+
+    /**
+     * ذخیرهٔ فایل خروجی در پوشهٔ دانلود عمومی گوشی، مرتب‌شده بر اساس پروژه:
+     * `Download/Mykar/<نام پروژه>/<نام فایل>`
+     *
+     * روی اندروید ۱۰+ با MediaStore (بدون نیاز به اجازه) و روی نسخه‌های قدیمی‌تر
+     * با نوشتن مستقیم (در صورت داشتن اجازهٔ حافظه).
+     */
+    private fun saveToDownloads(
+        sourcePath: String,
+        subFolder: String?,
+        displayName: String?,
+        mime: String,
+    ): Map<String, Any?> {
+        val src = File(sourcePath)
+        if (sourcePath.isEmpty() || !src.exists() || src.length() == 0L) {
+            return mapOf("ok" to false, "code" to "file_missing")
+        }
+        val folder = safeFolderName(subFolder)
+        // نام فایل هم باید امن باشد (بدون کاراکتر مسیر)
+        val rawName = (displayName ?: "").trim().ifEmpty { src.name }
+        val name = rawName.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { src.name }
+        val mimeType = if (mime.isEmpty()) "*/*" else mime
+        val relativeDir = "Download/Mykar/$folder"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/Mykar/" + folder
+                    )
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val uri = resolver.insert(collection, values)
+                    ?: return mapOf("ok" to false, "code" to "insert_failed")
+                resolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out) }
+                } ?: return mapOf("ok" to false, "code" to "write_failed")
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+                mapOf(
+                    "ok" to true,
+                    "code" to "saved",
+                    "uri" to uri.toString(),
+                    "path" to "$relativeDir/$name",
+                    "fileName" to name,
+                )
+            } else {
+                val permitted = ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!permitted) {
+                    return mapOf("ok" to false, "code" to "permission_required")
+                }
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Mykar/$folder"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val out = File(dir, name)
+                src.inputStream().use { input -> FileOutputStream(out).use { o -> input.copyTo(o) } }
+                MediaScannerConnection.scanFile(this, arrayOf(out.absolutePath), arrayOf(mimeType), null)
+                mapOf(
+                    "ok" to true,
+                    "code" to "saved",
+                    "uri" to Uri.fromFile(out).toString(),
+                    "path" to "$relativeDir/$name",
+                    "fileName" to name,
+                )
+            }
+        } catch (e: Exception) {
+            mapOf("ok" to false, "code" to "save_failed", "detail" to e.toString())
+        }
+    }
+
+    /**
+     * ساخت یا ترمیم کانال اعلان صدادار «کار من».
+     *
+     * صدای کانال با usage=ALARM تنظیم می‌شود تا حتی وقتی گوشی روی بی‌صدا/لرزان
+     * است هم پخش شود. اگر کانال قبلاً بی‌صدا ساخته شده باشد (تنظیمات کانال در
+     * اندروید تغییرناپذیر است) حذف و از نو ساخته می‌شود.
+     */
+    private fun prepareAlertChannel(): Map<String, Any?> {
+        val channelId = "mykar_alerts_sound_v4"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return mapOf("ok" to true, "id" to channelId, "sound" to true, "recreated" to false)
+        }
+        return try {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val soundUri = Uri.parse("android.resource://$packageName/raw/mykar_chime")
+            var recreated = false
+            val existing = nm.getNotificationChannel(channelId)
+            if (existing != null) {
+                val hasSound = existing.sound != null && existing.importance != NotificationManager.IMPORTANCE_NONE
+                if (!hasSound) {
+                    nm.deleteNotificationChannel(channelId)
+                    recreated = true
+                }
+            }
+            if (nm.getNotificationChannel(channelId) == null) {
+                val channel = NotificationChannel(channelId, "اعلان‌های کار من", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "یادآوری چک، وظیفه، حضور و هشدارهای مالی — با صدای اختصاصی برنامه"
+                    setSound(soundUri, attrs)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 120, 90, 140)
+                    enableLights(false)
+                    setShowBadge(true)
+                }
+                try {
+                    channel.setBypassDnd(true)
+                } catch (_: SecurityException) {
+                }
+                nm.createNotificationChannel(channel)
+            }
+            // کانال‌های نسخه‌های قبلی (که ممکن است بی‌صدا مانده باشند) پاک می‌شوند
+            for (old in listOf(
+                "mykar_alerts_sound_v1", "mykar_alerts_sound_v2", "mykar_alerts_sound_v3",
+                "mykar_alerts_silent_v1", "mykar_alerts_silent_v2", "mykar_alerts_silent_v3",
+            )) {
+                try {
+                    nm.deleteNotificationChannel(old)
+                } catch (_: Exception) {
+                }
+            }
+            val current = nm.getNotificationChannel(channelId)
+            mapOf(
+                "ok" to true,
+                "id" to channelId,
+                "recreated" to recreated,
+                "sound" to (current?.sound != null),
+                "importance" to (current?.importance ?: 0),
+            )
+        } catch (e: Exception) {
+            mapOf("ok" to false, "code" to "channel_failed", "detail" to e.toString())
+        }
+    }
+
     /** رفتن به صفحهٔ اجازهٔ نصب (با fallback به صفحهٔ جزئیات برنامه) */
     private fun openInstallSettingsSafely() {
         try {
@@ -608,21 +951,27 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** اعلان با صداي اختصاصی برنامه (بدون نیاز به سرویس ابری) */
     private fun showBankSmsNotification(title: String, body: String, smsId: String) {
-        val channelId = "mykar_bank_sms_v1"
+        // v2: صدای اختصاصی روی استریم آلارم تا در حالت بی‌صدا/لرزان هم شنیده شود
+        val channelId = "mykar_bank_sms_v2"
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (nm.getNotificationChannel(channelId) == null) {
-                val channel = NotificationChannel(channelId, "پیامک بانکی", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "تراکنش‌هایی که از پیامک بانکی شناسایی می‌شوند"
+                val channel = NotificationChannel(channelId, "پیامک بانکی", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "تراکنش‌هایی که از پیامک بانکی شناسایی می‌شوند — با صدای اختصاصی برنامه"
                     val soundUri = Uri.parse("android.resource://$packageName/raw/mykar_chime")
                     val attrs = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
                     setSound(soundUri, attrs)
                     enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 120, 90, 140)
                 }
                 nm.createNotificationChannel(channel)
+            }
+            try {
+                nm.deleteNotificationChannel("mykar_bank_sms_v1")
+            } catch (_: Exception) {
             }
         }
         val launch = Intent(this, MainActivity::class.java).apply {

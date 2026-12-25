@@ -47,32 +47,44 @@ class DashboardScreen extends ConsumerWidget {
             // هدر گرادیانی — با احترام کامل به نوار وضعیت گوشی
             Container(
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 14, 16, 20),
+              padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 10, 16, 22),
               decoration: const BoxDecoration(gradient: AppColors.headerGradient, borderRadius: BorderRadius.vertical(bottom: Radius.circular(28))),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // ردیف ابزارها بالای هدر؛ سلام و ساعت تمام‌عرض پایین‌تر می‌آیند تا متن بریده نشود
                   Row(
                     children: [
-                      const Expanded(child: _GreetingHeader()),
+                      const _OwnerAvatar(),
+                      const Spacer(),
                       const SectionHelpButton(sectionId: 'dashboard', color: Colors.white, size: 19),
+                      const SizedBox(width: 2),
                       const MoneyVisibilityButton(color: Colors.white, size: 19),
                       IconButton(
                         tooltip: 'اعلان‌ها',
+                        visualDensity: VisualDensity.compact,
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationCenterScreen())),
-                        icon: const Icon(Icons.notifications_outlined, color: Colors.white),
+                        icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 20),
                       ),
-                      IconButton(onPressed: () => onNavigate(4), icon: const Icon(Icons.settings, color: Colors.white)),
-                      const _OwnerAvatar(),
+                      IconButton(
+                        tooltip: 'تنظیمات',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => onNavigate(4),
+                        icon: const Icon(Icons.settings, color: Colors.white, size: 20),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
+                  // سلامِ کامل با فضای کافی (تا دو خط) — دیگر پشت آیکون‌ها جا نمی‌ماند
+                  const _GreetingHeader(),
+                  const SizedBox(height: 16),
                   Row(children: [
                     Expanded(
                       child: _QuickActionButton(
                         label: 'ثبت دریافتی',
                         icon: Icons.south_west,
-                        color: const Color(0xFF2563EB),
+                        // سبز، هم‌رنگ «دریافتی/واریزی» در بقیهٔ برنامه
+                        color: const Color(0xFF16A34A),
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransactionFormScreen(type: 'دریافت'))),
                       ),
                     ),
@@ -486,9 +498,9 @@ class _GreetingHeaderState extends State<_GreetingHeader> {
           Expanded(
             child: Text(
               Greeting.line(now, name),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.bold, height: 1.35),
             ),
           ),
         ]),
