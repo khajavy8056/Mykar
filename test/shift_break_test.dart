@@ -187,11 +187,12 @@ void main() {
     test('نسخهٔ دیتابیس و برنامه هماهنگ‌اند', () {
       expect(AppDatabase.dbVersion, 9);
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec.contains('version: 1.15.7+17'), isTrue);
+      expect(pubspec.contains('version: 1.15.8+18'), isTrue);
       final notes = File('docs/RELEASE_NOTES.md').readAsStringSync();
-      expect(notes.contains('نسخهٔ ۱.۱۵.۶'), isTrue);
-      expect(notes.contains('نسخهٔ ۱.۱۵.۷'), isTrue);
-      expect(notes.contains('استراحت'), isTrue);
+      expect(notes.contains('نسخهٔ ۱.۱۵.۸'), isTrue);
+      final changelog = File('docs/CHANGELOG.md').readAsStringSync();
+      expect(changelog.contains('۱.۱۵.۶'), isTrue);
+      expect(changelog.contains('استراحت'), isTrue);
     });
   });
 

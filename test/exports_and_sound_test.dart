@@ -171,18 +171,20 @@ void main() {
   });
 
   group('نسخه و انتشار', () {
-    test('نسخه ۱.۱۵.۷ هماهنگ است', () {
-      expect(read('pubspec.yaml').contains('version: 1.15.7+17'), isTrue);
-      expect(read('lib/core/app_info.dart').contains("version = '1.15.7'"), isTrue);
-      expect(read('test/about_links_test.dart').contains('version: 1.15.7+17'), isTrue);
+    test('نسخه ۱.۱۵.۸ هماهنگ است', () {
+      expect(read('pubspec.yaml').contains('version: 1.15.8+18'), isTrue);
+      expect(read('lib/core/app_info.dart').contains("version = '1.15.8'"), isTrue);
+      expect(read('test/about_links_test.dart').contains('version: 1.15.8+18'), isTrue);
     });
 
     test('یادداشت‌های انتشار همهٔ تغییرات این دور را دارند', () {
       final notes = read('docs/RELEASE_NOTES.md');
-      expect(notes.contains('نسخهٔ ۱.۱۵.۷'), isTrue);
-      expect(notes.contains('Download/Mykar'), isTrue);
-      expect(notes.contains('خوش‌آمدگویی'), isTrue);
-      expect(notes.contains('فول‌اسکرین'), isTrue);
+      expect(notes.contains('نسخهٔ ۱.۱۵.۸'), isTrue);
+      expect(notes.contains('mykar-universal-release.apk'), isTrue);
+      final changelog = read('docs/CHANGELOG.md');
+      expect(changelog.contains('Download/Mykar'), isTrue);
+      expect(changelog.contains('خوش‌آمدگویی'), isTrue);
+      expect(changelog.contains('فول‌اسکرین'), isTrue);
     });
   });
 }
