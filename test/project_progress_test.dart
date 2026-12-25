@@ -77,6 +77,81 @@ void main() {
     });
   });
 
+  group('تنظیم دقیق یک‌درصدی', () {
+    testWidgets('دکمهٔ + یک درصد اضافه می‌کند و ذخیره می‌کند', (t) async {
+      final saved = <int>[];
+      await t.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              child: ProjectProgressEditor(projectId: 'p1', value: 40, onSave: (v) async => saved.add(v)),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await t.tap(find.byIcon(Icons.add));
+      await t.pumpAndSettle();
+      expect(saved, [41]);
+      expect(find.textContaining('۴۱'), findsWidgets);
+    });
+
+    testWidgets('دکمهٔ − یک درصد کم می‌کند', (t) async {
+      final saved = <int>[];
+      await t.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              child: ProjectProgressEditor(projectId: 'p1', value: 40, onSave: (v) async => saved.add(v)),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await t.tap(find.byIcon(Icons.remove));
+      await t.pumpAndSettle();
+      expect(saved, [39]);
+    });
+
+    testWidgets('کشیدن تا انتهای راست ۱۰۰٪ و تا انتهای چپ ۰٪ می‌دهد', (t) async {
+      final saved = <int>[];
+      await t.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                child: ProjectProgressEditor(projectId: 'p1', value: 50, onSave: (v) async => saved.add(v)),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      final bar = t.getRect(find.byType(ProjectProgressEditor));
+      final y = bar.center.dy;
+
+      var g = await t.startGesture(Offset(bar.left + 20, y));
+      await t.pump(const Duration(milliseconds: 600));
+      await g.moveTo(Offset(bar.right + 40, y)); // بیرون از نوار → باید ۱۰۰ شود
+      await t.pump();
+      await g.up();
+      await t.pumpAndSettle();
+
+      g = await t.startGesture(Offset(bar.right - 20, y));
+      await t.pump(const Duration(milliseconds: 600));
+      await g.moveTo(Offset(bar.left - 40, y)); // بیرون از نوار → باید ۰ شود
+      await t.pump();
+      await g.up();
+      await t.pumpAndSettle();
+
+      expect(saved.first, 100);
+      expect(saved.last, 0);
+    });
+  });
+
   group('اتصال به پروفایل پروژه', () {
     test('صفحهٔ جزئیات پروژه از همین ویرایشگر استفاده می‌کند', () {
       final src = File('lib/features/projects/projects_screen.dart').readAsStringSync();

@@ -57,7 +57,16 @@ class _ProjectProgressEditorState extends ConsumerState<ProjectProgressEditor> {
     if (next != _percent) setState(() => _percent = next);
   }
 
-  Future<void> _save() async {
+  /// تغییر دقیق یک‌درصدی (۰ تا ۱۰۰) با دکمه‌های کنار عدد
+  Future<void> _step(int delta) async {
+    final next = (_percent + delta).clamp(0, 100);
+    if (next == _percent) return;
+    HapticFeedback.selectionClick();
+    setState(() => _percent = next);
+    await _save(silent: true);
+  }
+
+  Future<void> _save({bool silent = false}) async {
     setState(() {
       _dragging = false;
       _saving = true;
@@ -76,7 +85,7 @@ class _ProjectProgressEditorState extends ConsumerState<ProjectProgressEditor> {
       await AppDatabase.logAudit('projects', widget.projectId, 'progress', 'پیشرفت: $_percent٪');
       ref.invalidate(projectDetailProvider(widget.projectId));
       ref.invalidate(projectsProvider);
-      if (!mounted) return;
+      if (!mounted || silent) return;
       showAppSnack(context, 'پیشرفت پروژه روی ${PersianUtils.toFaNum(_percent)}٪ ذخیره شد');
     } catch (e) {
       if (!mounted) return;
@@ -96,14 +105,19 @@ class _ProjectProgressEditorState extends ConsumerState<ProjectProgressEditor> {
       Row(children: [
         const Text('پیشرفت پروژه', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         const Spacer(),
-        Text(
-          PersianUtils.percentText(_percent.toDouble()),
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: _dragging ? AppColors.danger : color,
+        _StepButton(icon: Icons.remove, tooltip: 'یک درصد کمتر', onTap: _saving ? null : () => _step(-1)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            PersianUtils.percentText(_percent.toDouble()),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: _dragging ? AppColors.danger : color,
+            ),
           ),
         ),
+        _StepButton(icon: Icons.add, tooltip: 'یک درصد بیشتر', onTap: _saving ? null : () => _step(1)),
       ]),
       const SizedBox(height: 6),
       LayoutBuilder(builder: (c, constraints) {
@@ -159,9 +173,39 @@ class _ProjectProgressEditorState extends ConsumerState<ProjectProgressEditor> {
             ? 'در حال ذخیره…'
             : (_dragging
                 ? 'رها کن تا ذخیره شود'
-                : 'برای تغییر، انگشت را روی نوار نگه دار و بکش (بدون رفتن به ویرایش)'),
+                : 'نگه دار و بکش، یا با − / + دقیق یک‌درصد تنظیم کن (از ۰ تا ۱۰۰)'),
         style: TextStyle(fontSize: 9.5, height: 1.6, color: _dragging ? AppColors.danger : muted),
       ),
     ]);
+  }
+}
+
+/// دکمهٔ ریز − / + برای تنظیم دقیق یک‌درصدی پیشرفت
+class _StepButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  const _StepButton({required this.icon, required this.tooltip, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.textMuted(Theme.of(context).brightness);
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.primary.withOpacity(0.10),
+            border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+          ),
+          child: Icon(icon, size: 15, color: onTap == null ? muted : AppColors.primary),
+        ),
+      ),
+    );
   }
 }
