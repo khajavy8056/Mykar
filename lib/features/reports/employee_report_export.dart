@@ -493,21 +493,29 @@ Future<Uint8List> buildXlsxInBackground(EmployeeReport report) async {
   }
 }
 
-/// ساخت و ذخیرهٔ فایل خروجی در پوشهٔ استاندارد برنامه.
+/// ساخت و ذخیرهٔ فایل خروجی، هم داخل برنامه و هم در پوشهٔ دانلود گوشی.
 ///
-/// مسیر: `<اسناد برنامه>/Mykar/گزارش‌ها/<نام فایل>.<پسوند>`
+///  - نسخهٔ داخلی: `<اسناد برنامه>/Mykar/گزارش‌ها/<نام فایل>.<پسوند>`
+///  - نسخهٔ مرتب در گوشی: `Download/Mykar/<نام پروژه>/<نام فایل>.<پسوند>`
+///
 /// اگر فایل هم‌نام باشد، نسخهٔ شماره‌دار ساخته می‌شود و هیچ فایلی پاک نمی‌شود.
-Future<File> saveEmployeeReportFile(
+Future<SavedExport> saveEmployeeReportFile(
   EmployeeReport report,
-  EmployeeReportFileKind kind,
-) async {
+  EmployeeReportFileKind kind, {
+  String? folder,
+}) async {
   final dir = await ExportPaths.reportsDirectory();
   final file = ExportPaths.uniqueFile(dir, report.fileBaseName, kind.extension);
   final bytes = kind == EmployeeReportFileKind.pdf
       ? await buildEmployeeReportPdf(report)
       : await buildXlsxInBackground(report);
   await file.writeAsBytes(bytes, flush: true);
-  return file;
+  // کپی مرتب در پوشهٔ دانلود گوشی، داخل پوشهٔ همان پروژه
+  return ExportPaths.publishToDownloads(
+    file,
+    folder: folder ?? ExportPaths.reportsFolder,
+    mime: kind.mime,
+  );
 }
 
 /// برگهٔ اشتراک‌گذاری سیستم برای فایل ساخته‌شده

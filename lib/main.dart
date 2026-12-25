@@ -12,6 +12,7 @@ import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/notifications/notification_bootstrap.dart';
 import 'core/settings/app_sounds.dart';
+import 'core/system/full_screen.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/clock_service.dart';
@@ -24,6 +25,8 @@ import 'features/settings/lock_screen.dart';
 /// مدیریت خطا انجام می‌شود تا برنامه هرگز روی صفحه اسپلش گیر نکند.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // برنامه در حالت تمام‌صفحه باز می‌شود (نوارها با کشیدن از لبه ظاهر می‌شوند)
+  FullScreenMode.enable();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     AppDatabase.logStartupError(details.exceptionAsString(), details.stack);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/export/export_result_dialog.dart';
+import '../../core/export/export_paths.dart';
 import '../../core/export/file_opener.dart';
 import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
@@ -158,16 +159,24 @@ class _EmployeeReportScreenState extends ConsumerState<EmployeeReportScreen> {
     if (report == null || _exporting) return;
     setState(() => _exporting = true);
     try {
-      final file = await saveEmployeeReportFile(report, kind);
+      // فایل هم داخل برنامه و هم در پوشهٔ دانلود گوشی، داخل پوشهٔ همین پروژه ذخیره می‌شود
+      final folder = await ExportPaths.folderForProject(_projectId.isEmpty ? null : _projectId);
+      final saved = await saveEmployeeReportFile(report, kind, folder: folder);
+      final file = saved.localFile;
       if (!mounted) return;
       setState(() => _exporting = false);
       await showExportResultDialog(
         context,
         file: file,
+        displayPath: saved.displayPath,
+        note: saved.note,
         title: 'گزارش ${kind.label} ساخته شد',
         sizeBytes: file.existsSync() ? file.lengthSync() : null,
         onOpen: () async {
-          final result = await FileOpener.open(file.path, mime: kind.mime);
+          final uri = saved.uri;
+          final result = uri != null
+              ? await FileOpener.openUri(uri, mime: kind.mime)
+              : await FileOpener.open(file.path, mime: kind.mime);
           return result.ok;
         },
         onShare: () => shareEmployeeReportFile(file, kind),

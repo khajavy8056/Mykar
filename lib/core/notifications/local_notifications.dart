@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
+import '../settings/app_sounds.dart';
 
 /// اعلان‌های **سیستمی** «کار من» — با کانال و صداي مخصوص خودشان.
 ///
@@ -17,24 +20,31 @@ import 'package:timezone/timezone.dart' as tz;
 class LocalNotifications {
   static final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
 
-  /// شناسهٔ کانال صدادار (نسخه‌دار تا تنظیمات صدا/کانال دوباره اعمال شود)
-  static const String soundChannelId = 'mykar_alerts_sound_v3';
-  static const String silentChannelId = 'mykar_alerts_silent_v3';
+  /// شناسهٔ کانال صدادار (نسخه‌دار تا تنظیمات صدا/کانال دوباره اعمال شود).
+  /// v4: صدا با usage=ALARM ساخته می‌شود تا در حالت بی‌صدا/لرزان هم شنیده شود.
+  static const String soundChannelId = 'mykar_alerts_sound_v4';
+  static const String silentChannelId = 'mykar_alerts_silent_v4';
   static const String soundChannelName = 'اعلان‌های کار من';
   static const String silentChannelName = 'اعلان‌های بی‌صدا';
 
   /// نام فایل صدا در `res/raw` (بدون پسوند)
   static const String soundRawName = 'mykar_chime';
 
+  static const MethodChannel _native = MethodChannel('com.mykar.app/native');
+
   static bool _ready = false;
   static bool _soundEnabled = true;
   static bool _permissionAsked = false;
+
+  /// آیا کانال اعلان روی گوشی صدای اختصاصی دارد؟ (اگر نه، خودمان صدا می‌زنیم)
+  static bool _channelHasSound = true;
 
   /// مسیر/شناسهٔ اعلانی که کاربر روی آن زده است (برای رفتن به همان صفحه)
   static final ValueNotifier<String?> tappedPayload = ValueNotifier<String?>(null);
 
   static bool get isReady => _ready;
   static bool get soundEnabled => _soundEnabled;
+  static bool get channelHasSound => _channelHasSound;
 
   static void setSoundEnabled(bool value) => _soundEnabled = value;
 
@@ -74,23 +84,49 @@ class LocalNotifications {
 
   static Future<void> _createChannels() async {
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    // صدای کانال با usage=ALARM تنظیم می‌شود: در حالت بی‌صدا/لرزان هم پخش می‌شود.
     await android?.createNotificationChannel(const AndroidNotificationChannel(
       soundChannelId,
       soundChannelName,
-      description: 'یادآوری چک، وظیفه، حضور و هشدارهای مالی — با صدا',
-      importance: Importance.high,
+      description: 'یادآوری چک، وظیفه، حضور و هشدارهای مالی — با صدای اختصاصی برنامه',
+      importance: Importance.max,
       playSound: true,
       sound: RawResourceAndroidNotificationSound(soundRawName),
       enableVibration: true,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
     ));
     await android?.createNotificationChannel(const AndroidNotificationChannel(
       silentChannelId,
       silentChannelName,
       description: 'همان اعلان‌های کار من، بدون صدا',
-      importance: Importance.high,
+      importance: Importance.max,
       playSound: false,
       enableVibration: true,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
     ));
+    // حذف کانال‌های نسخه‌های قبل؛ تنظیمات صدا در اندروید روی کانال قفل می‌شود و
+    // کانال قدیمیِ بی‌صدا باعث می‌شد اعلان‌ها بی‌صدا بمانند.
+    for (final legacy in const [
+      'mykar_alerts_sound_v1',
+      'mykar_alerts_sound_v2',
+      'mykar_alerts_sound_v3',
+      'mykar_alerts_silent_v1',
+      'mykar_alerts_silent_v2',
+      'mykar_alerts_silent_v3',
+    ]) {
+      try {
+        await android?.deleteNotificationChannel(legacy);
+      } catch (_) {}
+    }
+    // لایهٔ بومی هم کانال را می‌سازد/ترمیم می‌کند و می‌گوید صدا روی کانال هست یا نه
+    try {
+      final res = await _native.invokeMethod('prepareAlertChannel');
+      if (res is Map && res['sound'] is bool) {
+        _channelHasSound = res['sound'] as bool;
+      }
+    } catch (_) {
+      _channelHasSound = true;
+    }
   }
 
   /// درخواست اجازهٔ اعلان (اندروید ۱۳+ و iOS)
@@ -130,6 +166,11 @@ class LocalNotifications {
     if (!_ready) return;
     try {
       await _plugin.show(id, title, body, _details(withSound), payload: payload);
+      // اگر کانال گوشی صدای اختصاصی نداشت (کانال قدیمی/بی‌صدا)، صدا را خودمان
+      // با استریم آلارم پخش می‌کنیم تا اعلان هیچ‌وقت بی‌صدا نماند.
+      if (withSound && _soundEnabled && !_channelHasSound) {
+        await AppSounds.play(AppSound.alert);
+      }
     } catch (e) {
       debugPrint('LocalNotifications.show failed: $e');
     }
@@ -195,11 +236,13 @@ class LocalNotifications {
         sound ? soundChannelId : silentChannelId,
         sound ? soundChannelName : silentChannelName,
         channelDescription: 'یادآوری‌های برنامهٔ کار من',
-        importance: Importance.high,
-        priority: Priority.high,
+        importance: Importance.max,
+        priority: Priority.max,
         playSound: sound,
         enableVibration: true,
         sound: sound ? const RawResourceAndroidNotificationSound(soundRawName) : null,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        category: AndroidNotificationCategory.reminder,
         color: const Color(0xFF1D4ED8),
         visibility: NotificationVisibility.public,
       ),

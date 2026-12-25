@@ -31,7 +31,8 @@ class NotificationBootstrap {
     try {
       await LocalNotifications.init(requestPermission: requestPermission);
       final settings = await NotificationEngine.settings();
-      LocalNotifications.setSoundEnabled(settings['sound'] != '0');
+      // صدا همیشه روشن است؛ تنظیم جداگانه ندارد
+      LocalNotifications.setSoundEnabled(true);
 
       if (settings['enabled'] == '0') {
         await LocalNotifications.cancelAll();

@@ -13,6 +13,7 @@ import '../../core/data_revision.dart';
 import '../../core/providers.dart';
 import '../../core/media/stock_image_service.dart';
 import '../../core/settings/app_sounds.dart';
+import '../../core/system/full_screen.dart';
 import '../../core/theme/app_colors.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../finance/finance_screen.dart';
@@ -65,6 +66,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // صداها را زود آماده می‌کنیم تا اولین رویداد هم صدا داشته باشد
     Timer(const Duration(seconds: 2), () => AppSounds.warmUp());
     Timer(const Duration(seconds: 6), () => AppSounds.warmUp());
+    // صدای کوتاه و نرم خوش‌آمدگویی — یک‌بار در هر اجرای برنامه (بدون تنظیمات)
+    Timer(const Duration(milliseconds: 1400), () => AppSounds.welcome());
     // هر بار اینترنت وصل شد، تلاش دوباره (بدون معطل کردن کاربر)
     try {
       _netSub = Connectivity().onConnectivityChanged.listen((results) {
@@ -87,6 +90,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       NotificationBootstrap.refresh(force: true);
       // پس از بازگشت از پس‌زمینه، موتور صدا دوباره گرم می‌شود
       AppSounds.warmUp();
+      // بعضی گوشی‌ها پس از بازگشت نوارها را برمی‌گردانند: فول‌اسکرین دوباره اعمال می‌شود
+      FullScreenMode.enable();
     }
   }
 
