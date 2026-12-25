@@ -24,6 +24,7 @@ import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
 import '../../core/widgets/expandable_row.dart';
 import '../attendance/attendance_screen.dart';
+import '../attendance/shift_pause.dart';
 import '../finance/transaction_form_screen.dart';
 import '../finance/transactions_screen.dart';
 import '../../core/settings/money_visibility.dart';
@@ -921,6 +922,9 @@ class _StaffTabState extends State<_StaffTab> {
                           icon: const Icon(Icons.logout, size: 14),
                           label: const Text('ثبت خروج', style: TextStyle(fontSize: 10.5)),
                         ),
+                      // دکمهٔ ریز استراحت — فقط برای شیفت بازِ امروز
+                      if (open != null)
+                        ShiftPauseButton(attendance: open, withLabel: true, onChanged: _refresh),
                     ]),
                   ],
                 ),

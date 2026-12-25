@@ -67,6 +67,15 @@ class IntegrityRules {
   }
 
   /// دلیل رد شدن ثبت ورود یک نفر در ثبت گروهی (یا null اگر مجاز باشد)
+  /// قانون چند-شیفتی: در یک روز می‌توان چند بار ورود/خروج ثبت کرد
+  /// (شیفت صبح، عصر، شب). تنها چیزی که مانع ورود بعدی است، **رکورد باز**
+  /// قبلی است؛ بعد از ثبت خروج، همان شخص آزاد است دوباره ورود بزند.
+  static String? attendanceOpenBlockReason({required bool hasOpenRecord}) {
+    if (hasOpenRecord) return 'رکورد باز — اول خروج ثبت کنید';
+    return null;
+  }
+
+  /// (قاعدهٔ قدیمی — فقط برای سازگاری؛ دیگر برای «تکرار در همان روز» استفاده نمی‌شود)
   static String? attendanceBlockReason({
     required bool hasOpenRecord,
     required bool duplicateSameDay,

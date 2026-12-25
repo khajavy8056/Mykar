@@ -118,11 +118,17 @@ void main() {
     expect(tb.difference.abs(), lessThanOrEqualTo(1), reason: 'جمع بدهکار و بستانکار باید برابر باشد');
   });
 
-  group('قرارداد اسکیمای دیتابیس (نسخه ۸)', () {
+  group('قرارداد اسکیمای دیتابیس (نسخه ۹)', () {
     final src = File('lib/core/database/app_database.dart').readAsStringSync();
 
-    test('نسخهٔ دیتابیس ۸ است', () {
-      expect(src.contains('static const int dbVersion = 8;'), isTrue);
+    test('نسخهٔ دیتابیس ۹ است', () {
+      expect(src.contains('static const int dbVersion = 9;'), isTrue);
+    });
+
+    test('مایگریشن v9 ستون استراحت را اضافه می‌کند', () {
+      expect(src.contains('if (oldVersion < 9)'), isTrue);
+      expect(src.contains("_addColumnIfMissing(db, 'attendance', 'break_started_at', 'TEXT')"), isTrue);
+      expect(src.contains("['attendance', 'break_started_at', 'TEXT']"), isTrue);
     });
 
     test('مایگریشن v8 فقط ستون اضافه می‌کند (بدون حذف/بازسازی جدول)', () {
