@@ -67,6 +67,10 @@ void main() {
         attendance: attendance,
         salaryPayments: salaryPayments,
         projects: [project('p1', 'پروژه یک'), project('p2', 'پروژه دو')],
+        inventoryItems: const [],
+        inventoryMovements: const [],
+        tools: const [],
+        toolEvents: const [],
       );
 
   group('هزینهٔ دستمزد همان لحظهٔ کارکرد، روی پروژهٔ همان شیفت', () {
@@ -122,6 +126,10 @@ void main() {
         attendance: attendance,
         salaryPayments: [payment],
         projects: [project('p1', 'پروژه یک'), project('p2', 'پروژه دو')],
+        inventoryItems: const [],
+        inventoryMovements: const [],
+        tools: const [],
+        toolEvents: const [],
       );
       final p1 = withCash.projectPnlBase({'id': 'p1', 'name': 'پروژه یک', 'contract_amount': 100000000, 'progress': 20, 'status': 'فعال'});
       expect(p1.laborCost, 1600000);
