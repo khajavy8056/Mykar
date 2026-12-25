@@ -45,6 +45,7 @@ List<ScheduledNotice> planNotifications({
   int maxItems = 48,
 }) {
   final out = <ScheduledNotice>[];
+  if (settings['enabled'] == '0') return out;
   bool catOn(String key) => (settings['notif_cat_$key'] ?? '1') != '0';
 
   String money(int amount) {

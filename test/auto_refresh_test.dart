@@ -46,6 +46,7 @@ void main() {
         'title': 'جاری',
         'initial_balance': 1000000,
         'created_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
       });
       await AppDatabase.update('accounts', {'title': 'جاری ۲'}, where: 'id = ?', whereArgs: ['a1']);
       await AppDatabase.delete('accounts', where: 'id = ?', whereArgs: ['a1']);
@@ -64,6 +65,7 @@ void main() {
           'title': 'پس‌انداز',
           'initial_balance': 0,
           'created_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
         });
       });
       await Future.delayed(const Duration(milliseconds: 50));
@@ -80,6 +82,7 @@ void main() {
         'title': 'جاری',
         'initial_balance': 50000000,
         'created_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
       });
 
       final container = ProviderContainer();

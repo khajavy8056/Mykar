@@ -12,10 +12,12 @@ void main() {
   Map<String, String> settings({bool enabled = true, bool sound = true}) => {
         'enabled': enabled ? '1' : '0',
         'sound': sound ? '1' : '0',
-        'system': '1',
-        'finance': '1',
-        'project': '1',
-        'attendance': '1',
+        'notif_cat_system': '1',
+        'notif_cat_finance': '1',
+        'notif_cat_project': '1',
+        'notif_cat_attendance': '1',
+        'notif_cat_inventory': '1',
+        'notif_cat_tool': '1',
       };
 
   group('شناسهٔ پایدار', () {
@@ -160,7 +162,26 @@ void main() {
         ],
         tasks: const [],
         attendance: const [],
-        settings: {'finance': '0', 'system': '0', 'project': '0', 'attendance': '0'},
+        settings: {
+          'notif_cat_finance': '0',
+          'notif_cat_system': '0',
+          'notif_cat_project': '0',
+          'notif_cat_attendance': '0',
+        },
+        employeeNames: const {},
+        now: now,
+      );
+      expect(plan, isEmpty);
+    });
+
+    test('اعلان‌های خاموش یعنی هیچ زمان‌بندی‌ای ساخته نشود', () {
+      final plan = planNotifications(
+        cheques: [
+          {'id': 'c1', 'amount': 1, 'due_date': '2026-06-20', 'status': 'در جریان'},
+        ],
+        tasks: const [],
+        attendance: const [],
+        settings: settings(enabled: false),
         employeeNames: const {},
         now: now,
       );
