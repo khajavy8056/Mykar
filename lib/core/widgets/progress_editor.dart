@@ -9,6 +9,9 @@ import '../utils/error_text.dart';
 import '../utils/persian_utils.dart';
 import 'common_widgets.dart';
 
+/// کلید ناحیهٔ کشیدن نوار پیشرفت (برای تست و پیدا کردن دقیق محدودهٔ نوار)
+const Key progressDragAreaKey = ValueKey('progress-drag-area');
+
 /// درصد پیشرفت از فاصلهٔ افقی لمس (۰ تا ۱۰۰).
 ///
 /// جدا و خالص است تا هم قابل تست باشد و هم در هر عرض صفحه درست کار کند.
@@ -123,6 +126,7 @@ class _ProjectProgressEditorState extends ConsumerState<ProjectProgressEditor> {
       LayoutBuilder(builder: (c, constraints) {
         final width = constraints.maxWidth;
         return GestureDetector(
+          key: progressDragAreaKey,
           behavior: HitTestBehavior.opaque,
           onLongPressStart: (d) {
             HapticFeedback.selectionClick();

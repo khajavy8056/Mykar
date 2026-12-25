@@ -6,8 +6,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mykar/core/widgets/progress_editor.dart';
 
 /// پیشرفت پروژه باید از خود پروفایل، با **نگه‌داشتن و کشیدن** روی نوار عوض شود
-/// (بدون رفتن به فرم ویرایش).
+/// (بدون رفتن به فرم ویرایش)، دقیق تا ۱ درصد و در بازهٔ ۰ تا ۱۰۰.
 void main() {
+  Widget host(Widget child, {double width = 240}) => ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(width: width, child: child),
+            ),
+          ),
+        ),
+      );
+
   group('محاسبهٔ درصد از موقعیت انگشت', () {
     test('۰٪ در ابتدا، ۵۰٪ در وسط، ۱۰۰٪ در انتها', () {
       expect(progressPercentFromDx(0, 200), 0);
@@ -24,71 +35,37 @@ void main() {
       expect(progressPercentFromDx(50, 0), 0);
     });
 
-    test('درصدها گِرد می‌شوند', () {
+    test('دقت یک درصدی دارد', () {
       expect(progressPercentFromDx(199, 200), 100);
       expect(progressPercentFromDx(1, 200), 1);
       expect(progressPercentFromDx(74, 200), 37);
+      expect(progressPercentFromDx(2, 200), 1);
+      expect(progressPercentFromDx(102, 200), 51);
     });
   });
 
-  group('نوار پیشرفت تعاملی', () {
+  group('نمایش', () {
     testWidgets('درصد فعلی و راهنمای «نگه دار و بکش» نمایش داده می‌شود', (t) async {
-      await t.pumpWidget(const ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: SizedBox(width: 300, child: ProjectProgressEditor(projectId: 'p1', value: 40)),
-          ),
-        ),
-      ));
+      await t.pumpWidget(host(const ProjectProgressEditor(projectId: 'p1', value: 40)));
       await t.pumpAndSettle();
       expect(find.text('پیشرفت پروژه'), findsOneWidget);
       expect(find.textContaining('نگه دار و بکش'), findsOneWidget);
+      expect(find.textContaining('۴۰'), findsWidgets);
     });
 
-    testWidgets('لمس طولانی + کشیدن، درصد را عوض می‌کند و رها کردن ذخیره می‌کند', (t) async {
-      int? saved;
-      await t.pumpWidget(ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 200,
-              child: ProjectProgressEditor(
-                projectId: 'p1',
-                value: 10,
-                onSave: (v) async => saved = v,
-              ),
-            ),
-          ),
-        ),
-      ));
+    testWidgets('دکمه‌های − و + کنار عدد هستند', (t) async {
+      await t.pumpWidget(host(const ProjectProgressEditor(projectId: 'p1', value: 40)));
       await t.pumpAndSettle();
-
-      final center = t.getCenter(find.byType(ProjectProgressEditor));
-      final gesture = await t.startGesture(center);
-      await t.pump(const Duration(milliseconds: 600)); // فعال شدن لمس طولانی
-      await gesture.moveTo(center + const Offset(60, 0));
-      await t.pump();
-      expect(find.textContaining('رها کن تا ذخیره شود'), findsOneWidget);
-
-      await gesture.up();
-      await t.pumpAndSettle();
-      expect(saved, isNotNull, reason: 'رها کردن باید ذخیره کند');
-      expect(saved!, greaterThan(10), reason: 'پیشرفت باید بیشتر شده باشد');
+      expect(find.byIcon(Icons.add), findsOneWidget);
+      expect(find.byIcon(Icons.remove), findsOneWidget);
     });
   });
 
-  group('تنظیم دقیق یک‌درصدی', () {
+  group('تنظیم دقیق یک‌درصدی با − / +', () {
     testWidgets('دکمهٔ + یک درصد اضافه می‌کند و ذخیره می‌کند', (t) async {
       final saved = <int>[];
-      await t.pumpWidget(ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              child: ProjectProgressEditor(projectId: 'p1', value: 40, onSave: (v) async => saved.add(v)),
-            ),
-          ),
-        ),
+      await t.pumpWidget(host(
+        ProjectProgressEditor(projectId: 'p1', value: 40, onSave: (v) async => saved.add(v)),
       ));
       await t.pumpAndSettle();
       await t.tap(find.byIcon(Icons.add));
@@ -99,15 +76,8 @@ void main() {
 
     testWidgets('دکمهٔ − یک درصد کم می‌کند', (t) async {
       final saved = <int>[];
-      await t.pumpWidget(ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              child: ProjectProgressEditor(projectId: 'p1', value: 40, onSave: (v) async => saved.add(v)),
-            ),
-          ),
-        ),
+      await t.pumpWidget(host(
+        ProjectProgressEditor(projectId: 'p1', value: 40, onSave: (v) async => saved.add(v)),
       ));
       await t.pumpAndSettle();
       await t.tap(find.byIcon(Icons.remove));
@@ -115,40 +85,65 @@ void main() {
       expect(saved, [39]);
     });
 
-    testWidgets('کشیدن تا انتهای راست ۱۰۰٪ و تا انتهای چپ ۰٪ می‌دهد', (t) async {
+    testWidgets('روی ۱۰۰ و ۰ از بازه بیرون نمی‌زند', (t) async {
       final saved = <int>[];
-      await t.pumpWidget(ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 240,
-                child: ProjectProgressEditor(projectId: 'p1', value: 50, onSave: (v) async => saved.add(v)),
-              ),
-            ),
-          ),
-        ),
+      await t.pumpWidget(host(
+        ProjectProgressEditor(projectId: 'p1', value: 100, onSave: (v) async => saved.add(v)),
       ));
       await t.pumpAndSettle();
-      final bar = t.getRect(find.byType(ProjectProgressEditor));
-      final y = bar.center.dy;
+      await t.tap(find.byIcon(Icons.add));
+      await t.pumpAndSettle();
+      expect(saved, isEmpty, reason: 'بالاتر از ۱۰۰ نباید برود');
+    });
+  });
 
-      var g = await t.startGesture(Offset(bar.left + 20, y));
-      await t.pump(const Duration(milliseconds: 600));
-      await g.moveTo(Offset(bar.right + 40, y)); // بیرون از نوار → باید ۱۰۰ شود
+  group('کشیدن روی نوار', () {
+    testWidgets('نگه‌داشتن و کشیدن تا‌‌انتهای راست ۱۰۰٪ و تا انتهای چپ ۰٪ می‌دهد', (t) async {
+      final saved = <int>[];
+      await t.pumpWidget(host(
+        ProjectProgressEditor(projectId: 'p1', value: 50, onSave: (v) async => saved.add(v)),
+      ));
+      await t.pumpAndSettle();
+
+      final drag = t.getRect(find.byKey(progressDragAreaKey));
+      final y = drag.center.dy;
+
+      var g = await t.startGesture(Offset(drag.left + 10, y));
+      await t.pump(const Duration(milliseconds: 700));
+      expect(find.textContaining('رها کن تا ذخیره شود'), findsOneWidget,
+          reason: 'پس از نگه‌داشتن باید در حالت کشیدن باشد');
+      await g.moveTo(Offset(drag.right + 40, y)); // بیرون از نوار → ۱۰۰
       await t.pump();
       await g.up();
       await t.pumpAndSettle();
 
-      g = await t.startGesture(Offset(bar.right - 20, y));
-      await t.pump(const Duration(milliseconds: 600));
-      await g.moveTo(Offset(bar.left - 40, y)); // بیرون از نوار → باید ۰ شود
+      g = await t.startGesture(Offset(drag.right - 10, y));
+      await t.pump(const Duration(milliseconds: 700));
+      await g.moveTo(Offset(drag.left - 40, y)); // بیرون از نوار → ۰
       await t.pump();
       await g.up();
       await t.pumpAndSettle();
 
       expect(saved.first, 100);
       expect(saved.last, 0);
+    });
+
+    testWidgets('کشیدن به وسط نوار، درصد وسط را می‌دهد', (t) async {
+      final saved = <int>[];
+      await t.pumpWidget(host(
+        ProjectProgressEditor(projectId: 'p1', value: 10, onSave: (v) async => saved.add(v)),
+      ));
+      await t.pumpAndSettle();
+
+      final drag = t.getRect(find.byKey(progressDragAreaKey));
+      final g = await t.startGesture(drag.center);
+      await t.pump(const Duration(milliseconds: 700));
+      await g.moveTo(drag.center + const Offset(1, 0));
+      await t.pump();
+      await g.up();
+      await t.pumpAndSettle();
+
+      expect(saved.single, closeTo(50, 2));
     });
   });
 

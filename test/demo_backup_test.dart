@@ -45,8 +45,9 @@ void main() {
     expect(text.contains('project_id'), isTrue);
   });
 
-  test('هشت پس‌زمینهٔ اختصاصی پروژه وجود دارد و همه باندل می‌شوند', () {
-    expect(Decor.backdrops.length, 8);
+  test('۱۸ پس‌زمینهٔ اختصاصی پروژه (۸ ثابت + ۱۰ گیف) وجود دارد و همه باندل می‌شوند', () {
+    expect(Decor.backdrops.length, 18);
+    expect(Decor.animatedBackdrops.length, 10);
     for (final path in Decor.backdrops) {
       expect(File(path).existsSync(), isTrue, reason: '$path پیدا نشد');
       final size = File(path).lengthSync();
