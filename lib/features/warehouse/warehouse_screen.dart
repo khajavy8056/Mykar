@@ -9,6 +9,7 @@ import '../../core/accounting/accounting_repository.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/list_ordering.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/search_select.dart';
@@ -33,12 +34,10 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
         data: (list) {
           final lowStock = list.where((i) => ((i['stock'] as int?) ?? 0) <= ((i['min_stock'] as int?) ?? 0)).length;
           final q = _query.trim();
-          final matched = list.where((i) =>
-              q.isEmpty ||
-              (i['name'] as String).contains(q) ||
-              ((i['code'] as String?) ?? '').contains(q) ||
-              ((i['category'] as String?) ?? '').contains(q) ||
-              ((i['unit'] as String?) ?? '').contains(q));
+          final matched = list.where((i) => SmartSearch.anyField(
+                [i['name'], i['code'], i['category'], i['unit'], i['location'], i['description']],
+                q,
+              ));
           // کالاهای تمام‌شده (موجودی صفر) انتهای فهرست و خاکستری
           final filtered = ListOrdering.sortByRank(
             matched,

@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/utils/list_ordering.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/search_select.dart';
@@ -42,7 +43,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           data: (list) {
             final q = _query.trim();
             final matched = list.where((t) {
-              final matchQ = q.isEmpty || '${t['title'] ?? ''} ${t['description'] ?? ''}'.contains(q);
+              final matchQ = SmartSearch.anyField([t['title'], t['description']], q);
               final matchS = _statusFilter == null || t['status'] == _statusFilter;
               return matchQ && matchS;
             });

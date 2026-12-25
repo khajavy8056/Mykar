@@ -12,6 +12,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/decor.dart';
 import '../../core/tools/tool_stock.dart';
 import '../../core/utils/list_ordering.dart';
+import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/search_select.dart';
@@ -70,13 +71,10 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
           final locations = _stock.values.fold<int>(0, (s, l) => s + l.where((x) => x.locationType == 'پروژه').length);
           final q = _query.trim();
           final matched = list.where((t) {
-            final matchQ = q.isEmpty ||
-                (t['name'] as String).contains(q) ||
-                ((t['code'] as String?) ?? '').contains(q) ||
-                ((t['serial_number'] as String?) ?? '').contains(q) ||
-                ((t['category'] as String?) ?? '').contains(q) ||
-                ((t['brand'] as String?) ?? '').contains(q) ||
-                ((t['model'] as String?) ?? '').contains(q);
+            final matchQ = SmartSearch.anyField(
+              [t['name'], t['code'], t['serial_number'], t['category'], t['brand'], t['model']],
+              q,
+            );
             final matchS = _status == null || t['health_status'] == _status;
             return matchQ && matchS;
           });

@@ -111,7 +111,9 @@ class Decor {
   ];
 
   // ---------------------------------------------------------------------------
-  // پس‌زمینه‌های پروژه/کارمند — ۸ تصویر اختصاصی نیروگاه/پنل خورشیدی
+  // پس‌زمینه‌های پروژه/کارمند — ۱۸ تصویر اختصاصی
+  // ۸ تصویر ثابت + ۱۰ گیف متحرک با تم **پنل خورشیدی** (زوم/پن آرام، نور
+  // کشویی و ذرات ریز نور — تحرک ملایم، بدون شلوغی)
   // (به‌صورت تصادفی به پروژه‌ها و پروفایل‌ها داده می‌شوند)
   // ---------------------------------------------------------------------------
   static const List<String> backdrops = [
@@ -123,6 +125,31 @@ class Decor {
     'assets/backdrops/bd6.jpg',
     'assets/backdrops/bd7.jpg',
     'assets/backdrops/bd8.jpg',
+    // ── گیف‌های متحرک (تحرک ریز) ──
+    'assets/backdrops/bd9.gif',
+    'assets/backdrops/bd10.gif',
+    'assets/backdrops/bd11.gif',
+    'assets/backdrops/bd12.gif',
+    'assets/backdrops/bd13.gif',
+    'assets/backdrops/bd14.gif',
+    'assets/backdrops/bd15.gif',
+    'assets/backdrops/bd16.gif',
+    'assets/backdrops/bd17.gif',
+    'assets/backdrops/bd18.gif',
+  ];
+
+  /// فقط پس‌زمینه‌های متحرک (برای نشان دادن در انتخاب‌گر با برچسب «متحرک»)
+  static const List<String> animatedBackdrops = [
+    'assets/backdrops/bd9.gif',
+    'assets/backdrops/bd10.gif',
+    'assets/backdrops/bd11.gif',
+    'assets/backdrops/bd12.gif',
+    'assets/backdrops/bd13.gif',
+    'assets/backdrops/bd14.gif',
+    'assets/backdrops/bd15.gif',
+    'assets/backdrops/bd16.gif',
+    'assets/backdrops/bd17.gif',
+    'assets/backdrops/bd18.gif',
   ];
 
   // ---------------------------------------------------------------------------
@@ -339,6 +366,7 @@ class BackdropPickerSheet extends StatelessWidget {
             childAspectRatio: 1.8,
             children: Decor.backdrops.map((b) {
               final active = b == selected;
+              final animated = b.toLowerCase().endsWith('.gif');
               return GestureDetector(
                 onTap: () {
                   Navigator.pop(context);
@@ -350,8 +378,27 @@ class BackdropPickerSheet extends StatelessWidget {
                     border: Border.all(color: active ? AppColors.secondary : Colors.transparent, width: 3),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: Image.asset(b, fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) => Container(color: AppColors.primary.withOpacity(0.2))),
+                  child: Stack(fit: StackFit.expand, children: [
+                    Image.asset(b, fit: BoxFit.cover,
+                        errorBuilder: (c, e, s) => Container(color: AppColors.primary.withOpacity(0.2))),
+                    if (animated)
+                      Positioned(
+                        left: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.55),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.play_circle_fill, size: 11, color: Colors.white),
+                            SizedBox(width: 3),
+                            Text('متحرک', style: TextStyle(fontSize: 8.5, color: Colors.white)),
+                          ]),
+                        ),
+                      ),
+                  ]),
                 ),
               );
             }).toList(),
