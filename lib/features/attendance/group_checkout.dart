@@ -16,6 +16,7 @@ import '../../core/utils/error_text.dart';
 import '../../core/utils/money_input.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import 'shift_pause.dart';
 
 /// نتیجهٔ ثبت خروج گروهی: چند نفر ثبت شد و چرا بقیه رد شدند
 class GroupCheckoutResult {
@@ -51,8 +52,10 @@ Map<String, dynamic> checkoutFieldsFor({
     dateOverride: date,
   );
   final standard = (dailyHours <= 0 ? 8 : dailyHours) * 60;
-  final normalMinutes = window.minutes > standard ? standard : window.minutes;
-  final overtimeMinutes = window.minutes > standard ? window.minutes - standard : 0;
+  // استراحت بیشتر از مدت شیفت نباید کارکرد منفی بسازد
+  final total = window.minutes < 0 ? 0 : window.minutes;
+  final normalMinutes = total > standard ? standard : total;
+  final overtimeMinutes = total > standard ? total - standard : 0;
   final iso = '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
@@ -62,6 +65,7 @@ Map<String, dynamic> checkoutFieldsFor({
     'work_minutes': normalMinutes,
     'overtime_minutes': overtimeMinutes,
     'break_minutes': breakMinutes,
+    'break_started_at': null,
     'status': 'بسته',
     'note': note,
     'shift_wage': customWage,
@@ -92,10 +96,6 @@ int? resolveGroupCustomWage({
 String _dayKey(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-String _recordDay(Map<String, dynamic> r) {
-  final raw = PersianUtils.toEnDigits(((r['date'] as String?) ?? '').trim());
-  return raw.length >= 10 ? raw.substring(0, 10) : '';
-}
 
 /// ثبت خروج چند رکورد با تاریخ/ساعت مشترک.
 ///
@@ -103,8 +103,9 @@ String _recordDay(Map<String, dynamic> r) {
 ///  - کارکرد هر نفر با همان تاریخ و ساعت مشترک محاسبه می‌شود (تاریخ قابل تغییر).
 ///  - نرخ دستمزد هر نفر از قرارداد معتبر همان تاریخ و همان پروژه خوانده می‌شود.
 ///  - مبلغ اختصاصی‌ای که قبلاً روی همان شیفت ثبت شده حفظ می‌شود (فقط برای روزمزد).
-///  - اگر کارکرد نامعتبر باشد یا همان روز/پروژه رکورد دیگری داشته باشد، آن نفر
-///    رد می‌شود و بقیه ثبت می‌شوند (نتیجه با جزئیات برمی‌گردد).
+///  - چند شیفت در یک روز مجاز است؛ فقط کارکرد نامعتبر باعث رد شدن می‌شود.
+///  - استراحت ثبت‌شده و استراحت در جریان هر شیفت هم از کارکرد کم می‌شود.
+///  - اگر کارکرد نامعتبر باشد آن نفر رد می‌شود و بقیه ثبت می‌شوند.
 Future<GroupCheckoutResult> performGroupCheckout({
   required List<Map<String, dynamic>> records,
   required DateTime date,
@@ -129,11 +130,14 @@ Future<GroupCheckoutResult> performGroupCheckout({
   }
 
   for (final record in records) {
+    // استراحت در جریانِ همان شیفت (اگر الان در استراحت باشد) هم کم می‌شود
+    final runningBreak = pausedMinutesOf(record);
+    final recordBreak = breakMinutes + runningBreak;
     final window = AttendanceTime.windowFor(
       record,
       outHour: outHour,
       outMinute: outMinute,
-      breakMinutes: breakMinutes,
+      breakMinutes: recordBreak,
       dateOverride: date,
     );
     if (window.minutes <= 0) {
@@ -142,21 +146,6 @@ Future<GroupCheckoutResult> performGroupCheckout({
     }
     final empId = (record['employee_id'] as String?) ?? '';
     final projectId = (record['project_id'] as String?) ?? '';
-    // رکورد تکراری همان نیرو/روز/پروژه؟
-    if (_recordDay(record) != dateKey) {
-      final dup = await AppDatabase.query(
-        'attendance',
-        where: projectId.isEmpty
-            ? 'employee_id = ? AND date LIKE ?'
-            : 'employee_id = ? AND date LIKE ? AND project_id = ?',
-        whereArgs: projectId.isEmpty ? [empId, '$dateKey%'] : [empId, '$dateKey%', projectId],
-      );
-      if (dup.any((r) => (r['id'] as String?) != (record['id'] as String?))) {
-        skipped.add('${nameOf(record)} (در این تاریخ رکورد دیگری دارد)');
-        continue;
-      }
-    }
-
     final wageType = engine.wageTypeAt(empId, date, projectId: projectId.isEmpty ? null : projectId);
     final contractRate = engine.rateAt(empId, date, projectId: projectId.isEmpty ? null : projectId);
     final custom = resolveGroupCustomWage(
@@ -171,7 +160,7 @@ Future<GroupCheckoutResult> performGroupCheckout({
       date: date,
       outHour: outHour,
       outMinute: outMinute,
-      breakMinutes: breakMinutes,
+      breakMinutes: recordBreak,
       dailyHours: dailyHours,
       contractRate: contractRate,
       note: note,

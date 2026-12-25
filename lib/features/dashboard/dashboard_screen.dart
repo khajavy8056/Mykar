@@ -18,6 +18,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../accounting/accounting_screen.dart';
 import '../finance/transaction_form_screen.dart';
 import '../attendance/attendance_screen.dart';
+import '../attendance/shift_pause.dart';
 import '../attendance/group_checkout.dart';
 import '../../core/database/app_database.dart';
 import '../../core/utils/attendance_time.dart';
@@ -722,7 +723,10 @@ class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
                   ),
                 ]),
               ),
-              if (!_selectionMode)
+              if (!_selectionMode) ...[
+                // دکمهٔ ریز استراحت/توقف شیفت (فقط شیفت بازِ امروز)
+                ShiftPauseButton(attendance: r, onChanged: _load),
+                const SizedBox(width: 6),
                 SizedBox(
                   height: 30,
                   child: FilledButton(
@@ -731,6 +735,7 @@ class _LiveAttendanceCardState extends State<_LiveAttendanceCard> {
                     child: const Text('خروج', style: TextStyle(fontSize: 10.5)),
                   ),
                 ),
+              ],
             ]),
             ),
           );

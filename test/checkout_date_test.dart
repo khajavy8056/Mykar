@@ -88,8 +88,12 @@ void main() {
       expect(src.contains('final dateChanged'), isTrue, reason: 'تغییر تاریخ باید در تاریخچه ثبت شود');
     });
 
-    test('تغییر تاریخ باعث رکورد تکراری در همان روز/پروژه نمی‌شود', () {
-      expect(src.contains('رکورد دیگری ثبت شده است'), isTrue);
+    test('چند شیفت در یک روز مجاز است — چک تکراری روز/پروژه حذف شده', () {
+      expect(src.contains('رکورد دیگری ثبت شده است'), isFalse,
+          reason: 'بعد از خروج، ثبت شیفت دوم همان روز باید آزاد باشد');
+      expect(src.contains('جلوگیری از دو رکورد برای یک نیرو در یک روز و یک پروژه'), isFalse);
+      expect(src.contains("'break_started_at': null"), isTrue,
+          reason: 'هنگام خروج، استراحت در جریان باید بسته شود');
     });
 
     test('قالب تاریخ ذخیره‌شده با رکورد ورود یکسان است', () {

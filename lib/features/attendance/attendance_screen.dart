@@ -23,6 +23,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/search_select.dart';
 import '../../core/settings/money_visibility.dart';
 import 'group_checkout.dart';
+import 'shift_pause.dart';
 
 /// حضور و غیاب دو مرحله‌ای
 /// ۱) ثبت ورود (رکورد باز می‌ماند) ۲) ثبت خروج در زمان دیگر
@@ -390,9 +391,18 @@ class _OpenRecordCard extends StatelessWidget {
                   Text(PersianUtils.durationText(Duration(minutes: elapsed)),
                       style: TextStyle(fontWeight: FontWeight.bold, color: over ? AppColors.danger : AppColors.primary)),
                   Text(
-                    isToday ? 'در حال کار' : 'رکورد باز — ${PersianUtils.formatDate(DateTime.tryParse(_day(attendance)) ?? ClockService.now())}',
-                    style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                    ShiftBreak.isPaused(attendance)
+                        ? 'در استراحت — ${PersianUtils.toFaNum(ShiftBreak.runningMinutes(attendance))} دقیقه'
+                        : (isToday ? 'در حال کار' : 'رکورد باز — ${PersianUtils.formatDate(DateTime.tryParse(_day(attendance)) ?? ClockService.now())}'),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: ShiftBreak.isPaused(attendance) ? FontWeight.bold : null,
+                      color: ShiftBreak.isPaused(attendance) ? AppColors.warning : Colors.grey.shade600,
+                    ),
                   ),
+                  if (((attendance['break_minutes'] as int?) ?? 0) > 0)
+                    Text('استراحت ثبت‌شده: ${PersianUtils.toFaNum((attendance['break_minutes'] as int?) ?? 0)} دقیقه',
+                        style: TextStyle(fontSize: 9.5, color: Colors.grey.shade600)),
                 ]),
               ]),
               if (over) ...[
@@ -423,7 +433,10 @@ class _OpenRecordCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
+                // دکمهٔ ریز استراحت (شیفت بسته نمی‌شود)
+                ShiftPauseButton(attendance: attendance, onChanged: onChanged),
+                const SizedBox(width: 6),
                 IconButton(
                   tooltip: 'اصلاح ساعت ورود',
                   icon: const Icon(Icons.edit_calendar, size: 18),
@@ -503,7 +516,8 @@ class CheckOutSheet extends ConsumerStatefulWidget {
 
 class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
   late TimeOfDay out = TimeOfDay.fromDateTime(ClockService.now());
-  late int breakMinutes = (widget.attendance['break_minutes'] as int?) ?? 0;
+  // استراحت ثبت‌شده + استراحت در جریان (اگر شیفت الان در استراحت باشد)
+  late int breakMinutes = ShiftBreak.totalBreakMinutes(widget.attendance);
   late String note = (widget.attendance['note'] as String?) ?? '';
   final _shiftWage = TextEditingController();
 
@@ -526,6 +540,13 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
   @override
   void initState() {
     super.initState();
+    // استراحت بیشتر از مدت شیفت معنی ندارد؛ اگر استراحت فراموش‌شده چندروزه
+    // مانده باشد، کارکرد به‌صورت منفی/صفر نمایش داده نمی‌شود.
+    try {
+      final start = AttendanceTime.windowFor(attendance, outHour: 0, outMinute: 0).start;
+      final elapsed = ClockService.now().difference(start).inMinutes;
+      if (elapsed > 0 && breakMinutes > elapsed) breakMinutes = elapsed;
+    } catch (_) {}
     _loadRate();
   }
 
@@ -626,13 +647,17 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
     return _engine!.attendanceEarning(sample);
   }
 
-  int _totalMinutes(TimeOfDay out, int breakMinutes) => AttendanceTime.windowFor(
-        attendance,
-        outHour: out.hour,
-        outMinute: out.minute,
-        breakMinutes: breakMinutes,
-        dateOverride: _date,
-      ).minutes;
+  int _totalMinutes(TimeOfDay out, int breakMinutes) {
+    final m = AttendanceTime.windowFor(
+      attendance,
+      outHour: out.hour,
+      outMinute: out.minute,
+      breakMinutes: breakMinutes,
+      dateOverride: _date,
+    ).minutes;
+    // استراحت بیش از مدت شیفت، کارکرد منفی نمی‌سازد
+    return m < 0 ? 0 : m;
+  }
 
   int _standardMinutes() {
     if (_engine == null) return 8 * 60;
@@ -732,17 +757,32 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
             const SizedBox(height: 10),
             Row(children: [
               const Text('استراحت (دقیقه)', style: TextStyle(fontSize: 12)),
+              const SizedBox(width: 2),
+              const FieldHelpIcon(content: HelpBook.shiftBreak, size: 16),
               Expanded(
                 child: Slider(
-                  value: breakMinutes.toDouble(),
-                  max: 120,
-                  divisions: 24,
+                  value: breakMinutes.clamp(0, 240).toDouble(),
+                  max: 240,
+                  divisions: 48,
                   label: '$breakMinutes',
                   onChanged: (v) => setState(() => breakMinutes = v.round()),
                 ),
               ),
               Text(PersianUtils.toFaNum(breakMinutes), style: const TextStyle(fontSize: 12)),
             ]),
+            if (ShiftBreak.isPaused(widget.attendance)) ...[
+              const SizedBox(height: 2),
+              Row(children: [
+                const Icon(Icons.pause_circle_outline, size: 14, color: AppColors.warning),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'شیفت در استراحت است (${PersianUtils.toFaNum(ShiftBreak.runningMinutes(widget.attendance))} دقیقه). با ثبت خروج، استراحت بسته و از کارکرد کم می‌شود.',
+                    style: const TextStyle(fontSize: 9.5, color: AppColors.warning),
+                  ),
+                ),
+              ]),
+            ],
             const SizedBox(height: 4),
             if (_loadingRate)
               const Padding(
@@ -854,30 +894,6 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                   final nowIso = ClockService.now().toIso8601String();
                   final oldDate = _day(attendance);
                   final dateChanged = oldDate.isNotEmpty && oldDate != _dateIso;
-                  // جلوگیری از دو رکورد برای یک نیرو در یک روز و یک پروژه
-                  if (dateChanged) {
-                    final projectId = attendance['project_id'] as String?;
-                    final dup = await AppDatabase.query(
-                      'attendance',
-                      where: projectId == null || projectId.isEmpty
-                          ? 'employee_id = ? AND date LIKE ?'
-                          : 'employee_id = ? AND date LIKE ? AND project_id = ?',
-                      whereArgs: projectId == null || projectId.isEmpty
-                          ? [attendance['employee_id'], '$_dateIso%']
-                          : [attendance['employee_id'], '$_dateIso%', projectId],
-                    );
-                    final other = dup.where((r) => (r['id'] as String?) != (attendance['id'] as String?)).toList();
-                    if (other.isNotEmpty) {
-                      if (mounted) {
-                        showAppSnack(
-                          context,
-                          'برای این نیرو در تاریخ ${PersianUtils.formatDate(_date)} و همین پروژه رکورد دیگری ثبت شده است',
-                          isError: true,
-                        );
-                      }
-                      return;
-                    }
-                  }
                   // تفکیک کارکرد عادی و اضافه‌کاری بر پایه ساعت کاری روزانه کارمند
                   final empRows = await AppDatabase.query('employees', where: 'id = ?', whereArgs: [attendance['employee_id']]);
                   final dailyHours = (empRows.isNotEmpty ? (empRows.first['daily_hours'] as int?) : null) ?? 8;
@@ -893,6 +909,7 @@ class _CheckOutSheetState extends ConsumerState<CheckOutSheet> {
                     'work_minutes': normalMinutes,
                     'overtime_minutes': overtimeMinutes,
                     'break_minutes': breakMinutes,
+                    'break_started_at': null,
                     'status': 'بسته',
                     'note': note,
                     'shift_wage': custom,
@@ -1039,7 +1056,11 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
   Set<String> _memberIds = {};
   bool _showAll = false;
   /// کارکنانی که در همین تاریخ برای همین پروژه ثبت شده‌اند — دیگر در فهرست نمی‌آیند
+  /// کسانی که **رکورد باز** دارند (تا خروج ثبت نشود نمی‌توانند ورود بزنند)
   Set<String> _registered = {};
+
+  /// تعداد شیفت‌های بستهٔ همان روز/پروژه (برای نمایش «۲ شیفت» و اجازهٔ شیفت بعدی)
+  Map<String, int> _shiftCounts = {};
   TimeOfDay _in = TimeOfDay.fromDateTime(ClockService.now());
   /// تاریخ کارکرد — پیش‌فرض امروز؛ برای ثبت کارهای گذشته (کاغذی) قابل تغییر است
   late DateTime _date;
@@ -1108,6 +1129,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       _dateText.text = PersianUtils.formatDate(d);
       _dateEdited = true;
       _registered = {};
+      _shiftCounts = {};
     });
     if (_projectId != null) _loadRegistered();
   }
@@ -1119,6 +1141,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         _date = DateTime(d.year, d.month, d.day);
         _dateEdited = true;
         _registered = {};
+        _shiftCounts = {};
       });
       if (_projectId != null) _loadRegistered();
     } catch (_) {
@@ -1241,19 +1264,37 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
 
   Future<void> _loadRegistered() async {
     if (_projectId == null) {
-      if (mounted) setState(() => _registered = {});
+      if (mounted) {
+        setState(() {
+          _registered = {};
+          _shiftCounts = {};
+        });
+      }
       return;
     }
+    // ورود/خروج چندشیفتی: رکوردهای بستهٔ همان روز مانع ثبت شیفت بعدی نیستند؛
+    // فقط رکورد باز مانع است (اول باید خروج ثبت شود).
     final rows = await AppDatabase.query('attendance',
         where: 'date LIKE ? AND project_id = ?', whereArgs: ['$_dateIso%', _projectId]);
     if (!mounted) return;
     setState(() {
       final editId = widget.edit?['id'] as String?;
-      _registered = rows
-          .where((r) => (r['id'] as String?) != editId)
-          .map((r) => r['employee_id'] as String? ?? '')
-          .where((id) => id.isNotEmpty)
-          .toSet();
+      final open = <String>{};
+      final counts = <String, int>{};
+      for (final r in rows) {
+        if ((r['id'] as String?) == editId) continue;
+        final empId = (r['employee_id'] as String?) ?? '';
+        if (empId.isEmpty) continue;
+        final checkOut = (r['check_out'] as String?) ?? '';
+        final isOpen = (r['status'] as String?) == 'باز' || checkOut.isEmpty;
+        if (isOpen) {
+          open.add(empId);
+        } else {
+          counts[empId] = (counts[empId] ?? 0) + 1;
+        }
+      }
+      _registered = open;
+      _shiftCounts = counts;
     });
   }
 
@@ -1551,7 +1592,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                 child: Text(
                   _projectId == null
                       ? 'ابتدا پروژه را انتخاب کنید.'
-                      : 'همه کارکنان این پروژه برای این تاریخ ثبت شده‌اند.',
+                      : 'همهٔ کارکنان این پروژه رکورد باز دارند — اول خروج ثبت کنید.',
                   style: TextStyle(fontSize: 10.5, color: muted),
                 ),
               ),
@@ -1564,6 +1605,7 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             children: visible.map((e) {
               final id = e['id'] as String;
               final done = _registered.contains(id);
+              final shifts = _shiftCounts[id] ?? 0;
               final selected = _selected.contains(id);
               return FilterChip(
                 selected: selected,
@@ -1572,10 +1614,14 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
                     ? const Icon(Icons.check_circle, size: 16, color: AppColors.success)
                     : (selected ? const Icon(Icons.check, size: 16, color: Colors.white) : null),
                 label: Text(
-                  done ? '${nameOf(e)} ✓' : nameOf(e),
+                  done
+                      ? '${nameOf(e)} ✓ رکورد باز'
+                      : (shifts > 0 ? '${nameOf(e)} • ${PersianUtils.toFaNum(shifts)} شیفت' : nameOf(e)),
                   style: TextStyle(fontSize: 11, color: done ? muted : null),
                 ),
-                tooltip: done ? 'برای این پروژه در این تاریخ قبلاً ثبت شده' : '${e['wage_type']}',
+                tooltip: done
+                    ? 'رکورد باز دارد — اول خروج ثبت کنید، بعد شیفت جدید'
+                    : (shifts > 0 ? 'شیفت قبلی بسته شده — می‌توانید شیفت بعدی را ثبت کنید' : '${e['wage_type']}'),
                 visualDensity: VisualDensity.compact,
               );
             }).toList(),
@@ -1583,7 +1629,8 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
         if (alreadyDone.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('${PersianUtils.toFaNum(alreadyDone.length)} نفر برای این پروژه در این تاریخ قبلاً ثبت شده‌اند.',
+            child: Text(
+                '${PersianUtils.toFaNum(alreadyDone.length)} نفر رکورد باز دارند — تا خروج ثبت نشود ورود بعدی برایشان ممکن نیست.',
                 style: TextStyle(fontSize: 10, color: muted)),
           ),
         if (_selected.isNotEmpty)
@@ -1663,24 +1710,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
       final skipped = <String>[];
 
       for (final empId in targets) {
-        // ۱) رکورد باز قبلی (در حالت ثبت گروهی: این نفر رد می‌شود، بقیه ادامه می‌یابند)
+        // تنها مانع ورود دوباره: **رکورد باز** قبلی (بعد از خروج، شیفت بعدی آزاد است)
         if (!editMode) {
           final openRows = await AppDatabase.query('attendance',
               where: "employee_id = ? AND (status = 'باز' OR check_out IS NULL OR check_out = '')",
               whereArgs: [empId]);
           if (openRows.isNotEmpty) {
-            skipped.add('${nameOf(empId)} (${IntegrityRules.attendanceBlockReason(hasOpenRecord: true, duplicateSameDay: false)})');
+            skipped.add('${nameOf(empId)} (${IntegrityRules.attendanceOpenBlockReason(hasOpenRecord: true)})');
             continue;
           }
         }
-        // ۲) تکرار همان روز/پروژه
-        final dupRows = await AppDatabase.query('attendance',
-            where: 'employee_id = ? AND date LIKE ? AND project_id = ?',
-            whereArgs: [empId, '$dayIso%', _projectId]);
-        if (dupRows.any((r) => (r['id'] as String?) != editId)) {
-          skipped.add('${nameOf(empId)} (${IntegrityRules.attendanceBlockReason(hasOpenRecord: false, duplicateSameDay: true)})');
-          continue;
-        }
+        // چند شیفت در یک روز مجاز است — بررسی «تکرار همان روز» حذف شد.
 
         if (editMode) {
           await AppDatabase.update('attendance', {

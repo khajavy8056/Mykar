@@ -64,6 +64,12 @@ void main() {
     test('ثبت مجاز دلیل ندارد', () {
       expect(IntegrityRules.attendanceBlockReason(hasOpenRecord: false, duplicateSameDay: false), isNull);
     });
+
+    test('چند شیفتی: فقط رکورد باز مانع است، نه شیفت بستهٔ همان روز', () {
+      expect(IntegrityRules.attendanceOpenBlockReason(hasOpenRecord: true), contains('رکورد باز'));
+      expect(IntegrityRules.attendanceOpenBlockReason(hasOpenRecord: false), isNull,
+          reason: 'بعد از ثبت خروج، ورود دوباره باید آزاد باشد');
+    });
   });
 
   group('مخفی‌بودن پیش‌فرض مبالغ', () {

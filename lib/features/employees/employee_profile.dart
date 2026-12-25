@@ -10,6 +10,7 @@ import '../../core/theme/decor.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
+import '../attendance/shift_pause.dart';
 import '../reports/employee_report_screen.dart';
 import '../reports/payroll_report_screen.dart';
 
@@ -501,7 +502,14 @@ class _WorkRow extends StatelessWidget {
           DetailLine(label: 'تاریخ', value: date == null ? '-' : PersianUtils.formatDate(date), icon: Icons.calendar_month),
           DetailLine(label: 'ساعت ورود', value: inText, icon: Icons.login),
           DetailLine(label: 'ساعت خروج', value: isOpen ? 'ثبت نشده (رکورد باز)' : outText, icon: Icons.logout),
-          DetailLine(label: 'استراحت', value: PersianUtils.durationText(Duration(minutes: (attendance['break_minutes'] as int?) ?? 0)), icon: Icons.free_breakfast_outlined),
+          DetailLine(
+            label: 'استراحت',
+            value: PersianUtils.durationText(Duration(
+                minutes: ShiftBreak.isLive(attendance)
+                    ? ShiftBreak.totalBreakMinutes(attendance)
+                    : ((attendance['break_minutes'] as int?) ?? 0))),
+            icon: Icons.free_breakfast_outlined,
+          ),
           DetailLine(label: 'کارکرد', value: PersianUtils.durationText(Duration(minutes: work)), icon: Icons.timelapse),
           DetailLine(label: 'اضافه‌کاری', value: PersianUtils.durationText(Duration(minutes: overtime)), icon: Icons.more_time),
           DetailLine(label: 'نوع رکورد', value: type, icon: Icons.category_outlined),

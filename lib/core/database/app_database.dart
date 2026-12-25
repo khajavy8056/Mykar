@@ -12,7 +12,7 @@ class AppDatabase {
 
   /// دیتابیس مستقل «پیش‌نمایش/دمو» — هرگز با دیتابیس واقعی قاطی نمی‌شود
   static const String demoDbName = 'mykar-demo.db';
-  static const int dbVersion = 8;
+  static const int dbVersion = 9;
   static Database? _db;
 
   /// کانال «چیزی در دیتابیس عوض شد» — رابط کاربری با همین خودکار تازه می‌شود
@@ -310,6 +310,7 @@ class AppDatabase {
         shift_wage INTEGER,
         shift_wage_source TEXT NOT NULL DEFAULT 'قرارداد',
         shift_base_rate INTEGER NOT NULL DEFAULT 0,
+        break_started_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -668,6 +669,11 @@ class AppDatabase {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 9) {
+      // استراحت/توقف شیفت: زمان شروع استراحت ذخیره می‌شود و جمع استراحت در
+      // break_minutes می‌ماند؛ کارکرد = (خروج − ورود) − استراحت.
+      await _addColumnIfMissing(db, 'attendance', 'break_started_at', 'TEXT');
+    }
     if (oldVersion < 8) {
       // دستمزد اختصاصی هر شیفت — کاملاً مستقل از نرخ قرارداد پروژه
       // ستون shift_wage خالی/null یعنی «همان نرخ قرارداد»؛ پس محاسبات قبلی تغییر نمی‌کند.
@@ -909,6 +915,7 @@ class AppDatabase {
       ['attendance', 'shift_wage', 'INTEGER'],
       ['attendance', 'shift_wage_source', "TEXT NOT NULL DEFAULT 'قرارداد'"],
       ['attendance', 'shift_base_rate', 'INTEGER NOT NULL DEFAULT 0'],
+      ['attendance', 'break_started_at', 'TEXT'],
       ['transactions', 'employee_id', 'TEXT'],
       ['transactions', 'source', 'TEXT'],
       ['employees', 'photo_path', 'TEXT'],
