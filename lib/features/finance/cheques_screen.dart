@@ -13,6 +13,7 @@ import '../../core/settings/money_visibility.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/receipt_import.dart';
 import '../../core/widgets/search_select.dart';
 
 final chequesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
@@ -150,16 +151,8 @@ class _ChequeList extends ConsumerWidget {
                 if (status == 'در جریان') ...[
                   TextButton(
                     onPressed: () async {
-                      final ok = await showConfirmDialog(
-                        context,
-                        'وصول چک',
-                        direction == 'دریافتی'
-                            ? 'با وصول این چک، مبلغ به‌عنوان دریافت در حساب انتخاب‌شده ثبت می‌شود. ادامه می‌دهید؟'
-                            : 'با وصول این چک، مبلغ به‌عنوان پرداخت از حساب انتخاب‌شده ثبت می‌شود. ادامه می‌دهید؟',
-                      );
-                      if (!ok) return;
-                      await _settle(c);
-                      onChanged();
+                      final settled = await _settleSheet(context, c, direction);
+                      if (settled) onChanged();
                     },
                     child: const Text('وصول شد', style: TextStyle(fontSize: 11)),
                   ),
@@ -198,8 +191,66 @@ class _ChequeList extends ConsumerWidget {
     ]);
   }
 
+  /// شیت وصول چک — رسید بانکی همان وصول هم اینجا پیوست می‌شود
+  Future<bool> _settleSheet(BuildContext context, Map<String, dynamic> cheque, String direction) async {
+    final receipt = ReceiptCapture();
+    final amount = (cheque['amount'] as int?) ?? 0;
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+        child: StatefulBuilder(builder: (c, setState) => MoneyScope(child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('وصول چک ${(cheque['cheque_number'] ?? '')}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              const SizedBox(height: 4),
+              MoneyValue(amount, withToman: true, prefix: 'مبلغ: ', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 4),
+              Text(
+                direction == 'دریافتی'
+                    ? 'با وصول، این مبلغ به‌عنوان دریافت در حساب انتخاب‌شده ثبت می‌شود.'
+                    : 'با وصول، این مبلغ به‌عنوان پرداخت از حساب انتخاب‌شده ثبت می‌شود.',
+                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(c).brightness)),
+              ),
+              const SizedBox(height: 12),
+              ReceiptImportBar(
+                title: 'چسباندن رسید وصول چک',
+                onImported: (res) => setState(() => receipt.apply(res)),
+              ),
+              if (receipt.hasReceipt) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Icon(Icons.check_circle, size: 14, color: AppColors.success),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text('رسید پیوست شد', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(c).brightness)))),
+                  TextButton(onPressed: () => setState(receipt.clear), child: const Text('حذف رسید', style: TextStyle(fontSize: 10.5))),
+                ]),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('ثبت وصول'),
+                ),
+              ),
+            ]),
+          ),
+        ))),
+      ),
+    );
+    if (result != true) return false;
+    await _settle(cheque, receipt);
+    return true;
+  }
+
   /// وصول چک: سند نقدی متناظر ساخته می‌شود تا در حسابداری اثر داشته باشد
-  Future<void> _settle(Map<String, dynamic> c) async {
+  Future<void> _settle(Map<String, dynamic> c, [ReceiptCapture? receipt]) async {
     final now = DateTime.now().toIso8601String();
     final amount = (c['amount'] as int?) ?? 0;
     final isIn = (c['direction'] as String?) == 'دریافتی';
@@ -220,6 +271,8 @@ class _ChequeList extends ConsumerWidget {
         'tracking_number': c['cheque_number'],
         'description': 'ثبت خودکار از وصول چک',
         'source': 'cheque',
+        'receipt_text': receipt?.rawText,
+        'receipt_path': receipt?.imagePath,
         'created_at': now,
         'updated_at': now,
       });

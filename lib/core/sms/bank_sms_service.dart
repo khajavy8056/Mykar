@@ -248,6 +248,8 @@ class BankSmsService {
       'method': 'واریز',
       'source': 'bank_sms',
       'description': parsed.body.length > 300 ? parsed.body.substring(0, 300) : parsed.body,
+      // متن همان پیامک بانکی، رسید این تراکنش است
+      'receipt_text': parsed.body,
       'reference_number': smsId,
       'created_at': now,
       'updated_at': now,

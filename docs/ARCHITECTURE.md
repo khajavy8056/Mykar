@@ -40,6 +40,7 @@
 | `notifications` | `NotificationEngine` برای ساخت، همگام‌سازی و بستن اعلان‌ها |
 | `backup` | پشتیبان خودکار روزانه، نگهداری هفت نسخه |
 | `export` | مسیر خروجی گزارش‌ها، نوشتن فایل، باز کردن و اشتراک‌گذاری |
+| `widgets/receipt_import.dart` | نوار «چسباندن رسید»، پیش‌نمایش تحلیل رسید و `ReceiptCapture` برای ذخیرهٔ یکسان رسید در همهٔ فرم‌های پول |
 | `settings` | `AppSettings`، `AppSounds`، `MoneyVisibility`، `StartupPermissions` |
 | `theme` | رنگ، تایپوگرافی، تم روشن و تاریک |
 | `widgets` | `GlassCard`، `SectionTitle`، `EmptyState`، `ExpandableRow`، `MoneyScope` و… |
