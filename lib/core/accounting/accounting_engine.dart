@@ -23,6 +23,7 @@ library;
 
 import '../utils/money_input.dart';
 import '../utils/persian_utils.dart';
+import 'wage_rounding.dart';
 
 // ---------------------------------------------------------------------------
 // مدل‌ها
@@ -123,6 +124,9 @@ class ShiftEarning {
   final int normalMinutes;
   final int overtimeMinutes;
 
+  /// مبلغ دقیق پیش از گرد کردن (کارکرد عادی + اضافه‌کاری)
+  final int exactAmount;
+
   const ShiftEarning({
     required this.amount,
     required this.baseAmount,
@@ -133,9 +137,16 @@ class ShiftEarning {
     required this.wageType,
     required this.normalMinutes,
     required this.overtimeMinutes,
-  });
+    int? exactAmount,
+  }) : exactAmount = exactAmount ?? amount;
 
   bool get isCustom => source == shiftWageSourceCustom;
+
+  /// تفاضل گرد کردن؛ صفر یعنی مبلغ از ابتدا مضرب ۵۰ هزار تومان بوده است
+  int get roundingAdjustment => amount - exactAmount;
+
+  /// توضیح فارسی گرد کردن برای نمایش در جزئیات محاسبه
+  String get roundingLabel => WageRounding.adjustmentLabel(exactAmount);
 }
 
 const String shiftWageSourceCustom = 'اختصاصی';
@@ -453,6 +464,11 @@ class AccountingEngine {
   /// قاعدهٔ «دستمزد اختصاصی شیفت»: اگر برای همین رکورد `shift_wage` ثبت شده باشد،
   /// همان مبلغ مبنای محاسبهٔ **همین شیفت** است و هیچ نرخ دیگری در محاسبه دخالت نمی‌کند؛
   /// نرخ قرارداد، تاریخچهٔ دستمزد و سایر روزها/پروژه‌ها دست‌نخورده می‌مانند.
+  /// گرد کردن دستمزد به نزدیک‌ترین ۵۰ هزار تومان — قاعدهٔ «مبلغ ریز نداشته باشیم».
+  /// مبلغ دقیق در [ShiftEarning.exactAmount] نگه داشته می‌شود تا در جزئیات
+  /// محاسبه، هم مبلغ دقیق و هم میزان گرد شدن دیده شود.
+  int roundedWage(int exact) => WageRounding.round(exact);
+
   ShiftEarning earningDetail(Map<String, dynamic> a) {
     final empId = _str(a['employee_id']);
     final date = _date(a['date']);
@@ -466,10 +482,11 @@ class AccountingEngine {
     final totalMinutes = regularMinutes + overtimeMinutes;
 
     if (wageType == 'ساعتی') {
-      // منطق ساعتی بدون تغییر: نرخ ساعتی × همهٔ ساعات کارکرد
+      // ساعتی: نرخ ساعتی × همهٔ ساعات کارکرد، سپس گرد کردن مبلغ شیفت
       final pay = ((totalMinutes.clamp(0, 1 << 30)) / 60.0 * base).round();
       return ShiftEarning(
-        amount: pay,
+        amount: roundedWage(pay),
+        exactAmount: pay,
         baseAmount: pay,
         overtimePay: 0,
         baseRate: base,
@@ -488,7 +505,8 @@ class AccountingEngine {
     if (totalMinutes <= standardMinutes) {
       final pay = standardMinutes <= 0 ? 0 : (base * totalMinutes / standardMinutes).round();
       return ShiftEarning(
-        amount: pay,
+        amount: roundedWage(pay),
+        exactAmount: pay,
         baseAmount: pay,
         overtimePay: 0,
         baseRate: base,
@@ -501,8 +519,10 @@ class AccountingEngine {
     }
     final extraMinutes = totalMinutes - standardMinutes;
     final otPay = (extraMinutes / 60.0 * otRate).round();
+    final exact = base + otPay;
     return ShiftEarning(
-      amount: base + otPay,
+      amount: roundedWage(exact),
+      exactAmount: exact,
       baseAmount: base,
       overtimePay: otPay,
       baseRate: base,
@@ -526,6 +546,8 @@ class AccountingEngine {
       'base_rate': d.baseRate,
       'contract_rate': d.contractRate,
       'base_amount': d.baseAmount,
+      'exact_amount': d.exactAmount,
+      'rounding_adjustment': d.roundingAdjustment,
       'amount': d.amount,
     };
   }

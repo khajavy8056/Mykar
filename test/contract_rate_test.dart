@@ -100,8 +100,9 @@ void main() {
       final e = engineWith(contracts: [
         {'employee_id': 'e1', 'project_id': 'p1', 'wage_type': 'روزمزد', 'rate': 1200000, 'effective_from': '2026-01-01', 'status': 'فعال', 'overtime_rate': 210000, 'daily_hours': 8},
       ]);
-      // ۹ ساعت کار: ۱ روز کامل + ۱ ساعت اضافه‌کاری × ۲۱۰٬۰۰۰
-      expect(e.attendanceEarning(att('a1', '2026-03-01', work: 540)), 1200000 + 210000);
+      // ۹ ساعت کار: ۱ روز کامل + ۱ ساعت اضافه‌کاری × ۲۱۰٬۰۰۰ = ۱٬۴۱۰٬۰۰۰
+      // مبلغ شیفت به نزدیک‌ترین ۵۰ هزار تومان گرد می‌شود ⇒ ۱٬۴۰۰٬۰۰۰
+      expect(e.attendanceEarning(att('a1', '2026-03-01', work: 540)), 1400000);
     });
   });
 

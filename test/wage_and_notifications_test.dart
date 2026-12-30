@@ -86,14 +86,19 @@ void main() {
       final breakdown = e.earningBreakdown(e.attendance.first);
       expect(breakdown['overtime_minutes'], 60);
       expect(breakdown['overtime_pay'], 140000); // 800000/8*1.4
-      expect(breakdown['amount'], 940000);
+      expect(breakdown['exact_amount'], 940000);
+      // ۹۴۰٬۰۰۰ به نزدیک‌ترین ۵۰ هزار تومان گرد می‌شود
+      expect(breakdown['amount'], 950000);
+      expect(breakdown['rounding_adjustment'], 10000);
     });
 
     test('کارکرد کمتر از ۸ ساعت با نرخ اضافه‌کاری، اضافه‌کاری نمی‌سازد', () {
       final e = engine(employees: [emp('e1', rate: 1000000, overtime: 200000)], attendance: [att('a1', 'e1', work: 300)]);
       final b = e.earningBreakdown(e.attendance.first);
       expect(b['overtime_minutes'], 0);
-      expect(b['amount'], 625000);
+      // ۶۲۵٬۰۰۰ (نیمهٔ دقیق) به سمت بالا گرد می‌شود
+      expect(b['amount'], 650000);
+      expect(b['exact_amount'], 625000);
     });
   });
 

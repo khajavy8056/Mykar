@@ -12,7 +12,7 @@ class AppDatabase {
 
   /// دیتابیس مستقل «پیش‌نمایش/دمو» — هرگز با دیتابیس واقعی قاطی نمی‌شود
   static const String demoDbName = 'mykar-demo.db';
-  static const int dbVersion = 9;
+  static const int dbVersion = 10;
   static Database? _db;
 
   /// کانال «چیزی در دیتابیس عوض شد» — رابط کاربری با همین خودکار تازه می‌شود
@@ -481,6 +481,8 @@ class AppDatabase {
         tracking_number TEXT,
         description TEXT,
         project_id TEXT,
+        receipt_text TEXT,
+        receipt_path TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -669,6 +671,11 @@ class AppDatabase {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 10) {
+      // رسید بانکی همان واریز: متن خام رسید برای حسابرسی و مسیر تصویر (در صورت وجود)
+      await _addColumnIfMissing(db, 'salary_payments', 'receipt_text', 'TEXT');
+      await _addColumnIfMissing(db, 'salary_payments', 'receipt_path', 'TEXT');
+    }
     if (oldVersion < 9) {
       // استراحت/توقف شیفت: زمان شروع استراحت ذخیره می‌شود و جمع استراحت در
       // break_minutes می‌ماند؛ کارکرد = (خروج − ورود) − استراحت.
@@ -927,6 +934,8 @@ class AppDatabase {
       ['accounts', 'sms_keywords', 'TEXT'],
       ['accounts', 'sms_last_sync', 'TEXT'],
       ['salary_payments', 'project_id', 'TEXT'],
+      ['salary_payments', 'receipt_text', 'TEXT'],
+      ['salary_payments', 'receipt_path', 'TEXT'],
     ];
     for (final c in columns) {
       // شکست یک ستون نباید بقیه ترمیم را متوقف کند
@@ -1046,6 +1055,9 @@ class AppDatabase {
   /// افزودن ستون در صورت نبود — مایگریشن ایمن و تکرارپذیر
   static Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
     final info = await db.rawQuery('PRAGMA table_info($table)');
+    // جدولی که در این نسخهٔ قدیمی هنوز ساخته نشده، در گام‌های بعدی مایگریشن
+    // با ساختار کامل ساخته می‌شود؛ افزودن ستون به جدول ناموجود خطا می‌دهد.
+    if (info.isEmpty) return;
     final exists = info.any((row) => row['name'] == column);
     if (!exists) {
       await db.execute('ALTER TABLE $table ADD COLUMN $column $type');

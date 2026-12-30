@@ -109,7 +109,8 @@ void main() {
     final attendance = [att('a1', '2026-02-02', work: 480, ot: 60)];
     final engine = engineWith(contracts, attendance);
     final line = PayrollService.aggregate(attendance, engine, DateTime(2026, 2, 1), DateTime(2026, 2, 28)).single;
-    expect(line.amount, 1200000 + 210000);
+    // مبلغ دقیق ۱٬۴۱۰٬۰۰۰ است و در تجمیع حقوق به ۱٬۴۰۰٬۰۰۰ گرد می‌شود
+    expect(line.amount, 1400000);
     expect(line.overtimeMinutes, 60);
     expect(line.minutes, 540);
   });

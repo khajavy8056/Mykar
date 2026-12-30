@@ -17,7 +17,7 @@ flutter test --coverage
 |---|---|
 | دیتابیس و مایگریشن | `database_roundtrip_test`، `stress_and_schema_test`، `entity_deletion_test`، `database_migration` (در `stress_and_schema`) |
 | حسابداری و تراز | `accounting_engine_test`، `financial_rules_test`، `wage_and_notifications_test` |
-| دستمزد و قرارداد | `wage_rules_test`، `contract_rate_test`، `scenario_wage_flow_test`، `payroll_snapshot_test`، `shift_wage_test`، `salary_payment_no_project_test` |
+| دستمزد و قرارداد | `wage_rules_test`، `wage_rounding_test`، `contract_rate_test`، `scenario_wage_flow_test`، `payroll_snapshot_test`، `shift_wage_test`، `salary_payment_no_project_test` |
 | حضور و شیفت | `attendance_time_test`، `checkout_date_test`، `group_checkout_test`، `shift_break_test`، `home_and_group_checkin_test` |
 | مالی | `money_parse_test`، `money_input_test`، `receipt_parser_test`، `bank_sms_parser_test` |
 | اعلان‌ها | `notifications_plan_test`، `wage_and_notifications_test` |
@@ -30,6 +30,8 @@ flutter test --coverage
 ## تست‌های مهم
 
 **`shift_break_test`** — چند شیفت در یک روز، استراحت میان شیفت و محاسبهٔ دستمزد هر شیفت. این تست همچنین بررسی می‌کند که شمارهٔ نسخه در `pubspec.yaml`، `AppInfo.version` و متن ریلیز با هم هماهنگ باشند؛ با هر تغییر نسخه باید این فایل هم به‌روز شود.
+
+**`wage_rounding_test`** — گرد کردن مبالغ کارکنان به ۵۰ هزار تومان، حالت نیمه، مبالغ منفی، اینکه مبلغ نهایی هر شیفت همیشه مضرب ۵۰ هزار است، مبلغ دقیق پیش از گرد کردن در گزارش باقی می‌ماند و گرد کردن روی تراکنش‌های مالی اثر ندارد. همین تست وجود کادر رسید در فرم واریز حقوق و ستون‌های رسید در دیتابیس را بررسی می‌کند.
 
 **`wage_rules_test`** — تاریخ اعتبار نرخ، اصلاح تاریخ گذشته به امروز و اینکه تغییر نرخ آینده سوابق قبلی را تغییر نمی‌دهد.
 

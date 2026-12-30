@@ -2,7 +2,7 @@
 
 داده‌ها در یک فایل SQLite به نام `mykar.db` داخل پوشهٔ اسناد برنامه (`getApplicationDocumentsDirectory`) ذخیره می‌شوند. فایل دیتابیس به همراه فایل‌های پیوست در پشتیبان قرار می‌گیرد.
 
-- نسخهٔ ساختار: `AppDatabase.dbVersion` = **۹**
+- نسخهٔ ساختار: `AppDatabase.dbVersion` = **۱۰**
 - تنظیمات اتصال: `PRAGMA foreign_keys = ON` و `PRAGMA journal_mode = WAL`
 - همهٔ تاریخ‌ها `yyyy-MM-dd` و ساعت‌ها `HH:mm` هستند؛ مبلغ‌ها در ستون‌های `INTEGER` به تومان نگه داشته می‌شوند.
 - شناسه‌ها `TEXT` (UUID) هستند؛ دو استثنا: جدول `settings` با کلید متنی و رکوردهای نمایشی که پیشوند `demo-` دارند.
@@ -40,7 +40,7 @@
 |---|---|---|
 | `attendance` | هر بازهٔ کار در یک روز | `employee_id`, `project_id`, `date`, `check_in`, `check_out`, `break_minutes`, `break_started_at`, `work_minutes`, `overtime_minutes`, `type`, `status`, `shift_wage`, `shift_wage_source`, `shift_base_rate` |
 | `salary_periods` | دورهٔ حقوق (تاریخی) | `title`, `start_date`, `end_date` |
-| `salary_payments` | پرداخت به نیرو | `employee_id`, `amount`, `date`, `time`, `account_id`, `method`, `tracking_number`, `project_id` |
+| `salary_payments` | پرداخت به نیرو | `employee_id`, `amount`, `date`, `time`, `account_id`, `method`, `tracking_number`, `receipt_text`, `receipt_path`, `project_id` |
 | `payroll_snapshots` | عکس لحظه‌ای محاسبهٔ دوره | `employee_id`, `from_date`, `to_date`, `days`, `minutes`, `amount`, `rate` |
 
 یک روز می‌تواند چند رکورد `attendance` داشته باشد (چند شیفت). رکوردی که `check_out` آن خالی است «باز» است و در ثبت دوباره همان روز یا هشدار «حضور باز» دیده می‌شود. `shift_wage` فقط زمانی پر می‌شود که کاربر دستمزد همان شیفت را دستی تعیین کرده باشد؛ در غیر این صورت محاسبه از نرخ قرارداد انجام می‌شود و `shift_wage_source` مقدار `contract` می‌گیرد.
@@ -107,6 +107,7 @@ inventory_items ──< inventory_movements
 | ۷ | `payroll_snapshots` |
 | ۸ | `tool_stock`، `employee_adjustments`، `bank_sms`، `image_cache` |
 | ۹ | ستون‌های چند شیفت: `break_started_at`، `shift_wage`، `shift_wage_source`، `shift_base_rate`، `status` |
+| ۱۰ | ستون‌های رسید واریز حقوق: `receipt_text`، `receipt_path` در `salary_payments` |
 
 قاعده‌های توسعه:
 
