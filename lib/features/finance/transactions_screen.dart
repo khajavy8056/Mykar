@@ -203,7 +203,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           icon: const Icon(Icons.delete_outline),
           label: const Text('حذف تراکنش'),
         )),
-        ]));
+        ])));
       }),
     );
   }
