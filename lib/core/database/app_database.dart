@@ -1055,6 +1055,9 @@ class AppDatabase {
   /// افزودن ستون در صورت نبود — مایگریشن ایمن و تکرارپذیر
   static Future<void> _addColumnIfMissing(Database db, String table, String column, String type) async {
     final info = await db.rawQuery('PRAGMA table_info($table)');
+    // جدولی که در این نسخهٔ قدیمی هنوز ساخته نشده، در گام‌های بعدی مایگریشن
+    // با ساختار کامل ساخته می‌شود؛ افزودن ستون به جدول ناموجود خطا می‌دهد.
+    if (info.isEmpty) return;
     final exists = info.any((row) => row['name'] == column);
     if (!exists) {
       await db.execute('ALTER TABLE $table ADD COLUMN $column $type');

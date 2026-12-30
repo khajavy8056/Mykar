@@ -224,7 +224,7 @@ void main() {
       expect(notes.existsSync(), isTrue);
       final body = notes.readAsStringSync();
       expect(body.contains('mykar-universal-release.apk'), isTrue);
-      expect(body.contains('راهنمای'), isTrue);
+      expect(body.contains('دیتابیس'), isTrue);
       expect(body.contains('نسخهٔ ۱.۱۵.۹'), isTrue);
       expect(File('docs/CHANGELOG.md').readAsStringSync().contains('۱.۱۰.۱'), isTrue);
       final workflow = _read('.github/workflows/build-apk.yml');
