@@ -525,6 +525,19 @@ class _WorkRow extends StatelessWidget {
           DetailLine(label: 'مبلغ کارکرد عادی', amount: earning.baseAmount, withToman: true, icon: Icons.work_outline),
           if (earning.overtimePay > 0)
             DetailLine(label: 'مبلغ اضافه‌کاری', amount: earning.overtimePay, withToman: true, icon: Icons.more_time, color: AppColors.accent),
+          if (earning.roundingAdjustment != 0)
+            DetailLine(
+                label: 'مبلغ دقیق پیش از گرد کردن',
+                amount: earning.exactAmount,
+                withToman: true,
+                icon: Icons.calculate_outlined,
+                color: AppColors.textMuted(Theme.of(context).brightness)),
+          if (earning.roundingAdjustment != 0)
+            DetailLine(
+                label: 'گرد شدن به ۵۰ هزار',
+                value: earning.roundingLabel,
+                icon: Icons.straighten,
+                color: earning.roundingAdjustment > 0 ? AppColors.success : AppColors.warning),
           DetailLine(label: 'مبلغ نهایی این شیفت', amount: earning.amount, withToman: true, icon: Icons.summarize_outlined, color: AppColors.primary),
           if (((attendance['note'] ?? '') as String).isNotEmpty)
             DetailLine(label: 'توضیح', value: attendance['note'] as String, icon: Icons.notes),
@@ -657,6 +670,10 @@ class _PaymentsSection extends StatelessWidget {
                             '${_registeredAtText(p)}', style: TextStyle(fontSize: 10, color: muted)),
                       ]),
                     ),
+                    if (((p['receipt_text'] ?? '') as String).trim().isNotEmpty) ...[
+                      const Icon(Icons.receipt_long, size: 13, color: AppColors.info),
+                      const SizedBox(width: 5),
+                    ],
                     MoneyText(p['amount'] as int? ?? 0, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.success)),
                   ]),
                   details: [
@@ -666,6 +683,13 @@ class _PaymentsSection extends StatelessWidget {
                     DetailLine(label: 'ثبت رکورد', value: _registeredFullText(p), icon: Icons.fact_check_outlined),
                     DetailLine(label: 'روش پرداخت', value: (p['method'] ?? 'واریز').toString(), icon: Icons.credit_card),
                     DetailLine(label: 'توضیح', value: ((p['description'] ?? p['note'] ?? '') as String).isEmpty ? '—' : (p['description'] ?? p['note']).toString(), icon: Icons.notes),
+                    if (((p['receipt_text'] ?? '') as String).trim().isNotEmpty)
+                      DetailLine(
+                        label: 'رسید بانکی',
+                        value: (p['receipt_text'] as String).trim(),
+                        icon: Icons.receipt_long_outlined,
+                        color: AppColors.info,
+                      ),
                   ],
                 ),
               );

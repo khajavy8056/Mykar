@@ -167,7 +167,8 @@ void main() {
       ));
       final acc = engine(attendance: rows).employeeAccount('e1');
       // ۵ روز کامل + یک روز با ۹۰ دقیقه اضافه‌کاری (۳۲۰٫۰۰۰ در ساعت)
-      expect(acc.accrued, 5 * 1800000 + 1800000 + 480000);
+      // مبلغ آن روز ۲٬۲۸۰٬۰۰۰ است و به ۲٬۳۰۰٬۰۰۰ گرد می‌شود
+      expect(acc.accrued, 5 * 1800000 + 2300000);
       expect(acc.paid, 0);
       expect(acc.balance, acc.accrued);
       expect(acc.rows.length, 6);

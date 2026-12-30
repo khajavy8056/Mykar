@@ -118,11 +118,16 @@ void main() {
     expect(tb.difference.abs(), lessThanOrEqualTo(1), reason: 'جمع بدهکار و بستانکار باید برابر باشد');
   });
 
-  group('قرارداد اسکیمای دیتابیس (نسخه ۹)', () {
+  group('قرارداد اسکیمای دیتابیس (نسخه ۱۰)', () {
     final src = File('lib/core/database/app_database.dart').readAsStringSync();
 
-    test('نسخهٔ دیتابیس ۹ است', () {
-      expect(src.contains('static const int dbVersion = 9;'), isTrue);
+    test('نسخهٔ دیتابیس ۱۰ است', () {
+      expect(src.contains('static const int dbVersion = 10;'), isTrue);
+    });
+
+    test('مایگریشن v10 ستون رسید واریز حقوق را اضافه می‌کند', () {
+      expect(src.contains('if (oldVersion < 10)'), isTrue);
+      expect(src.contains("_addColumnIfMissing(db, 'salary_payments', 'receipt_text', 'TEXT')"), isTrue);
     });
 
     test('مایگریشن v9 ستون استراحت را اضافه می‌کند', () {

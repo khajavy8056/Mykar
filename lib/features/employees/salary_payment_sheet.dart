@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/accounting/accounting_repository.dart';
+import '../../core/accounting/wage_rounding.dart';
 import '../../core/help/help_content.dart';
 import '../../core/help/help_widgets.dart';
 import '../../core/database/activity_log.dart';
@@ -14,7 +15,9 @@ import '../../core/utils/error_text.dart';
 import '../../core/utils/integrity_rules.dart';
 import '../../core/utils/money_input.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/receipt_parser.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/receipt_import.dart';
 
 /// فرم «واریز حقوق/دستمزد» — از پروفایل خود کارمند باز می‌شود.
 ///
@@ -33,10 +36,14 @@ Future<void> showSalaryPaymentSheet(
   int balance, {
   String? fixedEmployeeId,
 }) async {
-  final amount = TextEditingController(text: balance > 0 ? moneyFieldText(balance) : '');
+  // مبلغ پیشنهادی = ماندهٔ کارمند، گردشده به نزدیک‌ترین ۵۰ هزار تومان
+  final suggested = balance > 0 ? WageRounding.round(balance) : 0;
+  final amount = TextEditingController(text: suggested > 0 ? moneyFieldText(suggested) : '');
   final tracking = TextEditingController();
   final desc = TextEditingController();
   String? accountId;
+  String? receiptRaw;
+  String? receiptPath;
   final accounts = await AppDatabase.query('accounts');
   final selectedId = fixedEmployeeId ?? e['id'] as String?;
   // زمان واریز (قابل تنظیم) — پیش‌فرض همین لحظه
@@ -62,16 +69,72 @@ Future<void> showSalaryPaymentSheet(
                 ),
                 const MoneyVisibilityButton(size: 18),
               ]),
-              MoneyValue(balance, withToman: true, prefix: 'مانده فعلی: ', style: const TextStyle(fontSize: 12)),
+              Row(children: [
+                Expanded(child: MoneyValue(balance, withToman: true, prefix: 'مانده فعلی: ', style: const TextStyle(fontSize: 12))),
+                if (suggested > 0 && suggested != balance)
+                  Text('پیشنهاد گردشده: ${PersianUtils.formatMoneyToman(suggested)}',
+                      style: const TextStyle(fontSize: 10, color: AppColors.secondary)),
+              ]),
               Text('پرداخت حقوق، تسویهٔ بدهی است و هزینهٔ جدید ایجاد نمی‌کند.',
                   style: TextStyle(fontSize: 10, color: AppColors.textMuted(Theme.of(c).brightness))),
+              const SizedBox(height: 12),
+              // رسید بانکی همان واریز — متن رسید را بچسبانید تا مبلغ، پیگیری،
+              // تاریخ و حساب خودکار پر شوند و متن خام برای حسابرسی نگه داشته شود.
+              ReceiptImportBar(
+                title: 'چسباندن رسید واریز حقوق',
+                onImported: (res) async {
+                  final r = res.parsed;
+                  final rawText = (res.rawText ?? '').trim();
+                  setState(() {
+                    if (rawText.isNotEmpty) receiptRaw = rawText;
+                    if (res.imagePath != null) receiptPath = res.imagePath;
+                    if (r != null) {
+                      if (r.amount != null && r.amount! > 0) {
+                        amount.text = moneyFieldText(WageRounding.round(r.amount!));
+                      }
+                      if ((r.trackingNumber ?? '').isNotEmpty) tracking.text = r.trackingNumber!;
+                      if ((r.description ?? '').isNotEmpty) desc.text = r.description!;
+                    }
+                  });
+                  if (r != null) {
+                    // حساب پرداخت‌کننده از کارت/حساب مبدأ رسید
+                    final matched = AccountMatcher.matchByCard(r.sourceCard, accounts) ??
+                        AccountMatcher.matchByAccount(r.sourceAccount, accounts);
+                    if (matched != null) setState(() => accountId = matched);
+                    final diff = r.amount == null ? 0 : WageRounding.round(r.amount!) - r.amount!;
+                    if (c.mounted && diff != 0) {
+                      showAppSnack(c, 'مبلغ رسید ${PersianUtils.formatMoneyToman(r.amount!)} بود؛ برای واریز حقوق به ${PersianUtils.formatMoneyToman(WageRounding.round(r.amount!))} گرد شد');
+                    }
+                    if (c.mounted && r.transactionType == 'دریافت') {
+                      showAppSnack(c, 'توجه: این رسید «دریافت» است، اما فرم واریز حقوق باز است', isError: true);
+                    }
+                    if (c.mounted && r.warnings.isNotEmpty) showAppSnack(c, r.warnings.first);
+                  }
+                },
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: amount,
                 keyboardType: TextInputType.number,
                 inputFormatters: [MoneyInputFormatter()],
-                decoration: const InputDecoration(labelText: 'مبلغ پرداختی (تومان) *', suffixIcon: FieldHelpIcon(content: HelpBook.salaryPayment)),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'مبلغ پرداختی (تومان) *',
+                  suffixIcon: const FieldHelpIcon(content: HelpBook.salaryPayment),
+                  helperText: _roundedHint(amount.text),
+                  helperMaxLines: 2,
+                ),
               ),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.straighten, size: 14, color: AppColors.secondary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'مبلغ واریز حقوق به نزدیک‌ترین ${WageRounding.stepLabel} گرد می‌شود؛ ${_roundingRuleText()}',
+                    style: TextStyle(fontSize: 10, height: 1.6, color: AppColors.textMuted(Theme.of(c).brightness)),
+                  ),
+                ),
+              ]),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: accountId,
@@ -137,7 +200,8 @@ Future<void> showSalaryPaymentSheet(
                 height: 48,
                 child: ElevatedButton(
                   onPressed: () async {
-                    final v = IntegrityRules.parseAmount(amount.text);
+                    final typed = IntegrityRules.parseAmount(amount.text);
+                    final v = WageRounding.round(typed);
                     final amountError = IntegrityRules.validateAmount(v);
                     if (amountError != null) {
                       showAppSnack(context, amountError, isError: true);
@@ -168,6 +232,8 @@ Future<void> showSalaryPaymentSheet(
                       'description': desc.text,
                       // حقوق مال شخص است، نه پروژه — تخصیص پروژه اینجا معنا ندارد
                       'project_id': null,
+                      'receipt_text': receiptRaw,
+                      'receipt_path': receiptPath,
                       'created_at': createdIso,
                     });
                     // سند نقدی: انتقال از بانک به بدهی کارمند (نه هزینه)
@@ -186,6 +252,8 @@ Future<void> showSalaryPaymentSheet(
                       'category': 'حقوق و دستمزد',
                       'method': 'واریز',
                       'tracking_number': tracking.text,
+                      'receipt_text': receiptRaw,
+                      'receipt_path': receiptPath,
                       'description': 'تسویهٔ بدهی حقوق — هزینهٔ جدید نیست',
                       'created_at': createdIso,
                       'updated_at': createdIso,
@@ -205,7 +273,10 @@ Future<void> showSalaryPaymentSheet(
                     ref?.invalidate(accountingProvider);
                     if (c.mounted) {
                       Navigator.pop(c);
-                      if (context.mounted) showAppSnack(context, 'واریز ثبت شد — ساعت ${PersianUtils.formatClock(depositTime)}');
+                      if (context.mounted) {
+                        final roundedNote = v == typed ? '' : ' (گردشده از ${PersianUtils.formatMoneyToman(typed)})';
+                        showAppSnack(context, 'واریز ${PersianUtils.formatMoneyToman(v)} ثبت شد — ساعت ${PersianUtils.formatClock(depositTime)}$roundedNote');
+                      }
                     }
                   },
                   child: const Text('ثبت پرداخت'),
@@ -218,3 +289,18 @@ Future<void> showSalaryPaymentSheet(
     ),
   );
 }
+
+/// راهنمای زیر فیلد مبلغ: مقدار گردشده و جهت گرد شدن
+String? _roundedHint(String text) {
+  final typed = IntegrityRules.parseAmount(text);
+  if (typed <= 0) return null;
+  final rounded = WageRounding.round(typed);
+  if (rounded == typed) return 'مضرب ${WageRounding.stepLabel} است — بدون تغییر';
+  final dir = rounded > typed ? 'بالا' : 'پایین';
+  return 'ثبت می‌شود: ${PersianUtils.formatMoneyToman(rounded)} ($dir گرد شد)';
+}
+
+/// یک نمونهٔ کوتاه از قاعده، برای اینکه کاربر بدون آزمون‌وخطا بداند چه می‌شود
+String _roundingRuleText() =>
+    'مثلاً ${PersianUtils.formatMoneyToman(1235000)} به ${PersianUtils.formatMoneyToman(WageRounding.round(1235000))} '
+    'و ${PersianUtils.formatMoneyToman(1210000)} به ${PersianUtils.formatMoneyToman(WageRounding.round(1210000))}.';
