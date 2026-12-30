@@ -20,6 +20,7 @@ flutter test --coverage
 | دستمزد و قرارداد | `wage_rules_test`، `wage_rounding_test`، `contract_rate_test`، `scenario_wage_flow_test`، `payroll_snapshot_test`، `shift_wage_test`، `salary_payment_no_project_test` |
 | حضور و شیفت | `attendance_time_test`، `checkout_date_test`، `group_checkout_test`، `shift_break_test`، `home_and_group_checkin_test` |
 | مالی | `money_parse_test`، `money_input_test`، `receipt_parser_test`، `bank_sms_parser_test` |
+| رسید در همهٔ مسیرها | `receipt_paths_test` |
 | اعلان‌ها | `notifications_plan_test`، `wage_and_notifications_test` |
 | پشتیبان‌گیری | `auto_backup_test`، `drive_backup_test`، `demo_backup_test`، `demo_isolation_test` |
 | خروجی و فایل | `exports_and_sound_test`، `employee_report_test`، `installer_test`، `update_service_test` |
@@ -44,6 +45,8 @@ flutter test --coverage
 **`help_content_test`** — هر قابلیت در راهنمای برنامه توضیح دارد و مسیر فایل ریلیز درست است.
 
 **`exports_and_sound_test`** — مسیر خروجی گزارش (`Download/Mykar/<پروژه>`)، کدهای وضعیت باز کردن فایل و کانال‌های صدا/اعلان.
+
+**`receipt_paths_test`** — قفل‌کردن وجود کادر رسید در همهٔ مسیرهای پول (دریافت/هزینه، واریز حقوق، انتقال، وصول چک، خرید و تعمیر ابزار، خرید انبار)، ذخیرهٔ ستون‌های رسید در هر سند، رسید تراکنش‌های ساخته‌شده از پیامک بانک و رفتار `ReceiptCapture`.
 
 **`money_scope_test`** — هر صفحه‌ای که مبلغ نشان می‌دهد باید داخل `MoneyScope` باشد؛ همین تست جلوی لو رفتن عدد در حالت مخفی را می‌گیرد.
 

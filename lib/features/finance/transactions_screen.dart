@@ -14,6 +14,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/utils/smart_search.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/expandable_row.dart';
+import '../../core/widgets/receipt_import.dart';
 import 'transaction_form_screen.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
@@ -134,7 +135,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (c) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      builder: (c) => StatefulBuilder(builder: (c, setSheet) {
+        final receiptText = ((t['receipt_text'] ?? '') as String).trim();
+        return SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(t['title'] as String, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
         _row('نوع', t['type'] as String),
@@ -144,6 +147,46 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         _row('روش', (t['method'] ?? '-').toString()),
         if ((t['tracking_number'] as String?)?.isNotEmpty == true) _row('پیگیری', PersianUtils.toFa(t['tracking_number'] as String)),
         if ((t['description'] as String?)?.isNotEmpty == true) _row('توضیحات', t['description'] as String),
+        if (receiptText.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.info.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.info.withOpacity(0.2)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.receipt_long, size: 14, color: AppColors.info),
+                const SizedBox(width: 6),
+                Text('رسید بانکی', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.info)),
+              ]),
+              const SizedBox(height: 4),
+              Text(receiptText, style: const TextStyle(fontSize: 10.5, height: 1.7)),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 12),
+        // رسید را می‌توان بعد از ثبت هم به هر تراکنشی اضافه یا اصلاح کرد
+        ReceiptImportBar(
+          title: receiptText.isEmpty ? 'افزودن رسید به این تراکنش' : 'تغییر رسید این تراکنش',
+          onImported: (res) async {
+            final capture = ReceiptCapture()..apply(res);
+            if (!capture.hasReceipt) return;
+            await AppDatabase.update('transactions', capture.columns,
+                where: 'id = ?', whereArgs: [t['id']]);
+            t['receipt_text'] = capture.rawText;
+            t['receipt_path'] = capture.imagePath;
+            await AppDatabase.logAudit('transaction', t['id'] as String, 'receipt', null);
+            ref.invalidate(transactionsProvider);
+            if (c.mounted) {
+              setSheet(() {});
+              showAppSnack(c, 'رسید به این تراکنش پیوست شد');
+            }
+          },
+        ),
         const SizedBox(height: 16),
         SizedBox(width: double.infinity, height: 46, child: OutlinedButton.icon(
           onPressed: () async {
@@ -160,7 +203,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           icon: const Icon(Icons.delete_outline),
           label: const Text('حذف تراکنش'),
         )),
-      ]))),
+        ]));
+      }),
     );
   }
 
@@ -186,6 +230,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
   final _amount = TextEditingController();
   final _tracking = TextEditingController();
   final _desc = TextEditingController();
+  final _receipt = ReceiptCapture();
   String? _from;
   String? _to;
   bool _saving = false;
@@ -204,6 +249,20 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
               SizedBox(width: 10),
               Expanded(child: Text('انتقال بین حساب‌های خودتان درآمد یا هزینه محسوب نمی‌شود و فقط موجودی دو حساب را تغییر می‌دهد.', style: TextStyle(color: Colors.white, fontSize: 12))),
             ]),
+          ),
+          const SizedBox(height: 16),
+          ReceiptImportBar(
+            title: 'چسباندن رسید انتقال',
+            onImported: (res) => setState(() {
+              _receipt.apply(res);
+              final r = res.parsed;
+              if (r?.amount != null && r!.amount! > 0 && parseMoney(_amount.text) == 0) {
+                _amount.text = r.amount!.toString();
+              }
+              if ((r?.trackingNumber ?? '').isNotEmpty && _tracking.text.trim().isEmpty) {
+                _tracking.text = r!.trackingNumber!;
+              }
+            }),
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
@@ -258,6 +317,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
         'id': uid('tx'), 'type': 'انتقال', 'title': 'انتقال بین حساب‌ها', 'amount': amount,
         'date': now, 'time': PersianUtils.formatTime(DateTime.now()), 'account_id': _from, 'to_account_id': _to,
         'method': 'انتقال داخلی', 'tracking_number': _tracking.text.trim(), 'description': _desc.text.trim(),
+        ..._receipt.columns,
         'created_at': now, 'updated_at': now,
       });
       await AppDatabase.logAudit('transfer', null, 'create', '$amount');

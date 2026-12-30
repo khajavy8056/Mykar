@@ -15,6 +15,7 @@ import '../../core/utils/list_ordering.dart';
 import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/receipt_import.dart';
 import '../../core/widgets/search_select.dart';
 import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
@@ -307,6 +308,8 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
   String? _iconKey;
   String? _colorKey;
   bool _createExpense = false;
+  final _purchaseReceipt = ReceiptCapture();
+  String _receiptTracking = '';
   String? _photoPath;
   String? _photoUrl;
   bool _fetchingPhoto = false;
@@ -488,6 +491,20 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
             subtitle: const Text('هم دارایی ثبت می‌شود هم سند مالی — فقط یک‌بار', style: TextStyle(fontSize: 11)),
             activeColor: AppColors.secondary,
           ),
+          if (_createExpense) ...[
+            const SizedBox(height: 4),
+            ReceiptImportBar(
+              title: 'چسباندن رسید خرید ابزار',
+              onImported: (res) => setState(() {
+                _purchaseReceipt.apply(res);
+                final r = res.parsed;
+                if (r?.amount != null && r!.amount! > 0 && _price.text.trim().isEmpty) {
+                  _price.text = r.amount!.toString();
+                }
+                if ((r?.trackingNumber ?? '').isNotEmpty) _receiptTracking = r!.trackingNumber!;
+              }),
+            ),
+          ],
         ],
         const SizedBox(height: 20),
         SizedBox(height: 50, child: ElevatedButton(onPressed: _save, child: const Text('ذخیره'))),
@@ -618,7 +635,9 @@ class _ToolFormScreenState extends State<ToolFormScreen> {
             'category': 'خرید ابزار',
             'method': 'واریز',
             'source': 'tool_purchase',
+            'tracking_number': _receiptTracking.isEmpty ? null : _receiptTracking,
             'description': 'ثبت خودکار از خرید ابزار',
+            ..._purchaseReceipt.columns,
             'created_at': now,
             'updated_at': now,
           });
@@ -1132,6 +1151,8 @@ class ToolEventFormScreen extends ConsumerStatefulWidget {
 
 class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
   String? _toolId;
+  final _receipt = ReceiptCapture();
+  final _tracking = TextEditingController();
   final _cost = TextEditingController();
   final _qty = TextEditingController(text: '1');
   final _desc = TextEditingController();
@@ -1178,6 +1199,24 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
         TextField(controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد')),
         const SizedBox(height: 12),
         TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات / شرح رویداد')),
+        const SizedBox(height: 12),
+        // رسید پرداخت تعمیر/خرید جایگزین — برای هر رویدادی که هزینه دارد
+        ReceiptImportBar(
+          title: widget.eventType == 'تعمیر' ? 'چسباندن رسید هزینه تعمیر' : 'چسباندن رسید (اختیاری)',
+          onImported: (res) => setState(() {
+            _receipt.apply(res);
+            final r = res.parsed;
+            if (r?.amount != null && r!.amount! > 0 && parseMoney(_cost.text) == 0) {
+              _cost.text = r.amount!.toString();
+            }
+            if ((r?.trackingNumber ?? '').isNotEmpty) _tracking.text = r!.trackingNumber!;
+          }),
+        ),
+        if (_tracking.text.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('شماره پیگیری رسید: ${PersianUtils.toFa(_tracking.text.trim())}',
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted(Theme.of(context).brightness))),
+        ],
         const SizedBox(height: 16),
         if (widget.eventType == 'خرید جایگزین')
           OutlinedButton.icon(
@@ -1244,7 +1283,9 @@ class _ToolEventFormScreenState extends ConsumerState<ToolEventFormScreen> {
           'date': now,
           'category': 'تعمیرات',
           'method': 'واریز',
+          'tracking_number': _tracking.text.trim().isEmpty ? null : _tracking.text.trim(),
           'description': _desc.text,
+          ..._receipt.columns,
           'created_at': now,
           'updated_at': now,
         });

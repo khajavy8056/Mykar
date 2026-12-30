@@ -262,3 +262,42 @@ class ReceiptImportBar extends StatelessWidget {
     return '${card.substring(0, 4)} •••• •••• ${card.substring(card.length - 4)}';
   }
 }
+
+/// نگه‌دارندهٔ رسید یک فرم — متن خام و مسیر تصویر
+///
+/// همهٔ مسیرهایی که پول جابه‌جا می‌کنند (دریافت، هزینه، انتقال، واریز حقوق،
+/// خرید ابزار، خرید کالا، تعمیر و وصول چک) از همین کلاس استفاده می‌کنند تا
+/// رسید به یک شکل ذخیره و نمایش داده شود.
+class ReceiptCapture {
+  String? rawText;
+  String? imagePath;
+  ParsedReceipt? parsed;
+
+  bool get hasReceipt => (rawText ?? '').trim().isNotEmpty || (imagePath ?? '').isNotEmpty;
+
+  /// خلاصهٔ یک‌خطی برای نمایش در فرم
+  String get summary {
+    if (!hasReceipt) return 'رسیدی پیوست نشده';
+    final t = (rawText ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    return t.isEmpty ? 'تصویر رسید پیوست شده' : t;
+  }
+
+  void apply(ReceiptImportResult res) {
+    final text = (res.rawText ?? '').trim();
+    if (text.isNotEmpty) rawText = text;
+    if ((res.imagePath ?? '').isNotEmpty) imagePath = res.imagePath;
+    if (res.parsed != null) parsed = res.parsed;
+  }
+
+  void clear() {
+    rawText = null;
+    imagePath = null;
+    parsed = null;
+  }
+
+  /// ستون‌های آماده برای درج در `transactions` یا `salary_payments`
+  Map<String, dynamic> get columns => {
+        'receipt_text': rawText,
+        'receipt_path': imagePath,
+      };
+}

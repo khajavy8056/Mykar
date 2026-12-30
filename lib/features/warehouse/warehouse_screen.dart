@@ -12,6 +12,7 @@ import '../../core/utils/list_ordering.dart';
 import '../../core/utils/smart_search.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../core/widgets/receipt_import.dart';
 import '../../core/widgets/search_select.dart';
 import '../../core/database/entity_deletion.dart';
 import '../../core/widgets/entity_delete_sheet.dart';
@@ -132,6 +133,8 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
     final qty = TextEditingController();
     final cost = TextEditingController();
     final desc = TextEditingController();
+    final receipt = ReceiptCapture();
+    final tracking = TextEditingController();
     final projects = await AppDatabase.query('projects');
     String? projectId;
     if (!context.mounted) return;
@@ -150,6 +153,21 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
             const SizedBox(height: 12),
             if (type == 'خرید')
               TextField(controller: cost, keyboardType: TextInputType.number, inputFormatters: const [MoneyInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ خرید کل (تومان)', suffixIcon: FieldHelpIcon(content: HelpBook.warehousePurchase))),
+            if (type == 'خرید') ...[
+              const SizedBox(height: 12),
+              // خرید کالا سند پرداخت می‌سازد؛ رسید همان خرید اینجا پیوست می‌شود
+              ReceiptImportBar(
+                title: 'چسباندن رسید خرید کالا',
+                onImported: (res) => setState(() {
+                  receipt.apply(res);
+                  final r = res.parsed;
+                  if (r?.amount != null && r!.amount! > 0 && parseMoney(cost.text) == 0) {
+                    cost.text = r.amount!.toString();
+                  }
+                  if ((r?.trackingNumber ?? '').isNotEmpty) tracking.text = r!.trackingNumber!;
+                }),
+              ),
+            ],
             if (type != 'خرید' && type != 'برگشت از پروژه')
               SearchSelectField(
                 label: 'پروژه',
@@ -208,7 +226,10 @@ class _WarehouseScreenState extends ConsumerState<WarehouseScreen> {
                   'id': uid('tx'), 'type': 'پرداخت', 'title': 'خرید ${item['name']}', 'amount': costVal,
                   'date': now, 'category': 'خرید قطعات', 'project_id': projectId, 'method': 'واریز',
                   'source': 'inventory_purchase',
-                  'description': 'خرید کالای انبار', 'created_at': now, 'updated_at': now,
+                  'tracking_number': tracking.text.trim().isEmpty ? null : tracking.text.trim(),
+                  'description': 'خرید کالای انبار',
+                  ...receipt.columns,
+                  'created_at': now, 'updated_at': now,
                 });
               }
               await AppDatabase.logAudit('inventory', item['id'] as String, type, 'qty=$q');
